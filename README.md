@@ -27,7 +27,7 @@ throw at it.
 | Area | What it does | Status |
 | --- | --- | --- |
 | **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid view, search, command palette, details inspector, drives with live capacity, rename, new folder, Recycle Bin, copy/cut/paste, quick look, right-click menu, terminal here | ✅ shipping (native GPUI) |
-| **Disk analyzer** | NTFS `$MFT` scanning, treemap, sunburst, largest files, junk presets, snapshot diffing | 🚧 next |
+| **Disk analyzer** | Recursive folder scan, space breakdown, largest items (NTFS `$MFT`, treemap, sunburst, snapshots next) | 🚧 in progress |
 | **Archive VFS** | Browse `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders without extracting | 🚧 |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | 🚧 |
 | **Quick look** | Spacebar previews for images, code, Markdown, PDF, fonts and media | 🚧 |
