@@ -10,6 +10,7 @@ pub mod leftovers;
 pub mod local;
 pub mod locations;
 pub mod scan;
+pub mod snapshot;
 
 use std::io::Read;
 use std::path::Path;

@@ -25,9 +25,16 @@ impl ExplorerApp {
         self.scan = None;
         self.scan_task = Some(cx.spawn(async move |this, cx| {
             let target = path.clone();
-            let result = cx.background_spawn(async move { scan(&target) }).await;
+            let (result, snapshot) = cx
+                .background_spawn(async move {
+                    let result = scan(&target);
+                    let snapshot = dfe_vfs::snapshot::load(&target);
+                    (result, snapshot)
+                })
+                .await;
             this.update(cx, |this, cx| {
                 this.scan = Some(result);
+                this.snapshot = snapshot;
                 this.scan_running = false;
                 cx.notify();
             })

@@ -1,6 +1,7 @@
 //! Disk analyzer page: scan metrics, folder table, extension breakdown, and the
 //! treemap / sunburst / largest-files visualizations.
 
+use dfe_vfs::snapshot::{self, FolderDelta};
 use dfe_vfs::{ScanNode, ScanResult};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement, PathBuilder, Stateful,
@@ -61,18 +62,40 @@ impl ExplorerApp {
 
     fn analyzer_body(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> AnyElement {
         let path = self.current_path();
+        let changes = self.snapshot.as_ref().map(|before| {
+            let after = snapshot::from_scan(scan, &path);
+            (
+                snapshot::format_age(before.taken),
+                scan.total as i64 - before.total as i64,
+                snapshot::diff(before, &after),
+            )
+        });
+        let diff = changes
+            .as_ref()
+            .map(|(age, total, _)| (age.as_str(), *total));
         div()
             .flex()
             .flex_col()
             .gap_4()
-            .child(self.analyzer_header(scan, &path, cx))
+            .child(self.analyzer_header(scan, &path, diff, cx))
             .child(
                 div()
                     .flex()
                     .gap_3()
                     .items_start()
                     .child(div().flex_1().min_w_0().child(self.folder_table(scan, cx)))
-                    .child(div().w(px(280.)).flex_none().child(extension_card(scan))),
+                    .child(
+                        div()
+                            .w(px(280.))
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .gap_3()
+                            .child(extension_card(scan))
+                            .when_some(changes.map(|(age, _, deltas)| (age, deltas)), |column, (age, deltas)| {
+                                column.child(changes_card(&age, &deltas))
+                            }),
+                    ),
             )
             .child(match self.analyzer_view {
                 AnalyzerView::Treemap => treemap_panel(&scan.root),
@@ -82,10 +105,27 @@ impl ExplorerApp {
             .into_any_element()
     }
 
+    fn save_snapshot(&mut self, cx: &mut Context<Self>) {
+        let Some(scan) = self.scan.as_ref() else {
+            return;
+        };
+        let path = self.current_path();
+        let snapshot = snapshot::from_scan(scan, &path);
+        match snapshot::save(&snapshot) {
+            Ok(()) => {
+                self.snapshot = Some(snapshot);
+                self.notice = Some(format!("Snapshot saved for {path}"));
+            }
+            Err(error) => self.notice = Some(format!("Could not save snapshot: {error}")),
+        }
+        cx.notify();
+    }
+
     fn analyzer_header(
         &mut self,
         scan: &ScanResult,
         path: &str,
+        diff: Option<(&str, i64)>,
         cx: &mut Context<Self>,
     ) -> Div {
         let elapsed = format!("{:.2} s", scan.elapsed.as_secs_f64());
@@ -119,6 +159,18 @@ impl ExplorerApp {
                                     theme::FOLDER_ROSE,
                                     theme::ON_FOLDER_ROSE,
                                 ))
+                            })
+                            .when_some(diff, |row, (age, delta)| {
+                                let (background, foreground) = if delta > 0 {
+                                    (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER)
+                                } else {
+                                    (theme::FOLDER_MINT, theme::ON_FOLDER_MINT)
+                                };
+                                row.child(chip(
+                                    format!("{} since {age}", signed_bytes(delta)),
+                                    background,
+                                    foreground,
+                                ))
                             }),
                     )
                     .child(
@@ -149,6 +201,11 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .child(self.view_switcher(cx))
+                    .child(
+                        ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.save_snapshot(cx)),
+                        ),
+                    )
                     .child(
                         ui::pill_button("analyzer-rescan", "Scan", icons::ROTATE_CW).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
@@ -716,6 +773,71 @@ fn collect_folders<'a>(node: &'a ScanNode, out: &mut Vec<&'a ScanNode>) {
             out.push(child);
             collect_folders(child, out);
         }
+    }
+}
+
+fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
+    let mut card = div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(ui::section_label("CHANGES"))
+        .child(
+            div()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(format!("against a snapshot from {age}")),
+        );
+    if deltas.is_empty() {
+        card = card.child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child("Nothing changed."),
+        );
+    }
+    for (index, delta) in deltas.iter().take(8).enumerate() {
+        let change = delta.delta();
+        let color = if change > 0 {
+            theme::ROSE
+        } else {
+            theme::EMERALD
+        };
+        card = card.child(
+            div()
+                .id(("analyzer-change", index))
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(delta.path.clone()),
+                )
+                .child(
+                    div()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(color))
+                        .child(signed_bytes(change)),
+                ),
+        );
+    }
+    card
+}
+
+fn signed_bytes(delta: i64) -> String {
+    if delta >= 0 {
+        format!("+{}", format_bytes(delta as u64))
+    } else {
+        format!("-{}", format_bytes(delta.unsigned_abs()))
     }
 }
 

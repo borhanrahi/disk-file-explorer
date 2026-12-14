@@ -14,6 +14,7 @@ use gpui::{
 
 use dfe_vfs::{
     ScanResult, installed_apps,
+    snapshot::Snapshot,
 };
 
 use crate::icons;
@@ -231,6 +232,7 @@ pub struct ExplorerApp {
     scan_running: bool,
     scan: Option<ScanResult>,
     scan_task: Option<Task<()>>,
+    snapshot: Option<Snapshot>,
     path_editing: bool,
     path_draft: String,
     visible: Arc<Vec<EntryInfo>>,
@@ -292,6 +294,7 @@ impl ExplorerApp {
             scan_running: false,
             scan: None,
             scan_task: None,
+            snapshot: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
