@@ -1979,15 +1979,6 @@ impl ExplorerApp {
                     .child(group_label("LOCATION"))
                     .child(ui::meta_row_mono("Path", entry.path.clone())),
             )
-            .when_some(self.notice.clone(), |panel, notice| {
-                panel.child(
-                    div()
-                        .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::ACCENT_SOFT))
-                        .truncate()
-                        .child(notice),
-                )
-            })
     }
 
     fn status_bar(&self) -> Div {
@@ -2289,6 +2280,40 @@ impl Render for ExplorerApp {
                     .child(self.file_pane(cx))
                     .child(self.details_panel(cx)),
             )
+            .when_some(self.notice.clone(), |root, notice| {
+                root.child(
+                    div()
+                        .h(px(26.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .bg(rgba(theme::ACCENT_WASH))
+                        .border_t_1()
+                        .border_color(rgba(theme::accent_alpha(0x33)))
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::ACCENT_SOFT))
+                        .child(icons::icon(icons::INFO, 12., theme::ACCENT_SOFT))
+                        .child(div().flex_1().min_w_0().truncate().child(notice))
+                        .child(
+                            div()
+                                .id("notice-close")
+                                .size(px(18.))
+                                .rounded(px(theme::RADIUS_XS))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.notice = None;
+                                    cx.notify();
+                                }))
+                                .child(icons::icon(icons::X, 11., theme::ACCENT_SOFT)),
+                        ),
+                )
+            })
             .child(self.status_bar())
             .when(self.sort_menu_open, |root| {
                 root.child(deferred(self.sort_overlay(cx)))

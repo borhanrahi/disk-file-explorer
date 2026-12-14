@@ -58,6 +58,7 @@ icon_set! {
     DISC_3 => "disc-3.svg",
     TYPE => "type.svg",
     TRASH_2 => "trash-2.svg",
+    INFO => "info.svg",
 }
 
 /// An icon sized in logical pixels and tinted with `color`.
