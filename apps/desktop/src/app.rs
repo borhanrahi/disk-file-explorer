@@ -3,9 +3,9 @@ use std::sync::Arc;
 use dfe_core::{DriveInfo, EntryInfo, EntryKind, Location};
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
-    KeyDownEvent, ParentElement, Render, ScrollStrategy, SpringAnimation, Stateful, Styled,
-    UniformListScrollHandle, Window, div, ease_out_quint, millis, prelude::*, px, relative, rgb,
-    rgba, spring, uniform_list,
+    KeyDownEvent, ParentElement, Render, ScrollStrategy, SharedString, SpringAnimation, Stateful,
+    StatefulInteractiveElement, Styled, UniformListScrollHandle, Window, div, ease_out_quint,
+    millis, prelude::*, px, relative, rgb, rgba, spring, uniform_list,
 };
 
 use crate::icons;
@@ -556,7 +556,7 @@ impl ExplorerApp {
             .h(px(theme::TAB_STRIP_H))
             .flex_none()
             .flex()
-            .items_end()
+            .items_center()
             .bg(rgb(theme::WINDOW))
             .gap_1()
             .px_2()
@@ -566,14 +566,17 @@ impl ExplorerApp {
         for index in 0..count {
             let is_active = index == active;
             let title = self.tabs[index].title.clone();
+            let group: SharedString = format!("tab-{index}").into();
             let mut tab = div()
                 .id(("tab", index))
+                .group(group.clone())
                 .h(px(theme::TAB_H))
                 .px_2()
-                .rounded_t(px(8.))
+                .rounded(px(theme::RADIUS_MD))
                 .flex()
                 .items_center()
                 .gap_2()
+                .cursor_pointer()
                 .text_size(px(theme::FONT_UI))
                 .text_color(if is_active {
                     rgb(theme::TEXT)
@@ -581,10 +584,8 @@ impl ExplorerApp {
                     rgb(theme::MUTED)
                 })
                 .when(is_active, |tab| {
-                    tab.bg(rgba(theme::HOVER_STRONG))
-                        .border_t_1()
-                        .border_l_1()
-                        .border_r_1()
+                    tab.bg(rgb(theme::RAISED))
+                        .border_1()
                         .border_color(rgba(theme::BORDER_STRONG))
                 })
                 .when(!is_active, |tab| {
@@ -594,6 +595,7 @@ impl ExplorerApp {
                             .text_color(rgb(theme::TEXT_SOFT))
                     })
                 })
+                .active(|style| style.opacity(0.85))
                 .transitions(|transitions| {
                     transitions
                         .bg(millis(theme::MOTION_FAST))
@@ -604,7 +606,7 @@ impl ExplorerApp {
                 }))
                 .child(icons::icon(
                     icons::FOLDER,
-                    13.,
+                    14.,
                     if is_active {
                         theme::ACCENT
                     } else {
@@ -617,17 +619,20 @@ impl ExplorerApp {
                 tab = tab.child(
                     div()
                         .id(("tab-close", index))
-                        .size(px(16.))
-                        .rounded(px(4.))
+                        .size(px(18.))
+                        .rounded(px(theme::RADIUS_XS))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .cursor_pointer()
+                        .opacity(if is_active { 1. } else { 0. })
+                        .group_hover(group, |style| style.opacity(1.))
+                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             this.close_tab(index, cx);
                         }))
-                        .child(icons::icon(icons::X, 11., theme::DIM)),
+                        .child(icons::icon(icons::X, 11., theme::MUTED)),
                 );
             }
             row = row.child(tab);
@@ -636,13 +641,14 @@ impl ExplorerApp {
         row.child(
             div()
                 .id("new-tab")
-                .mb(px(3.))
-                .size(px(24.))
-                .rounded(px(6.))
+                .size(px(26.))
+                .rounded(px(theme::RADIUS_SM))
                 .flex()
                 .items_center()
                 .justify_center()
-                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .cursor_pointer()
+                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                .active(|style| style.opacity(0.7))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_tab(cx)))
                 .child(icons::icon(icons::PLUS, 14., theme::MUTED)),
         )
