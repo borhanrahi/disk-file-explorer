@@ -1,4 +1,4 @@
-//! Lucide icons embedded at compile time and drawn as tinted SVG masks.
+//! Solar icons embedded at compile time and drawn as tinted SVG masks.
 
 use gpui::{Styled, Svg, px, rgb, svg};
 

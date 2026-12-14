@@ -29,8 +29,8 @@ address bar 48, command bar 44, status bar 30. Radii 12 (floating), 10 (cards), 
 tabs), 6 (buttons, rows), 4 (keys), full (badges). No concentric violation: inner radius =
 outer − padding.
 
-Icons: Lucide, embedded as SVG, 16-18px in chrome, 26px in list badges, 34px in grid, 54px
-in the details preview.
+Icons: Solar (Linear), embedded as SVG, 13-18px in chrome, 26px in list badges, 38px on grid
+cards, 56px in the details preview.
 
 ## Layout
 
