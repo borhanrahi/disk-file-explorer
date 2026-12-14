@@ -15,6 +15,7 @@ impl ExplorerApp {
     pub(crate) fn sidebar_nav(&mut self, cx: &mut Context<Self>) -> Div {
         let uninstaller_active = self.page == AppPage::Uninstaller;
         let disk_active = self.page == AppPage::DiskAnalyzer;
+        let storage_active = self.page == AppPage::Storage;
         let explorer_active = self.page == AppPage::Explorer;
         let app_count = self.apps.len();
         div()
@@ -41,6 +42,15 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 2,
+                "Storage",
+                icons::TRASH_2,
+                storage_active,
+                None,
+                NavAction::Storage,
+                cx,
+            ))
+            .child(self.nav_pill(
+                3,
                 "Media Engine",
                 icons::VIDEO,
                 false,
@@ -49,7 +59,7 @@ impl ExplorerApp {
                 cx,
             ))
             .child(self.nav_pill(
-                3,
+                4,
                 "Uninstaller",
                 icons::PACKAGE,
                 uninstaller_active,
@@ -94,6 +104,7 @@ impl ExplorerApp {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
                 NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
                 NavAction::Disk => this.open_disk_analyzer(cx),
+                NavAction::Storage => this.open_storage(cx),
                 NavAction::Media => this.open_quick_look(cx),
                 NavAction::Uninstaller => this.set_page(AppPage::Uninstaller, cx),
             }))
@@ -160,9 +171,9 @@ impl ExplorerApp {
             );
         }
         scroll = scroll.child(div().pt_3().child(self.sidebar_nav(cx)));
-        if self.page == AppPage::DiskAnalyzer && !self.junk.is_empty() {
+        if self.page == AppPage::DiskAnalyzer && !self.junk_locations.is_empty() {
             scroll = scroll.child(ui::section_label("JUNK PRESETS"));
-            for (index, junk) in self.junk.clone().into_iter().enumerate() {
+            for (index, junk) in self.junk_locations.clone().into_iter().enumerate() {
                 let path = junk.path.clone();
                 scroll = scroll.child(
                     sidebar_item(("junk", index), &junk.label, icons::TRASH_2, false).on_click(

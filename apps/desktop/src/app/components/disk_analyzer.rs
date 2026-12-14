@@ -8,7 +8,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, canvas, div, point, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AnalyzerView, AppPage, ExplorerApp};
+use crate::app::{AnalyzerView, AppPage, ExplorerApp, same_path};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -214,6 +214,7 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .gap_2()
+                    .child(self.drive_selector(cx))
                     .child(self.view_switcher(cx))
                     .child(
                         ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK).on_click(
@@ -226,6 +227,45 @@ impl ExplorerApp {
                         ),
                     ),
             )
+    }
+
+    /// Drive pills shared by the analyzer and storage pages.
+    pub(crate) fn drive_selector(&mut self, cx: &mut Context<Self>) -> Div {
+        let current = self.current_path();
+        div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .children(self.drives.clone().into_iter().enumerate().map(|(index, drive)| {
+                let mount = drive.mount_point.clone();
+                let active = same_path(&current, &mount);
+                let letter = drive.name.clone();
+                div()
+                    .id(("analyzer-drive", index))
+                    .h(px(28.))
+                    .px_2()
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .font_family(theme::MONO_FONT)
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(if active {
+                        rgb(theme::ON_ACCENT)
+                    } else {
+                        rgb(theme::MUTED)
+                    })
+                    .when(active, |pill| pill.bg(rgb(theme::ACCENT)))
+                    .when(!active, |pill| {
+                        pill.bg(rgb(theme::PANEL))
+                            .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.navigate(mount.clone(), cx);
+                        this.start_scan(cx);
+                    }))
+                    .child(letter)
+            }))
     }
 
     fn view_switcher(&mut self, cx: &mut Context<Self>) -> Div {
@@ -333,6 +373,7 @@ impl ExplorerApp {
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.scan_open = false;
                         this.navigate(path.clone(), cx);
+                        this.set_page(AppPage::Explorer, cx);
                     }))
                     .child(icons::icon(icons::FOLDER, 14., theme::AMBER))
                     .child(
@@ -663,6 +704,7 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                     this.navigate(parent, cx);
                     this.selection = vec![path.clone()];
                     this.anchor = None;
+                    this.set_page(AppPage::Explorer, cx);
                     cx.notify();
                 }))
                 .child(icons::icon(icons::FILE, 13., theme::SLATE))

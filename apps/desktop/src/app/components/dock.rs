@@ -91,6 +91,18 @@ impl ExplorerApp {
                     )
                     .child(
                         dock_button(
+                            "dock-storage",
+                            icons::TRASH_2,
+                            theme::FOLDER_PERIWINKLE,
+                            theme::ON_FOLDER_PERIWINKLE,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_storage(cx);
+                        })),
+                    )
+                    .child(
+                        dock_button(
                             "dock-media",
                             icons::VIDEO,
                             theme::FOLDER_ROSE,

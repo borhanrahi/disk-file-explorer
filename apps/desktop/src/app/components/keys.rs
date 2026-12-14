@@ -19,7 +19,7 @@ impl ExplorerApp {
             return;
         }
 
-        if self.page == AppPage::DiskAnalyzer {
+        if matches!(self.page, AppPage::DiskAnalyzer | AppPage::Storage) {
             if key == "escape" {
                 self.set_page(AppPage::Explorer, cx);
             }

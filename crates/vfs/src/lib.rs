@@ -5,6 +5,7 @@
 //! lets `C:\backup.rar\docs\` behave like an ordinary folder in the UI.
 
 pub mod apps;
+pub mod cleanup;
 pub mod drives;
 pub mod leftovers;
 pub mod local;
@@ -18,6 +19,7 @@ use std::path::Path;
 use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
+pub use cleanup::{DuplicateGroup, clean_junk, dir_size, find_duplicates, junk_sizes};
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;

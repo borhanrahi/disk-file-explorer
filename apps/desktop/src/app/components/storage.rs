@@ -1,0 +1,663 @@
+//! Storage page: drive overview, space categories, junk cleanup, large files
+//! and duplicate detection.
+
+use dfe_vfs::{DuplicateGroup, ScanResult};
+use gpui::{
+    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
+};
+
+use crate::app::{AppPage, ExplorerApp};
+use crate::icons;
+use crate::state::format_bytes;
+use crate::{theme, ui};
+
+impl ExplorerApp {
+    pub(crate) fn open_storage(&mut self, cx: &mut Context<Self>) {
+        self.set_page(AppPage::Storage, cx);
+        self.start_scan(cx);
+        self.start_junk_scan(cx);
+    }
+
+    fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
+        let locations = self.junk_locations.clone();
+        self.junk_scanning = true;
+        self.junk_task = Some(cx.spawn(async move |this, cx| {
+            let stats = cx
+                .background_spawn(async move { dfe_vfs::junk_sizes(&locations) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.junk_stats = stats;
+                this.junk_scanning = false;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn clean_junk_now(&mut self, cx: &mut Context<Self>) {
+        let locations = self.junk_locations.clone();
+        self.confirm_clean = false;
+        self.junk_task = Some(cx.spawn(async move |this, cx| {
+            let freed = cx
+                .background_spawn(async move { dfe_vfs::clean_junk(&locations) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(format!("Freed {}", format_bytes(freed)));
+                this.start_junk_scan(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn start_duplicate_scan(&mut self, cx: &mut Context<Self>) {
+        let Some(scan) = self.scan.clone() else {
+            return;
+        };
+        self.duplicates_scanning = true;
+        self.duplicate_task = Some(cx.spawn(async move |this, cx| {
+            let groups = cx
+                .background_spawn(async move { dfe_vfs::find_duplicates(&scan.root) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.duplicates = Some(groups);
+                this.duplicates_scanning = false;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn storage_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let path = self.current_path();
+        let scan = self.scan.clone();
+        let mut page = div()
+            .id("storage-page")
+            .size_full()
+            .overflow_y_scroll()
+            .p_5()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.storage_header(&path, cx))
+            .child(self.drive_cards());
+
+        page = if self.scan_running {
+            page.child(scanning_note(&path))
+        } else if let Some(scan) = scan.as_ref() {
+            page.child(self.category_card(scan))
+        } else {
+            page.child(empty_note(cx))
+        };
+
+        page = page.child(
+            div()
+                .flex()
+                .gap_3()
+                .items_start()
+                .child(div().flex_1().min_w_0().child(self.junk_card(cx)))
+                .child(div().w(px(320.)).flex_none().child(self.duplicates_card(cx))),
+        );
+
+        if let Some(scan) = scan.as_ref() {
+            page = page.child(large_files_card(scan, cx));
+        }
+        page
+    }
+
+    fn storage_header(&mut self, path: &str, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_family(theme::DISPLAY_FONT)
+                            .text_size(px(theme::FONT_DISPLAY))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child("Storage"),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!("Clean up and reclaim space \u{b7} {path}")),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(self.drive_selector(cx))
+                    .child(
+                        ui::pill_button("storage-rescan", "Scan", icons::ROTATE_CW).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
+                        ),
+                    ),
+            )
+    }
+
+    fn drive_cards(&mut self) -> Div {
+        div().flex().flex_wrap().gap_3().children(
+            self.drives
+                .clone()
+                .into_iter()
+                .map(|drive| {
+                    let used = drive.total_bytes.saturating_sub(drive.free_bytes);
+                    let percent = if drive.total_bytes > 0 {
+                        used as f32 / drive.total_bytes as f32
+                    } else {
+                        0.
+                    };
+                    let bar_color = if percent > 0.9 {
+                        theme::ROSE
+                    } else if percent > 0.7 {
+                        theme::AMBER
+                    } else {
+                        theme::ACCENT
+                    };
+                    let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
+                    div()
+                        .w(px(250.))
+                        .rounded(px(theme::RADIUS_LG))
+                        .bg(rgb(theme::PANEL))
+                        .p_3()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_UI))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(theme::TEXT))
+                                        .child(label),
+                                )
+                                .child(
+                                    div()
+                                        .font_family(theme::MONO_FONT)
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(format!("{:.0}%", percent * 100.)),
+                                ),
+                        )
+                        .child(
+                            div().h(px(6.)).w_full().rounded_full().bg(rgba(theme::TRACK)).child(
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .bg(rgb(bar_color))
+                                    .w(relative(percent)),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::FAINT))
+                                .child(format!(
+                                    "{} free of {}",
+                                    format_bytes(drive.free_bytes),
+                                    format_bytes(drive.total_bytes)
+                                )),
+                        )
+                }),
+        )
+    }
+
+    fn category_card(&mut self, scan: &ScanResult) -> Div {
+        let categories = categorize(scan);
+        let total = scan.total.max(1) as f32;
+        let mut card = div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(ui::section_label("SPACE BREAKDOWN"))
+                    .child(
+                        div()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format_bytes(scan.total)),
+                    ),
+            )
+            .child(
+                div()
+                    .h(px(10.))
+                    .w_full()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .bg(rgba(theme::TRACK))
+                    .flex()
+                    .children(categories.iter().map(|(_, size, color)| {
+                        div()
+                            .h_full()
+                            .bg(rgb(*color))
+                            .w(relative(*size as f32 / total))
+                    })),
+            );
+        for (label, size, color) in categories {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().size(px(8.)).rounded_full().bg(rgb(color)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format_bytes(size)),
+                    ),
+            );
+        }
+        card
+    }
+
+    fn junk_card(&mut self, cx: &mut Context<Self>) -> Div {
+        let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let mut card = div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(ui::section_label("JUNK CLEANUP"))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(if self.junk_scanning {
+                                "Scanning\u{2026}".to_string()
+                            } else {
+                                format_bytes(total)
+                            }),
+                    ),
+            );
+        if self.junk_stats.is_empty() && !self.junk_scanning {
+            card = card.child(
+                div()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::FAINT))
+                    .child("Nothing to clean right now."),
+            );
+        }
+        for (index, (label, path, size)) in self.junk_stats.clone().into_iter().enumerate() {
+            let target = path.clone();
+            card = card.child(
+                div()
+                    .id(("junk-row", index))
+                    .h(px(34.))
+                    .px_2()
+                    .rounded(px(theme::RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.navigate(target.clone(), cx);
+                        this.set_page(AppPage::Explorer, cx);
+                    }))
+                    .child(icons::icon(icons::TRASH_2, 13., theme::SLATE))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::FAINT))
+                                    .child(path),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format_bytes(size)),
+                    ),
+            );
+        }
+        let armed = self.confirm_clean;
+        card.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .pt_1()
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(if armed {
+                            "Click again to delete the junk contents."
+                        } else {
+                            "Deletes the contents of these folders, keeping the folders."
+                        }),
+                )
+                .child(
+                    ui::pill_button(
+                        "junk-clean",
+                        if armed { "Confirm clean" } else { "Clean" },
+                        icons::TRASH_2,
+                    )
+                    .when(armed, |button| button.bg(rgb(theme::ROSE)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if this.confirm_clean {
+                            this.clean_junk_now(cx);
+                        } else {
+                            this.confirm_clean = true;
+                            cx.notify();
+                        }
+                    })),
+                ),
+        )
+    }
+
+    fn duplicates_card(&mut self, cx: &mut Context<Self>) -> Div {
+        let duplicates = self.duplicates.clone();
+        let mut card = div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(ui::section_label("DUPLICATES"))
+                    .child(div().flex_1())
+                    .child(
+                        ui::pill_button(
+                            "dupes-scan",
+                            if self.duplicates_scanning { "Hashing\u{2026}" } else { "Find" },
+                            icons::SEARCH,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.start_duplicate_scan(cx)
+                        })),
+                    ),
+            );
+        let note = |text: &str| {
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child(text.to_string())
+        };
+        match duplicates {
+            None => card = card.child(note("Finds identical files in the scanned folder.")),
+            Some(groups) if groups.is_empty() => {
+                card = card.child(note("No duplicates found."));
+            }
+            Some(groups) => {
+                let wasted: u64 = groups
+                    .iter()
+                    .map(|group| group.size.saturating_mul(group.paths.len() as u64 - 1))
+                    .sum();
+                card = card.child(
+                    div()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format!(
+                            "{} groups \u{b7} {} wasted",
+                            groups.len(),
+                            format_bytes(wasted)
+                        )),
+                );
+                for (index, group) in groups.iter().take(6).enumerate() {
+                    card = card.child(duplicate_row(index, group));
+                }
+            }
+        }
+        card
+    }
+}
+
+fn duplicate_row(index: usize, group: &DuplicateGroup) -> Stateful<Div> {
+    div()
+        .id(("dupe-group", index))
+        .py_1()
+        .flex()
+        .flex_col()
+        .gap_0p5()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(format_bytes(group.size)),
+                )
+                .child(
+                    div()
+                        .px_1()
+                        .rounded(px(theme::RADIUS_XS))
+                        .bg(rgba(theme::ACCENT_WASH))
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::ACCENT_SOFT))
+                        .child(format!("\u{d7} {}", group.paths.len())),
+                ),
+        )
+        .child(
+            div()
+                .truncate()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(group.paths[0].clone()),
+        )
+}
+
+fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
+    let max = scan
+        .largest_files
+        .first()
+        .map(|file| file.size)
+        .unwrap_or(1)
+        .max(1);
+    let mut card = div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(ui::section_label("LARGE FILES"));
+    if scan.largest_files.is_empty() {
+        card = card.child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child("No files scanned."),
+        );
+    }
+    for (index, file) in scan.largest_files.iter().take(8).enumerate() {
+        let path = file.path.clone();
+        card = card.child(
+            div()
+                .id(("storage-large", index))
+                .h(px(32.))
+                .px_2()
+                .rounded(px(theme::RADIUS_SM))
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    let parent = std::path::Path::new(&path)
+                        .parent()
+                        .map(|parent| parent.to_string_lossy().to_string())
+                        .unwrap_or_else(|| path.clone());
+                    this.navigate(parent, cx);
+                    this.selection = vec![path.clone()];
+                    this.anchor = None;
+                    this.set_page(AppPage::Explorer, cx);
+                }))
+                .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(file.path.clone()),
+                )
+                .child(
+                    div()
+                        .w(px(120.))
+                        .h(px(4.))
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(rgba(theme::TRACK))
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full()
+                                .bg(rgb(theme::ACCENT))
+                                .w(relative(file.size as f32 / max as f32)),
+                        ),
+                )
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_bytes(file.size)),
+                ),
+        );
+    }
+    card
+}
+
+fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
+    let mut user = 0u64;
+    let mut system = 0u64;
+    let mut recycle = 0u64;
+    let mut other = 0u64;
+    for child in &scan.root.children {
+        let size = child.size;
+        match child.name.to_ascii_lowercase().as_str() {
+            "$recycle.bin" => recycle = recycle.saturating_add(size),
+            "users" => user = user.saturating_add(size),
+            "windows" | "program files" | "program files (x86)" | "programdata"
+            | "system volume information" => system = system.saturating_add(size),
+            _ => other = other.saturating_add(size),
+        }
+    }
+    vec![
+        ("User files", user, theme::ACCENT),
+        ("System & apps", system, theme::VIOLET),
+        ("Recycle bin", recycle, theme::EMERALD),
+        ("Other", other, theme::SLATE),
+    ]
+}
+
+fn scanning_note(path: &str) -> Div {
+    div()
+        .h(px(120.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::MUTED))
+                .child("Reading the folder tree\u{2026}"),
+        )
+        .child(
+            div()
+                .max_w(px(420.))
+                .truncate()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(path.to_string()),
+        )
+}
+
+fn empty_note(cx: &mut Context<ExplorerApp>) -> Div {
+    div()
+        .h(px(120.))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child("Nothing scanned yet"),
+        )
+        .child(
+            ui::pill_button("storage-empty-scan", "Scan", icons::ROTATE_CW).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
+            ),
+        )
+}

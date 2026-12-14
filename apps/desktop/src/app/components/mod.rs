@@ -3,6 +3,7 @@
 
 mod dock;
 mod disk_analyzer;
+mod storage;
 mod uninstaller;
 mod quick_look;
 mod palette;

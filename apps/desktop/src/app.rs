@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use dfe_vfs::{
-    ScanResult, installed_apps,
+    DuplicateGroup, ScanResult, installed_apps,
     snapshot::Snapshot,
 };
 
@@ -75,6 +75,7 @@ enum QuickFilter {
 enum AppPage {
     Explorer,
     DiskAnalyzer,
+    Storage,
     Uninstaller,
 }
 
@@ -97,6 +98,7 @@ enum AppChip {
 enum NavAction {
     Explorer,
     Disk,
+    Storage,
     Media,
     Uninstaller,
 }
@@ -196,7 +198,14 @@ pub struct ExplorerApp {
     active: usize,
     drives: Vec<DriveInfo>,
     locations: Vec<Location>,
-    junk: Vec<Location>,
+    junk_locations: Vec<Location>,
+    junk_stats: Vec<(String, String, u64)>,
+    junk_scanning: bool,
+    junk_task: Option<Task<()>>,
+    confirm_clean: bool,
+    duplicates: Option<Vec<DuplicateGroup>>,
+    duplicates_scanning: bool,
+    duplicate_task: Option<Task<()>>,
     sort_key: SortKey,
     sort_dir: i8,
     view: ViewMode,
@@ -259,7 +268,14 @@ impl ExplorerApp {
             active: 0,
             drives,
             locations,
-            junk: dfe_vfs::junk_locations(),
+            junk_locations: dfe_vfs::junk_locations(),
+            junk_stats: Vec::new(),
+            junk_scanning: false,
+            junk_task: None,
+            confirm_clean: false,
+            duplicates: None,
+            duplicates_scanning: false,
+            duplicate_task: None,
             sort_key: SortKey::Name,
             sort_dir: 1,
             view: ViewMode::Grid,
@@ -787,6 +803,7 @@ impl ExplorerApp {
         self.context_menu = None;
         self.quick_look = None;
         self.scan_open = false;
+        self.confirm_clean = false;
         if page == AppPage::Uninstaller {
             self.ensure_apps();
         }
@@ -935,6 +952,7 @@ impl Render for ExplorerApp {
                 )
                 .into_any_element(),
             AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
+            AppPage::Storage => self.storage_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
         };
         div()
