@@ -93,6 +93,7 @@ impl ExplorerApp {
             ContextAction::Open => {
                 if is_dir {
                     self.navigate(target, cx);
+                    self.set_page(AppPage::Explorer, cx);
                 } else {
                     open_path(&target);
                 }
@@ -100,19 +101,25 @@ impl ExplorerApp {
             ContextAction::NewTab => {
                 self.new_tab(cx);
                 self.navigate(if is_dir { target } else { parent }, cx);
+                self.set_page(AppPage::Explorer, cx);
             }
-            ContextAction::ContainingFolder => self.navigate(parent, cx),
+            ContextAction::ContainingFolder => {
+                self.navigate(parent, cx);
+                self.set_page(AppPage::Explorer, cx);
+            }
             ContextAction::OpenWith => open_with(&target),
             ContextAction::Properties => {
                 self.navigate(parent, cx);
                 self.selection = vec![target];
                 self.anchor = None;
+                self.set_page(AppPage::Explorer, cx);
                 self.details_open = true;
             }
             ContextAction::QuickLook => {
                 self.navigate(parent, cx);
                 self.selection = vec![target];
                 self.anchor = None;
+                self.set_page(AppPage::Explorer, cx);
                 self.open_quick_look(cx);
             }
             ContextAction::Rename => {
@@ -175,6 +182,7 @@ impl ExplorerApp {
         self.navigate(parent, cx);
         self.selection = vec![path];
         self.anchor = None;
+        self.set_page(AppPage::Explorer, cx);
         cx.notify();
     }
 
