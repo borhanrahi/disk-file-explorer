@@ -8,8 +8,10 @@
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+use rayon::prelude::*;
 
 #[derive(Clone, Debug)]
 pub struct ScanNode {
@@ -61,7 +63,7 @@ const MAX_LARGEST_FILES: usize = 64;
 pub fn scan(path: &str) -> ScanResult {
     let started = Instant::now();
     let mut scanner = Scanner::new();
-    let root = scanner.walk(Path::new(path));
+    let root = scanner.walk(Path::new(path), true);
     ScanResult {
         total: root.size,
         root,
@@ -85,6 +87,17 @@ struct Scanner {
     largest: BinaryHeap<Reverse<(u64, String, String)>>,
 }
 
+/// One top-level subtree walked on its own thread.
+struct ScanPart {
+    node: ScanNode,
+    files: u64,
+    dirs: u64,
+    errors: u64,
+    truncated: bool,
+    extensions: BTreeMap<String, (u64, u64)>,
+    largest: BinaryHeap<Reverse<(u64, String, String)>>,
+}
+
 impl Scanner {
     fn new() -> Self {
         Self {
@@ -98,7 +111,16 @@ impl Scanner {
         }
     }
 
-    fn walk(&mut self, path: &Path) -> ScanNode {
+    fn with_budget(budget: usize) -> Self {
+        Self {
+            budget,
+            ..Self::new()
+        }
+    }
+
+    /// Walk one directory. `split` hands the root's child folders to other
+    /// threads, which is where nearly all of the IO time goes.
+    fn walk(&mut self, path: &Path, split: bool) -> ScanNode {
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
@@ -122,6 +144,7 @@ impl Scanner {
         self.dirs += 1;
 
         let mut children = Vec::new();
+        let mut child_dirs = Vec::new();
         for entry in read_dir {
             if self.budget == 0 {
                 self.truncated = true;
@@ -133,41 +156,46 @@ impl Scanner {
                 continue;
             };
             let child_path = entry.path();
-            if is_link(&child_path) {
-                continue;
-            }
-            let Ok(file_type) = entry.file_type() else {
+            // One metadata call per entry: it gives the type and, on Windows,
+            // the reparse attribute, so links are skipped without a second stat.
+            let Ok(metadata) = entry.metadata() else {
                 self.errors += 1;
                 continue;
             };
-            if file_type.is_dir() {
-                let child = self.walk(&child_path);
+            if is_reparse(&metadata) {
+                continue;
+            }
+            if metadata.is_dir() {
+                child_dirs.push(child_path);
+            } else {
+                let size = metadata.len();
+                let file_name = entry.file_name().to_string_lossy().to_string();
+                let file_path = child_path.to_string_lossy().to_string();
+                self.files += 1;
+                node.size = node.size.saturating_add(size);
+                node.files += 1;
+                self.record_extension(&child_path, size);
+                self.record_largest(size, file_name.clone(), file_path.clone());
+                children.push(ScanNode {
+                    name: file_name,
+                    path: file_path,
+                    size,
+                    files: 1,
+                    is_dir: false,
+                    children: Vec::new(),
+                    omitted: 0,
+                });
+            }
+        }
+
+        if split && child_dirs.len() > 1 {
+            self.merge_parallel(&mut node, &mut children, child_dirs);
+        } else {
+            for child_path in child_dirs {
+                let child = self.walk(&child_path, false);
                 node.size = node.size.saturating_add(child.size);
                 node.files = node.files.saturating_add(child.files);
                 children.push(child);
-            } else {
-                match entry.metadata() {
-                    Ok(metadata) => {
-                        let size = metadata.len();
-                        let file_name = entry.file_name().to_string_lossy().to_string();
-                        let file_path = child_path.to_string_lossy().to_string();
-                        self.files += 1;
-                        node.size = node.size.saturating_add(size);
-                        node.files += 1;
-                        self.record_extension(&child_path, size);
-                        self.record_largest(size, file_name.clone(), file_path.clone());
-                        children.push(ScanNode {
-                            name: file_name,
-                            path: file_path,
-                            size,
-                            files: 1,
-                            is_dir: false,
-                            children: Vec::new(),
-                            omitted: 0,
-                        });
-                    }
-                    Err(_) => self.errors += 1,
-                }
             }
         }
 
@@ -178,6 +206,56 @@ impl Scanner {
         }
         node.children = children;
         node
+    }
+
+    fn merge_parallel(
+        &mut self,
+        node: &mut ScanNode,
+        children: &mut Vec<ScanNode>,
+        child_dirs: Vec<PathBuf>,
+    ) {
+        let threads = std::thread::available_parallelism()
+            .map(|value| value.get())
+            .unwrap_or(4)
+            .min(child_dirs.len());
+        let share = (self.budget / threads).max(1);
+        let parts: Vec<ScanPart> = child_dirs
+            .par_iter()
+            .map(|child_path| {
+                let mut scanner = Scanner::with_budget(share);
+                let child = scanner.walk(child_path, false);
+                ScanPart {
+                    node: child,
+                    files: scanner.files,
+                    dirs: scanner.dirs,
+                    errors: scanner.errors,
+                    truncated: scanner.truncated,
+                    extensions: scanner.extensions,
+                    largest: scanner.largest,
+                }
+            })
+            .collect();
+        self.budget = self.budget.saturating_sub(share.saturating_mul(threads));
+        for part in parts {
+            node.size = node.size.saturating_add(part.node.size);
+            node.files = node.files.saturating_add(part.node.files);
+            children.push(part.node);
+            self.files += part.files;
+            self.dirs += part.dirs;
+            self.errors += part.errors;
+            self.truncated |= part.truncated;
+            for (extension, (size, count)) in part.extensions {
+                let entry = self.extensions.entry(extension).or_insert((0, 0));
+                entry.0 = entry.0.saturating_add(size);
+                entry.1 += count;
+            }
+            for item in part.largest {
+                self.largest.push(item);
+            }
+        }
+        while self.largest.len() > MAX_LARGEST_FILES {
+            self.largest.pop();
+        }
     }
 
     fn record_extension(&mut self, path: &Path, size: u64) {
@@ -235,20 +313,16 @@ impl Scanner {
 }
 
 /// True for symlinks and Windows reparse points (junctions, mount points).
-fn is_link(path: &Path) -> bool {
+fn is_reparse(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        std::fs::symlink_metadata(path)
-            .map(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
-            .unwrap_or(false)
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
     }
     #[cfg(not(windows))]
     {
-        std::fs::symlink_metadata(path)
-            .map(|metadata| metadata.file_type().is_symlink())
-            .unwrap_or(false)
+        metadata.file_type().is_symlink()
     }
 }
 
@@ -314,5 +388,23 @@ mod tests {
         assert_eq!(result.largest_files.len(), 4);
 
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn benchmark_repo_scan() {
+        let root = std::env::var("DFE_BENCH_DIR")
+            .unwrap_or_else(|_| format!("{}/../..", env!("CARGO_MANIFEST_DIR")));
+        let started = Instant::now();
+        let result = scan(&root);
+        let elapsed = started.elapsed();
+        println!(
+            "benchmark: {} files, {} dirs, {}, truncated={} in {:?}",
+            result.files,
+            result.dirs,
+            result.total,
+            result.truncated,
+            elapsed
+        );
     }
 }
