@@ -1,0 +1,417 @@
+//! Disk-usage modal backed by the recursive VFS scan.
+
+use std::path::Path;
+
+use dfe_vfs::{ScanNode, ScanResult, scan};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
+};
+
+use crate::app::{ExplorerApp, group_label};
+use crate::icons;
+use crate::state::format_bytes;
+use crate::{theme, ui};
+
+impl ExplorerApp {
+    pub(crate) fn open_disk_usage(&mut self, cx: &mut Context<Self>) {
+        let path = self.current_path();
+        self.scan_open = true;
+        self.scan_running = true;
+        self.scan = None;
+        self.scan_task = Some(cx.spawn(async move |this, cx| {
+            let target = path.clone();
+            let result = cx.background_spawn(async move { scan(&target) }).await;
+            this.update(cx, |this, cx| {
+                this.scan = Some(result);
+                this.scan_running = false;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn close_disk_usage(&mut self, cx: &mut Context<Self>) {
+        self.scan_open = false;
+        self.scan_running = false;
+        self.scan_task = None;
+        cx.notify();
+    }
+
+    pub(crate) fn disk_usage_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let path = self.current_path();
+        let body: AnyElement = if self.scan_running {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .child(icons::icon(icons::HARD_DRIVE, 34., theme::ACCENT_SOFT))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::MUTED))
+                        .child("Scanning folder…"),
+                )
+                .child(
+                    div()
+                        .max_w(px(420.))
+                        .truncate()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(path.clone()),
+                )
+                .into_any_element()
+        } else if let Some(scan) = self.scan.clone() {
+            disk_usage_body(&scan, cx)
+        } else {
+            div().size_full().into_any_element()
+        };
+
+        div()
+            .id("disk-usage-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_disk_usage(cx)))
+            .child(
+                div()
+                    .id("disk-usage-panel")
+                    .w(px(760.))
+                    .h(px(560.))
+                    .max_h(relative(0.86))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_lg()
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(
+                        div()
+                            .h(px(52.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_4()
+                            .border_b_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .child(
+                                div()
+                                    .size(px(30.))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(rgba(theme::ACCENT_WASH))
+                                    .child(icons::icon(
+                                        icons::HARD_DRIVE,
+                                        16.,
+                                        theme::ACCENT_SOFT,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_BODY))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(theme::TEXT))
+                                            .child("Disk usage"),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::FAINT))
+                                            .child(path),
+                                    ),
+                            )
+                            .child(
+                                ui::pill_button("disk-rescan", "Rescan", icons::ROTATE_CW).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.open_disk_usage(cx);
+                                    }),
+                                ),
+                            )
+                            .child(
+                                ui::icon_button("disk-close", icons::X, false).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.close_disk_usage(cx);
+                                    }),
+                                ),
+                            ),
+                    )
+                    .child(div().flex_1().min_h_0().flex().child(body))
+                    .child(
+                        div()
+                            .h(px(30.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_4()
+                            .border_t_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(ui::kbd("esc"))
+                            .child("close")
+                            .child(div().flex_1())
+                            .child("Recursive scan · local disk"),
+                    ),
+            )
+    }
+}
+
+fn collect_largest<'a>(node: &'a ScanNode, out: &mut Vec<&'a ScanNode>) {
+    for child in &node.children {
+        out.push(child);
+        if child.is_dir {
+            collect_largest(child, out);
+        }
+    }
+}
+
+fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyElement {
+    let mut items = Vec::new();
+    collect_largest(&scan.root, &mut items);
+    items.sort_by(|a, b| b.size.cmp(&a.size));
+    items.truncate(12);
+    let max = items.first().map(|item| item.size).unwrap_or(1).max(1);
+
+    let palette = [
+        theme::ACCENT,
+        theme::AMBER,
+        theme::VIOLET,
+        theme::EMERALD,
+        theme::CYAN,
+        theme::PINK,
+        theme::ORANGE,
+        theme::SLATE,
+    ];
+    let total = scan.total.max(1);
+    let mut segments: Vec<(&str, u64, u32)> = scan
+        .root
+        .children
+        .iter()
+        .take(8)
+        .enumerate()
+        .map(|(index, child)| (child.name.as_str(), child.size, palette[index % palette.len()]))
+        .collect();
+    let covered: u64 = segments.iter().map(|(_, size, _)| *size).sum();
+    if covered < scan.total {
+        segments.push(("Other", scan.total - covered, theme::FAINT));
+    }
+
+    div()
+        .id("disk-usage-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .p_5()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .gap_3()
+                .child(
+                    div()
+                        .font_family(theme::DISPLAY_FONT)
+                        .text_size(px(theme::FONT_DISPLAY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(format_bytes(scan.total)),
+                )
+                .child(
+                    div()
+                        .pb_1()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format!(
+                            "{} files · {} folders · {} ms",
+                            scan.files,
+                            scan.dirs,
+                            scan.elapsed.as_millis()
+                        )),
+                ),
+        )
+        .when(scan.truncated, |body| {
+            body.child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::AMBER))
+                    .child("Scan hit the entry limit; sizes below that point are partial."),
+            )
+        })
+        .when(scan.errors > 0, |body| {
+            body.child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::ROSE))
+                    .child(format!("{} items could not be read", scan.errors)),
+            )
+        })
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(group_label("WHERE THE SPACE WENT"))
+                .child(
+                    div()
+                        .h(px(10.))
+                        .w_full()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(rgba(theme::TRACK))
+                        .flex()
+                        .children(segments.iter().map(|(_, size, color)| {
+                            div()
+                                .h_full()
+                                .bg(rgb(*color))
+                                .w(relative(*size as f32 / total as f32))
+                        })),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .children(segments.iter().map(|(name, size, color)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(div().size(px(6.)).rounded_full().bg(rgb(*color)))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child((*name).to_string()),
+                                )
+                                .child(
+                                    div()
+                                        .font_features(ui::tnum())
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(format_bytes(*size)),
+                                )
+                        })),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .child(group_label("LARGEST ITEMS"))
+                .children(items.iter().enumerate().map(|(index, item)| {
+                    let ratio = item.size as f32 / max as f32;
+                    let path = item.path.clone();
+                    let is_dir = item.is_dir;
+                    div()
+                        .id(("usage-item", index))
+                        .h(px(34.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.scan_open = false;
+                            this.scan_running = false;
+                            this.scan_task = None;
+                            if is_dir {
+                                this.navigate(path.clone(), cx);
+                            } else {
+                                let parent = Path::new(&path)
+                                    .parent()
+                                    .map(|parent| parent.to_string_lossy().to_string())
+                                    .unwrap_or_else(|| path.clone());
+                                this.navigate(parent, cx);
+                                this.selection = vec![path.clone()];
+                                this.anchor = None;
+                            }
+                            cx.notify();
+                        }))
+                        .child(icons::icon(
+                            if item.is_dir { icons::FOLDER } else { icons::FILE },
+                            14.,
+                            if item.is_dir { theme::AMBER } else { theme::SLATE },
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_UI))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child(item.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(item.path.clone()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .w(px(120.))
+                                .flex_none()
+                                .flex()
+                                .flex_col()
+                                .items_end()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .font_features(ui::tnum())
+                                        .text_size(px(theme::FONT_META))
+                                        .text_color(rgb(theme::MUTED))
+                                        .child(format_bytes(item.size)),
+                                )
+                                .child(
+                                    div()
+                                        .h(px(3.))
+                                        .w_full()
+                                        .rounded_full()
+                                        .bg(rgba(theme::TRACK))
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .rounded_full()
+                                                .bg(rgb(theme::ACCENT))
+                                                .w(relative(ratio)),
+                                        ),
+                                ),
+                        )
+                })),
+        )
+        .into_any_element()
+}
