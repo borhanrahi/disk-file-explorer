@@ -62,6 +62,36 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn delete_duplicate_copies(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        let count = paths.len();
+        self.duplicate_task = Some(cx.spawn(async move |this, cx| {
+            let deleted = cx
+                .background_spawn(async move {
+                    let mut deleted = 0usize;
+                    for path in paths {
+                        if trash::delete(&path).is_ok() {
+                            deleted += 1;
+                        }
+                    }
+                    deleted
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(format!(
+                    "Moved {deleted} of {count} duplicate(s) to the Recycle Bin"
+                ));
+                this.duplicates = None;
+                this.scan_cache.clear();
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
     fn start_duplicate_scan(&mut self, cx: &mut Context<Self>) {
         let Some(scan) = self.scan.clone() else {
             return;
@@ -103,6 +133,7 @@ impl ExplorerApp {
             page.child(empty_note(cx))
         };
 
+        page = page.child(self.storage_suggestions(cx));
         page = page.child(
             div()
                 .flex()
@@ -522,6 +553,76 @@ impl ExplorerApp {
         )
     }
 
+    fn storage_suggestions(&mut self, cx: &mut Context<Self>) -> Div {
+        let largest = self
+            .scan
+            .as_ref()
+            .and_then(|scan| scan.largest_files.first().cloned());
+        let largest_detail = match &largest {
+            Some(file) => format!("{} \u{b7} {}", file.name, format_bytes(file.size)),
+            None => "Scan a folder to find the biggest files".to_string(),
+        };
+        let largest_parent = largest.as_ref().map(|file| {
+            std::path::Path::new(&file.path)
+                .parent()
+                .map(|parent| parent.to_string_lossy().to_string())
+                .unwrap_or_else(|| file.path.clone())
+        });
+        let downloads = self
+            .locations
+            .iter()
+            .find(|location| location.id == "downloads")
+            .map(|location| location.path.clone());
+        let downloads_detail = downloads
+            .clone()
+            .unwrap_or_else(|| "No Downloads folder".to_string());
+        let duplicates_detail = match &self.duplicates {
+            Some(groups) if !groups.is_empty() => {
+                format!("{} groups found \u{b7} ready to clean", groups.len())
+            }
+            Some(_) => "No duplicates found".to_string(),
+            None => "Not scanned yet".to_string(),
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_3()
+            .child(suggestion_card(
+                "Clean large files",
+                largest_detail,
+                "Open",
+                icons::FILE_TEXT,
+                theme::ACCENT,
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(parent) = largest_parent.clone() {
+                        this.navigate(parent, cx);
+                        this.set_page(AppPage::Explorer, cx);
+                    }
+                }),
+            ))
+            .child(suggestion_card(
+                "Manage downloaded files",
+                downloads_detail,
+                "Open",
+                icons::DOWNLOAD,
+                theme::AMBER,
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(path) = downloads.clone() {
+                        this.navigate(path, cx);
+                        this.set_page(AppPage::Explorer, cx);
+                    }
+                }),
+            ))
+            .child(suggestion_card(
+                "Delete duplicate files",
+                duplicates_detail,
+                "Find",
+                icons::COPY,
+                theme::VIOLET,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.start_duplicate_scan(cx)),
+            ))
+    }
+
     fn duplicates_card(&mut self, cx: &mut Context<Self>) -> Div {
         let duplicates = self.duplicates.clone();
         let mut card = div()
@@ -576,7 +677,7 @@ impl ExplorerApp {
                         )),
                 );
                 for (index, group) in groups.iter().take(6).enumerate() {
-                    card = card.child(duplicate_row(index, group));
+                    card = card.child(duplicate_row(index, group, cx));
                 }
             }
         }
@@ -584,7 +685,13 @@ impl ExplorerApp {
     }
 }
 
-fn duplicate_row(index: usize, group: &DuplicateGroup) -> Stateful<Div> {
+fn duplicate_row(
+    index: usize,
+    group: &DuplicateGroup,
+    cx: &mut Context<ExplorerApp>,
+) -> Stateful<Div> {
+    let copies = group.paths[1..].to_vec();
+    let copy_count = copies.len();
     div()
         .id(("dupe-group", index))
         .py_1()
@@ -611,6 +718,26 @@ fn duplicate_row(index: usize, group: &DuplicateGroup) -> Stateful<Div> {
                         .text_size(px(theme::FONT_TINY))
                         .text_color(rgb(theme::ACCENT_SOFT))
                         .child(format!("\u{d7} {}", group.paths.len())),
+                )
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .id(("dupe-delete", index))
+                        .px_2()
+                        .h(px(24.))
+                        .rounded(px(theme::RADIUS_XS))
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .cursor_pointer()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::ROSE))
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.delete_duplicate_copies(copies.clone(), cx);
+                        }))
+                        .child(icons::icon(icons::TRASH_2, 11., theme::ROSE))
+                        .child(format!("delete {copy_count} copy")),
                 ),
         )
         .child(
@@ -619,6 +746,52 @@ fn duplicate_row(index: usize, group: &DuplicateGroup) -> Stateful<Div> {
                 .text_size(px(theme::FONT_TINY))
                 .text_color(rgb(theme::FAINT))
                 .child(group.paths[0].clone()),
+        )
+}
+
+fn suggestion_card(
+    title: &'static str,
+    detail: String,
+    action: &'static str,
+    icon: &'static [u8],
+    color: u32,
+    on_click: impl Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(240.))
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .size(px(30.))
+                .rounded(px(theme::RADIUS_SM))
+                .bg(rgba(theme::ACCENT_WASH))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icons::icon(icon, 15., color)),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_TITLE))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(theme::TEXT))
+                .child(title),
+        )
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(detail),
+        )
+        .child(
+            ui::pill_button(title, action, icons::CHEVRON_RIGHT).on_click(on_click),
         )
 }
 
