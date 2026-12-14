@@ -178,7 +178,10 @@ impl ExplorerApp {
         let items = self.filtered_palette();
         if let Some(item) = items.get(self.palette_active).cloned() {
             match item.command {
-                PaletteCommand::Navigate(path) => self.navigate(path, cx),
+                PaletteCommand::Navigate(path) => {
+                    self.set_page(AppPage::Explorer, cx);
+                    self.navigate(path, cx);
+                }
                 PaletteCommand::NewTab => self.new_tab(cx),
                 PaletteCommand::CloseTab => self.close_tab(self.active, cx),
                 PaletteCommand::Refresh => self.refresh(cx),

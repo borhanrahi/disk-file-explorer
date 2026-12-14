@@ -486,6 +486,9 @@ impl ExplorerApp {
         self.path_editing = false;
         self.sort_menu_open = false;
         self.notice = None;
+        // A new folder starts at the top; keeping the old offset can leave a
+        // shorter listing scrolled past its end and looking empty.
+        self.scroll = UniformListScrollHandle::new();
         self.refresh_visible();
         cx.notify();
     }
@@ -517,6 +520,7 @@ impl ExplorerApp {
         let _ = tab.load();
         self.tabs.push(tab);
         self.active = self.tabs.len() - 1;
+        self.scroll = UniformListScrollHandle::new();
         self.clear_selection();
         self.refresh_visible();
         cx.notify();
@@ -532,6 +536,7 @@ impl ExplorerApp {
         } else if self.active >= self.tabs.len() {
             self.active = self.tabs.len() - 1;
         }
+        self.scroll = UniformListScrollHandle::new();
         self.clear_selection();
         self.refresh_visible();
         cx.notify();
@@ -543,6 +548,7 @@ impl ExplorerApp {
             // A tab is an explorer session: leave the analyzer or storage page.
             self.page = AppPage::Explorer;
             self.scan_open = false;
+            self.scroll = UniformListScrollHandle::new();
             self.clear_selection();
             self.refresh_visible();
             cx.notify();
