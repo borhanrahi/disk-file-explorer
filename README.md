@@ -91,6 +91,7 @@ cargo build --release -p disk-file-explorer
 cargo check --workspace
 cargo clippy --workspace
 cargo fmt --check
+cargo test --workspace
 ```
 
 ## Roadmap

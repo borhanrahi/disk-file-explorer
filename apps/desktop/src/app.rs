@@ -3412,3 +3412,25 @@ fn reveal_path(path: &str) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_names_get_a_counter() {
+        let dir = std::env::temp_dir().join(format!("dfe-unique-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("report.pdf"), b"x").unwrap();
+        assert_eq!(
+            unique_target(&dir, "report.pdf", false),
+            dir.join("report (2).pdf")
+        );
+        std::fs::write(dir.join("report (2).pdf"), b"x").unwrap();
+        assert_eq!(
+            unique_target(&dir, "report.pdf", false),
+            dir.join("report (3).pdf")
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

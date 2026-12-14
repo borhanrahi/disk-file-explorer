@@ -226,3 +226,90 @@ pub fn split_path(path: &str) -> Vec<(String, String)> {
     }
     segments
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dfe_core::{DirListing, EntryInfo, EntryKind};
+
+    fn entry(name: &str, kind: EntryKind, size: u64) -> EntryInfo {
+        EntryInfo {
+            name: name.to_string(),
+            path: format!("C:\\test\\{name}"),
+            kind,
+            size,
+            modified_ms: Some(0),
+            created_ms: None,
+            extension: name.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()),
+            hidden: false,
+            readonly: false,
+            symlink: false,
+        }
+    }
+
+    #[test]
+    fn bytes_use_binary_units() {
+        assert_eq!(format_bytes(0), "0 B");
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(1024), "1.0 KB");
+        assert_eq!(format_bytes(1536), "1.5 KB");
+        assert_eq!(format_bytes(1024 * 1024), "1.0 MB");
+    }
+
+    #[test]
+    fn path_segments_rebuild_the_full_path() {
+        let segments = split_path("C:\\Users\\Triangle\\Documents");
+        assert_eq!(
+            segments,
+            vec![
+                ("C:".to_string(), "C:\\".to_string()),
+                ("Users".to_string(), "C:\\Users".to_string()),
+                ("Triangle".to_string(), "C:\\Users\\Triangle".to_string()),
+                (
+                    "Documents".to_string(),
+                    "C:\\Users\\Triangle\\Documents".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn titles_come_from_the_last_segment() {
+        assert_eq!(title_for("C:\\Users\\Triangle"), "Triangle");
+        assert_eq!(title_for("C:\\"), "C:");
+        assert_eq!(title_for("D:"), "D:");
+    }
+
+    #[test]
+    fn dates_are_utc_and_stable() {
+        assert_eq!(format_date(Some(0)), "1970-01-01 00:00");
+        assert_eq!(format_date(None), "—");
+    }
+
+    #[test]
+    fn folders_sort_first_and_filters_apply() {
+        let listing = DirListing {
+            path: "C:\\test".into(),
+            parent: None,
+            entries: vec![
+                entry("beta.txt", EntryKind::File, 2),
+                entry("Alpha", EntryKind::Directory, 0),
+                entry("gamma.rs", EntryKind::File, 3),
+            ],
+            read_errors: 0,
+        };
+        let all = visible_entries(Some(&listing), true, "", SortKey::Name, 1);
+        assert_eq!(
+            all.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(),
+            vec!["Alpha", "beta.txt", "gamma.rs"]
+        );
+        let filtered = visible_entries(Some(&listing), true, "ga", SortKey::Name, 1);
+        assert_eq!(
+            filtered
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["gamma.rs"]
+        );
+    }
+}
