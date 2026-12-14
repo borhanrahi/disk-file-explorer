@@ -127,23 +127,6 @@ pub const MOTION_BASE: u64 = 180;
 // Fonts
 // ---------------------------------------------------------------------------
 
-#[cfg(target_os = "windows")]
-pub const UI_FONT: &str = "Segoe UI Variable Text";
-#[cfg(target_os = "macos")]
-pub const UI_FONT: &str = "SF Pro Text";
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-pub const UI_FONT: &str = "Inter";
-
-#[cfg(target_os = "windows")]
-pub const DISPLAY_FONT: &str = "Segoe UI Variable Display";
-#[cfg(target_os = "macos")]
-pub const DISPLAY_FONT: &str = "SF Pro Display";
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-pub const DISPLAY_FONT: &str = "Inter";
-
-#[cfg(target_os = "windows")]
-pub const MONO_FONT: &str = "Cascadia Mono";
-#[cfg(target_os = "macos")]
-pub const MONO_FONT: &str = "SF Mono";
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-pub const MONO_FONT: &str = "JetBrains Mono";
+pub const UI_FONT: &str = "Instrument Sans";
+pub const DISPLAY_FONT: &str = "Mulish";
+pub const MONO_FONT: &str = "Source Code Pro";
