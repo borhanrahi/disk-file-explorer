@@ -1023,7 +1023,7 @@ impl ExplorerApp {
             .flex_col()
             .border_r_1()
             .border_color(rgba(theme::BORDER_SOFT))
-            .bg(rgba(theme::PANEL));
+            .bg(rgb(theme::PANEL));
 
         let mut scroll = div()
             .id("sidebar-scroll")
@@ -1395,7 +1395,7 @@ impl ExplorerApp {
             .overflow_hidden()
             .border_l_1()
             .border_color(rgba(theme::BORDER_SOFT))
-            .bg(rgba(theme::PANEL))
+            .bg(rgb(theme::PANEL))
             .with_spring(
                 "details-width",
                 SpringAnimation::new(spring(320., 24., 1.)).to(target),
