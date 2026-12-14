@@ -298,19 +298,27 @@ impl ExplorerApp {
 
     fn restart_elevated(&mut self, cx: &mut Context<Self>) {
         let target = shell_argument(&self.current_path());
-        if dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target]) {
-            // Keep this window: if the elevated one fails to appear the user is
-            // never left with nothing.
-            self.elevate_prompt = false;
-            self.notice = Some(
-                "Opened an administrator window - this one can be closed".to_string(),
-            );
-            cx.notify();
-        } else {
-            self.elevate_prompt = false;
-            self.notice = Some("Administrator restart was cancelled".to_string());
-            cx.notify();
-        }
+        self.elevate_prompt = false;
+        self.notice = Some("Requesting administrator rights\u{2026}".to_string());
+        // ShellExecuteW pumps COM messages; running it on the UI thread would
+        // re-enter GPUI and abort the app. Do it from a background task.
+        self.elevate_task = Some(cx.spawn(async move |this, cx| {
+            let launched = cx
+                .background_spawn(async move {
+                    dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target])
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(if launched {
+                    "Opened an administrator window - this one can be closed".to_string()
+                } else {
+                    "Administrator restart was cancelled".to_string()
+                });
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     fn save_snapshot(&mut self, cx: &mut Context<Self>) {
