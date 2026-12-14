@@ -117,7 +117,8 @@ pub struct ExplorerApp {
     show_hidden: bool,
     filter: String,
     filter_editing: bool,
-    selected: Option<String>,
+    selection: Vec<String>,
+    anchor: Option<usize>,
     details_open: bool,
     palette_open: bool,
     palette_query: String,
@@ -158,7 +159,8 @@ impl ExplorerApp {
             show_hidden: false,
             filter: String::new(),
             filter_editing: false,
-            selected: None,
+            selection: Vec::new(),
+            anchor: None,
             details_open: true,
             palette_open: false,
             palette_query: String::new(),
@@ -200,13 +202,53 @@ impl ExplorerApp {
     }
 
     fn selected_entry(&self) -> Option<&EntryInfo> {
-        let selected = self.selected.as_deref()?;
-        self.visible.iter().find(|entry| entry.path == selected)
+        let selected = self.selection.last()?;
+        self.visible.iter().find(|entry| &entry.path == selected)
     }
 
     fn selected_index(&self) -> Option<usize> {
-        let selected = self.selected.as_deref()?;
-        self.visible.iter().position(|entry| entry.path == selected)
+        let selected = self.selection.last()?;
+        self.visible.iter().position(|entry| &entry.path == selected)
+    }
+
+    fn clear_selection(&mut self) {
+        self.selection.clear();
+        self.anchor = None;
+    }
+
+    fn select_only(&mut self, index: usize) {
+        self.selection = vec![self.visible[index].path.clone()];
+        self.anchor = Some(index);
+    }
+
+    fn select_click(&mut self, index: usize, path: String, modifiers: gpui::Modifiers) {
+        if modifiers.shift {
+            let anchor = self.anchor.unwrap_or(index);
+            let (start, end) = if anchor <= index {
+                (anchor, index)
+            } else {
+                (index, anchor)
+            };
+            let mut paths: Vec<String> = self.visible[start..=end]
+                .iter()
+                .map(|entry| entry.path.clone())
+                .collect();
+            if let Some(position) = paths.iter().position(|selected| selected == &path) {
+                let clicked = paths.remove(position);
+                paths.push(clicked);
+            }
+            self.selection = paths;
+        } else if modifiers.control || modifiers.platform {
+            if let Some(position) = self.selection.iter().position(|selected| selected == &path) {
+                self.selection.remove(position);
+            } else {
+                self.selection.push(path);
+            }
+            self.anchor = Some(index);
+        } else {
+            self.selection = vec![path];
+            self.anchor = Some(index);
+        }
     }
 
     fn navigate(&mut self, path: String, cx: &mut Context<Self>) {
@@ -215,7 +257,7 @@ impl ExplorerApp {
     }
 
     fn after_navigation(&mut self, cx: &mut Context<Self>) {
-        self.selected = None;
+        self.clear_selection();
         self.filter.clear();
         self.filter_editing = false;
         self.path_editing = false;
@@ -252,7 +294,7 @@ impl ExplorerApp {
         let _ = tab.load();
         self.tabs.push(tab);
         self.active = self.tabs.len() - 1;
-        self.selected = None;
+        self.clear_selection();
         self.refresh_visible();
         cx.notify();
     }
@@ -267,7 +309,7 @@ impl ExplorerApp {
         } else if self.active >= self.tabs.len() {
             self.active = self.tabs.len() - 1;
         }
-        self.selected = None;
+        self.clear_selection();
         self.refresh_visible();
         cx.notify();
     }
@@ -275,7 +317,7 @@ impl ExplorerApp {
     fn activate_tab(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.tabs.len() {
             self.active = index;
-            self.selected = None;
+            self.clear_selection();
             self.refresh_visible();
             cx.notify();
         }
@@ -306,7 +348,7 @@ impl ExplorerApp {
                 }
             }
         };
-        self.selected = Some(self.visible[next].path.clone());
+        self.select_only(next);
         self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
         cx.notify();
     }
@@ -316,7 +358,7 @@ impl ExplorerApp {
             return;
         }
         let index = if first { 0 } else { self.visible.len() - 1 };
-        self.selected = Some(self.visible[index].path.clone());
+        self.select_only(index);
         self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
         cx.notify();
     }
@@ -335,7 +377,7 @@ impl ExplorerApp {
             .map(|offset| (start + offset) % len)
             .find(|&index| self.visible[index].name.to_lowercase().starts_with(&needle));
         if let Some(index) = found {
-            self.selected = Some(self.visible[index].path.clone());
+            self.select_only(index);
             self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
             cx.notify();
         }
@@ -574,7 +616,8 @@ impl ExplorerApp {
         if target != old {
             match std::fs::rename(old, &target) {
                 Ok(()) => {
-                    self.selected = Some(target.to_string_lossy().to_string());
+                    self.selection = vec![target.to_string_lossy().to_string()];
+                    self.anchor = None;
                     self.notice = Some(format!("Renamed to {draft}"));
                 }
                 Err(error) => {
@@ -602,7 +645,8 @@ impl ExplorerApp {
                 let _ = self.tab_mut().load();
                 self.refresh_visible();
                 let path = path.to_string_lossy().to_string();
-                self.selected = Some(path.clone());
+                self.selection = vec![path.clone()];
+                self.anchor = None;
                 self.name_edit = Some(NameEdit { path, draft: name });
                 self.notice = Some("Folder created".to_string());
             }
@@ -614,26 +658,32 @@ impl ExplorerApp {
     }
 
     fn delete_selected(&mut self, cx: &mut Context<Self>) {
-        let Some(entry) = self.selected_entry().cloned() else {
+        if self.selection.is_empty() {
             return;
-        };
+        }
         let index = self.selected_index().unwrap_or(0);
-        match trash::delete(&entry.path) {
-            Ok(()) => {
-                let _ = self.tab_mut().load();
-                self.refresh_visible();
-                if self.visible.is_empty() {
-                    self.selected = None;
-                } else {
-                    let next = index.min(self.visible.len() - 1);
-                    self.selected = Some(self.visible[next].path.clone());
-                }
-                self.notice = Some(format!("Moved {} to the Recycle Bin", entry.name));
-            }
-            Err(error) => {
-                self.notice = Some(format!("Could not delete {}: {error}", entry.name));
+        let paths = self.selection.clone();
+        let mut deleted = 0;
+        let mut failed = 0;
+        for path in &paths {
+            match trash::delete(path) {
+                Ok(()) => deleted += 1,
+                Err(_) => failed += 1,
             }
         }
+        let _ = self.tab_mut().load();
+        self.refresh_visible();
+        if self.visible.is_empty() {
+            self.clear_selection();
+        } else {
+            let next = index.min(self.visible.len() - 1);
+            self.select_only(next);
+        }
+        self.notice = Some(if failed == 0 {
+            format!("Moved {deleted} item(s) to the Recycle Bin")
+        } else {
+            format!("Moved {deleted}, {failed} failed")
+        });
         cx.notify();
     }
 
@@ -654,23 +704,24 @@ impl ExplorerApp {
     }
 
     fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
-        let Some(entry) = self.selected_entry().cloned() else {
+        if self.selection.is_empty() {
             return;
-        };
+        }
+        let paths = self.selection.clone();
         let mode = if cut {
             FileClipboardMode::Cut
         } else {
             FileClipboardMode::Copy
         };
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(entry.path.clone()));
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(paths.join("\n")));
         self.file_clipboard = Some(FileClipboard {
-            paths: vec![entry.path],
+            paths: paths.clone(),
             mode,
         });
         self.notice = Some(format!(
-            "{} {}",
+            "{} {} item(s)",
             if cut { "Cut" } else { "Copied" },
-            entry.name
+            paths.len()
         ));
         cx.notify();
     }
@@ -1478,7 +1529,7 @@ impl ExplorerApp {
             "space" => self.open_quick_look(cx),
             "enter" => self.open_selected(cx),
             "escape" => {
-                self.selected = None;
+                self.clear_selection();
                 cx.notify();
             }
             "f2" => self.begin_rename(cx),
@@ -2247,22 +2298,25 @@ impl ExplorerApp {
                     let action = self.empty_action(cx);
                     return pane.child(empty_state_with(icons::FOLDER_OPEN, title, hint, action));
                 }
-                let selected = self.selected_index();
+                let selection = self.selection.clone();
                 let weak = cx.weak_entity();
                 let rows = uniform_list("file-rows", entries.len(), move |range, _window, _cx| {
                     range
                         .map(|index| {
                             let entry = entries[index].clone();
-                            let is_selected = selected == Some(index);
+                            let is_selected = selection.iter().any(|path| path == &entry.path);
                             let weak = weak.clone();
                             let menu_weak = weak.clone();
                             let clicked_path = entry.path.clone();
-                            let menu_path = entry.path.clone();
                             let opened = entry.clone();
                             file_row(&entry, index, is_selected)
                                 .on_click(move |event: &ClickEvent, _window, cx| {
                                     weak.update(cx, |this, cx| {
-                                        this.selected = Some(clicked_path.clone());
+                                        this.select_click(
+                                            index,
+                                            clicked_path.clone(),
+                                            event.modifiers(),
+                                        );
                                         if event.click_count() == 2 {
                                             this.open_entry(opened.clone(), cx);
                                         }
@@ -2275,10 +2329,9 @@ impl ExplorerApp {
                                     move |event: &MouseDownEvent, _window, cx| {
                                         let x = f32::from(event.position.x);
                                         let y = f32::from(event.position.y);
-                                        let path = menu_path.clone();
                                         menu_weak
                                             .update(cx, |this, cx| {
-                                                this.selected = Some(path);
+                                                this.select_only(index);
                                                 this.context_menu = Some(ContextMenuState {
                                                     x,
                                                     y,
@@ -2309,7 +2362,7 @@ impl ExplorerApp {
                         action,
                     ));
                 }
-                let selected = self.selected.clone();
+                let selection = self.selection.clone();
                 let weak = cx.weak_entity();
                 let mut grid = div()
                     .id("grid-scroll")
@@ -2322,11 +2375,10 @@ impl ExplorerApp {
                     .gap_1p5();
                 for (index, entry) in entries.iter().enumerate() {
                     let entry = entry.clone();
-                    let is_selected = selected.as_deref() == Some(entry.path.as_str());
+                    let is_selected = selection.iter().any(|path| path == &entry.path);
                     let weak = weak.clone();
                     let menu_weak = weak.clone();
                     let path = entry.path.clone();
-                    let menu_path = entry.path.clone();
                     let opened = entry.clone();
                     let meta = if entry.kind == EntryKind::Directory {
                         "Folder".to_string()
@@ -2364,7 +2416,7 @@ impl ExplorerApp {
                             .gap_1p5()
                             .on_click(move |event: &ClickEvent, _window, cx| {
                                 weak.update(cx, |this, cx| {
-                                    this.selected = Some(path.clone());
+                                    this.select_click(index, path.clone(), event.modifiers());
                                     if event.click_count() == 2 {
                                         this.open_entry(opened.clone(), cx);
                                     }
@@ -2377,10 +2429,9 @@ impl ExplorerApp {
                                 move |event: &MouseDownEvent, _window, cx| {
                                     let x = f32::from(event.position.x);
                                     let y = f32::from(event.position.y);
-                                    let path = menu_path.clone();
                                     menu_weak
                                         .update(cx, |this, cx| {
-                                            this.selected = Some(path);
+                                            this.select_only(index);
                                             this.context_menu = Some(ContextMenuState {
                                                 x,
                                                 y,
@@ -2672,7 +2723,11 @@ impl ExplorerApp {
             .filter(|entry| entry.kind == EntryKind::File)
             .map(|entry| entry.size)
             .sum();
-        let selected = self.selected_entry().cloned();
+        let selected_label = if self.selection.len() > 1 {
+            Some(format!("{} selected", self.selection.len()))
+        } else {
+            self.selected_entry().map(|entry| entry.name.clone())
+        };
         let path = self
             .tab()
             .listing
@@ -2732,13 +2787,13 @@ impl ExplorerApp {
             )
             .child(dot())
             .child(div().font_features(ui::tnum()).child(format_bytes(size)))
-            .when_some(selected, |bar, entry| {
+            .when_some(selected_label, |bar, label| {
                 bar.child(dot()).child(
                     div()
                         .max_w(px(220.))
                         .truncate()
                         .text_color(rgb(theme::TEXT_SOFT))
-                        .child(entry.name),
+                        .child(label),
                 )
             })
             .when(read_errors > 0, |bar| {
