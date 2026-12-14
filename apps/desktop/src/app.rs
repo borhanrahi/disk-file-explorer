@@ -553,10 +553,11 @@ impl ExplorerApp {
         let active = self.active;
         let count = self.tabs.len();
         let mut row = div()
-            .h(px(36.))
+            .h(px(theme::TAB_STRIP_H))
             .flex_none()
             .flex()
             .items_end()
+            .bg(rgb(theme::WINDOW))
             .gap_1()
             .px_2()
             .border_b_1()
@@ -567,24 +568,24 @@ impl ExplorerApp {
             let title = self.tabs[index].title.clone();
             let mut tab = div()
                 .id(("tab", index))
-                .h(px(30.))
+                .h(px(theme::TAB_H))
                 .px_2()
                 .rounded_t(px(8.))
                 .flex()
                 .items_center()
                 .gap_2()
-                .text_size(px(11.))
+                .text_size(px(theme::FONT_UI))
                 .text_color(if is_active {
                     rgb(theme::TEXT)
                 } else {
                     rgb(theme::MUTED)
                 })
                 .when(is_active, |tab| {
-                    tab.bg(rgba(0xffffff0c))
+                    tab.bg(rgba(theme::HOVER_STRONG))
                         .border_t_1()
                         .border_l_1()
                         .border_r_1()
-                        .border_color(rgba(theme::BORDER))
+                        .border_color(rgba(theme::BORDER_STRONG))
                 })
                 .when(!is_active, |tab| {
                     tab.hover(|style| {
@@ -593,7 +594,11 @@ impl ExplorerApp {
                             .text_color(rgb(theme::TEXT_SOFT))
                     })
                 })
-                .transitions(|transitions| transitions.bg(millis(140)).text_color(millis(140)))
+                .transitions(|transitions| {
+                    transitions
+                        .bg(millis(theme::MOTION_FAST))
+                        .text_color(millis(theme::MOTION_FAST))
+                })
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.activate_tab(index, cx);
                 }))
@@ -655,12 +660,13 @@ impl ExplorerApp {
             .is_some();
 
         let mut bar = div()
-            .h(px(44.))
+            .h(px(theme::ADDRESS_BAR_H))
             .flex_none()
             .flex()
             .items_center()
             .gap_1()
             .px_3()
+            .bg(rgb(theme::WINDOW))
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
             .child(ui::nav_button("nav-back", icons::ARROW_LEFT, can_back).on_click(
@@ -680,18 +686,18 @@ impl ExplorerApp {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .h(px(30.))
+                    .h(px(theme::ADDRESS_FIELD_H))
                     .flex()
                     .items_center()
                     .gap_1()
                     .px_2()
-                    .rounded(px(8.))
+                    .rounded(px(theme::RADIUS_MD))
                     .border_1()
                     .border_color(rgba(0x4f8cff66))
                     .bg(rgba(0x4f8cff12))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::TEXT))
                             .child(self.path_draft.clone()),
                     )
@@ -710,15 +716,15 @@ impl ExplorerApp {
             let mut crumbs = div()
                 .flex_1()
                 .min_w_0()
-                .h(px(30.))
+                .h(px(theme::ADDRESS_FIELD_H))
                 .flex()
                 .items_center()
                 .gap_1()
                 .px_1()
-                .rounded(px(8.))
+                .rounded(px(theme::RADIUS_MD))
                 .border_1()
                 .border_color(rgba(theme::BORDER))
-                .bg(rgba(0xffffff05));
+                .bg(rgb(theme::RAISED));
 
             for (position, (label, full)) in segments.iter().enumerate() {
                 let last = position + 1 == segments.len();
@@ -739,7 +745,7 @@ impl ExplorerApp {
                         .flex()
                         .items_center()
                         .gap_1()
-                        .text_size(px(11.))
+                        .text_size(px(theme::FONT_UI))
                         .text_color(if last {
                             rgb(theme::TEXT)
                         } else {
@@ -791,7 +797,7 @@ impl ExplorerApp {
             div()
                 .id("search-box")
                 .w(px(240.))
-                .h(px(30.))
+                .h(px(theme::ADDRESS_FIELD_H))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -804,11 +810,12 @@ impl ExplorerApp {
                 } else {
                     theme::BORDER
                 }))
-                .bg(rgba(if filter_editing {
-                    0x4f8cff10
+                .bg(if filter_editing {
+                    rgba(0x4f8cff10)
                 } else {
-                    0xffffff05
-                }))
+                    rgb(theme::RAISED)
+                })
+                .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.filter_editing = true;
                     cx.notify();
@@ -827,7 +834,7 @@ impl ExplorerApp {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(11.))
+                        .text_size(px(theme::FONT_UI))
                         .text_color(search_color)
                         .child(search_text),
                 )
@@ -860,13 +867,14 @@ impl ExplorerApp {
             icons::CHEVRON_RIGHT
         };
         div()
-            .h(px(38.))
+            .h(px(theme::COMMAND_BAR_H))
             .flex_none()
             .flex()
             .items_center()
             .gap_1()
             .px_3()
             .pb_1()
+            .bg(rgb(theme::WINDOW))
             .child(
                 div()
                     .id("sort-pill")
@@ -884,7 +892,7 @@ impl ExplorerApp {
                     .child(icons::icon(icons::ARROW_UP_DOWN, 14., theme::MUTED))
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::TEXT_SOFT))
                             .child(self.sort_label()),
                     )
@@ -898,7 +906,7 @@ impl ExplorerApp {
                     .rounded(px(7.))
                     .border_1()
                     .border_color(rgba(theme::BORDER))
-                    .bg(rgba(0xffffff05))
+                    .bg(rgb(theme::RAISED))
                     .child(
                         ui::icon_button("view-list", icons::LIST, self.view == ViewMode::List)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -938,7 +946,7 @@ impl ExplorerApp {
                     .gap_1()
                     .border_1()
                     .border_color(rgba(theme::BORDER))
-                    .bg(rgba(0xffffff05))
+                    .bg(rgb(theme::RAISED))
                     .hover(|style| style.bg(rgba(theme::HOVER)))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.palette_open = true;
@@ -962,7 +970,7 @@ impl ExplorerApp {
     fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
         let current = self.current_path();
         let column = div()
-            .w(px(240.))
+            .w(px(theme::SIDEBAR_W))
             .flex_none()
             .h_full()
             .flex()
@@ -1023,7 +1031,7 @@ impl ExplorerApp {
                     .rounded(px(7.))
                     .flex()
                     .gap_2()
-                    .when(active, |item| item.bg(rgba(0xffffff0c)))
+                    .when(active, |item| item.bg(rgba(theme::HOVER_STRONG)))
                     .when(!active, |item| item.hover(|style| style.bg(rgba(theme::HOVER))))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate(mount.clone(), cx);
@@ -1045,13 +1053,13 @@ impl ExplorerApp {
                                     .child(
                                         div()
                                             .truncate()
-                                            .text_size(px(11.))
+                                            .text_size(px(theme::FONT_UI))
                                             .text_color(rgb(theme::TEXT_SOFT))
                                             .child(label),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(9.))
+                                            .text_size(px(theme::FONT_TINY))
                                             .text_color(rgb(theme::FAINT))
                                             .child(drive.name.clone()),
                                     ),
@@ -1072,7 +1080,7 @@ impl ExplorerApp {
                             )
                             .child(
                                 div()
-                                    .text_size(px(9.))
+                                    .text_size(px(theme::FONT_TINY))
                                     .text_color(rgb(theme::FAINT))
                                     .child(format!("{free} free of {total}")),
                             ),
@@ -1085,7 +1093,7 @@ impl ExplorerApp {
 
     fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
         div()
-            .h(px(30.))
+            .h(px(theme::HEADER_H))
             .flex_none()
             .flex()
             .items_center()
@@ -1093,7 +1101,7 @@ impl ExplorerApp {
             .px_3()
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
-            .text_size(px(9.5))
+            .text_size(px(theme::FONT_LABEL))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(theme::FAINT))
             .child(self.sort_header("NAME", SortKey::Name, None, true, cx))
@@ -1235,7 +1243,7 @@ impl ExplorerApp {
                             .id(("tile", index))
                             .w(px(116.))
                             .h(px(96.))
-                            .rounded(px(10.))
+                            .rounded(px(theme::RADIUS_LG))
                             .border_1()
                             .border_color(if is_selected {
                                 rgba(0x4f8cff4d)
@@ -1266,14 +1274,14 @@ impl ExplorerApp {
                             .child(
                                 div()
                                     .w_full()
-                                    .text_size(px(9.5))
+                                    .text_size(px(theme::FONT_LABEL))
                                     .text_color(rgb(theme::TEXT_SOFT))
                                     .truncate()
                                     .child(entry.name.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(8.5))
+                                    .text_size(px(theme::FONT_TINY))
                                     .text_color(rgb(theme::FAINT))
                                     .child(if entry.kind == EntryKind::Directory {
                                         "Folder".to_string()
@@ -1307,11 +1315,11 @@ impl ExplorerApp {
             .with_spring(
                 "details-width",
                 SpringAnimation::new(spring(320., 24., 1.)).to(target),
-                |panel, position| panel.w(px(300. * position)),
+                |panel, position| panel.w(px(theme::DETAILS_W * position)),
             )
             .child(
                 div()
-                    .w(px(300.))
+                    .w(px(theme::DETAILS_W))
                     .h_full()
                     .flex()
                     .flex_col()
@@ -1325,7 +1333,7 @@ impl ExplorerApp {
                             .px_3()
                             .border_b_1()
                             .border_color(rgba(theme::BORDER_SOFT))
-                            .text_size(px(9.))
+                            .text_size(px(theme::FONT_TINY))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::FAINT))
                             .child("DETAILS")
@@ -1371,7 +1379,7 @@ impl ExplorerApp {
                     .mt_3()
                     .h(px(112.))
                     .w_full()
-                    .rounded(px(10.))
+                    .rounded(px(theme::RADIUS_LG))
                     .border_1()
                     .border_color(rgba(theme::BORDER))
                     .flex()
@@ -1382,7 +1390,8 @@ impl ExplorerApp {
             )
             .child(
                 div()
-                    .text_size(px(12.5))
+                    .font_family(theme::DISPLAY_FONT)
+                    .text_size(px(theme::FONT_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT))
                     .truncate()
@@ -1390,7 +1399,7 @@ impl ExplorerApp {
             )
             .child(
                 div()
-                    .text_size(px(9.5))
+                    .text_size(px(theme::FONT_LABEL))
                     .text_color(rgb(theme::FAINT))
                     .child(ui::type_label(entry)),
             )
@@ -1412,7 +1421,7 @@ impl ExplorerApp {
                             .items_center()
                             .justify_center()
                             .gap_1()
-                            .text_size(px(10.5))
+                            .text_size(px(theme::FONT_META))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(theme::ACCENT_SOFT))
                             .hover(|style| style.bg(rgba(0x4f8cff26)))
@@ -1480,7 +1489,7 @@ impl ExplorerApp {
             .when_some(self.notice.clone(), |panel, notice| {
                 panel.child(
                     div()
-                        .text_size(px(9.))
+                        .text_size(px(theme::FONT_TINY))
                         .text_color(rgb(theme::ACCENT_SOFT))
                         .truncate()
                         .child(notice),
@@ -1514,7 +1523,7 @@ impl ExplorerApp {
             .unwrap_or_default();
 
         div()
-            .h(px(28.))
+            .h(px(theme::STATUS_BAR_H))
             .flex_none()
             .flex()
             .items_center()
@@ -1522,7 +1531,7 @@ impl ExplorerApp {
             .px_3()
             .border_t_1()
             .border_color(rgba(theme::BORDER_SOFT))
-            .text_size(px(9.5))
+            .text_size(px(theme::FONT_LABEL))
             .text_color(rgb(theme::FAINT))
             .child(
                 div()
@@ -1552,7 +1561,7 @@ impl ExplorerApp {
                 div()
                     .max_w(px(340.))
                     .truncate()
-                    .text_size(px(9.))
+                    .text_size(px(theme::FONT_TINY))
                     .font_family(theme::MONO_FONT)
                     .text_color(rgb(theme::FAINT))
                     .child(path),
@@ -1586,7 +1595,7 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(is_active, |row| row.bg(rgba(0xffffff0c)))
+                    .when(is_active, |row| row.bg(rgba(theme::HOVER_STRONG)))
                     .when(!is_active, |row| {
                         row.hover(|style| style.bg(rgba(theme::HOVER)))
                     })
@@ -1608,7 +1617,7 @@ impl ExplorerApp {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(11.))
+                            .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::TEXT_SOFT))
                             .child(label),
                     )
@@ -1616,7 +1625,7 @@ impl ExplorerApp {
                         div()
                             .max_w(px(200.))
                             .truncate()
-                            .text_size(px(9.))
+                            .text_size(px(theme::FONT_TINY))
                             .text_color(rgb(theme::FAINT))
                             .child(hint),
                     ),
@@ -1626,17 +1635,17 @@ impl ExplorerApp {
         let panel = div()
             .w(px(560.))
             .max_h(px(420.))
-            .rounded(px(12.))
+            .rounded(px(theme::RADIUS_XL))
             .border_1()
-            .border_color(rgba(theme::BORDER))
-            .bg(rgb(theme::WINDOW))
+            .border_color(rgba(theme::BORDER_STRONG))
+            .bg(rgb(theme::POPOVER))
             .shadow_lg()
             .overflow_hidden()
             .flex()
             .flex_col()
             .with_animation(
                 ("palette-in", self.palette_open as usize),
-                Animation::new(millis(150)).with_easing(ease_out_quint()),
+                Animation::new(millis(theme::MOTION_BASE)).with_easing(ease_out_quint()),
                 |panel, delta| panel.opacity(delta).mt(px(8. * (1. - delta))),
             )
             .child(
@@ -1653,7 +1662,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(12.))
+                            .text_size(px(theme::FONT_BODY))
                             .text_color(if placeholder {
                                 rgb(theme::FAINT)
                             } else {
@@ -1679,7 +1688,7 @@ impl ExplorerApp {
                     .px_3()
                     .border_t_1()
                     .border_color(rgba(theme::BORDER_SOFT))
-                    .text_size(px(9.))
+                    .text_size(px(theme::FONT_TINY))
                     .text_color(rgb(theme::FAINT))
                     .child("↑↓ navigate")
                     .child("↵ open")
@@ -1694,7 +1703,7 @@ impl ExplorerApp {
             .justify_center()
             .items_start()
             .pt(px(48.))
-            .bg(rgba(0x00000040))
+            .bg(rgba(theme::SCRIM))
             .child(panel)
     }
 }
@@ -1709,7 +1718,7 @@ impl Render for ExplorerApp {
             .flex_col()
             .bg(rgb(theme::BG))
             .text_color(rgb(theme::TEXT))
-            .text_size(px(12.))
+            .text_size(px(theme::FONT_BODY))
             .font_family(theme::UI_FONT)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
@@ -1732,7 +1741,7 @@ impl Render for ExplorerApp {
 fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
     div()
         .id(("row", index))
-        .h(px(36.))
+        .h(px(theme::ROW_H))
         .mx_1p5()
         .px_2()
         .rounded(px(6.))
@@ -1748,14 +1757,14 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
         .when(!selected, |row| {
             row.hover(|style| style.bg(rgba(theme::HOVER)))
         })
-        .transitions(|transitions| transitions.bg(millis(120)))
+        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(ui::entry_badge(entry, 26.))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .truncate()
-                .text_size(px(11.5))
+                .text_size(px(theme::FONT_BODY))
                 .text_color(if entry.hidden {
                     rgb(theme::DIM)
                 } else {
@@ -1767,7 +1776,7 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
             div()
                 .w(px(140.))
                 .flex_none()
-                .text_size(px(10.))
+                .text_size(px(theme::FONT_META))
                 .font_features(ui::tnum())
                 .text_color(rgb(theme::FAINT))
                 .child(format_date(entry.modified_ms)),
@@ -1777,7 +1786,7 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
                 .w(px(110.))
                 .flex_none()
                 .truncate()
-                .text_size(px(10.))
+                .text_size(px(theme::FONT_META))
                 .text_color(rgb(theme::FAINT))
                 .child(ui::type_label(entry)),
         )
@@ -1787,7 +1796,7 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
                 .flex_none()
                 .flex()
                 .justify_end()
-                .text_size(px(10.))
+                .text_size(px(theme::FONT_META))
                 .font_features(ui::tnum())
                 .text_color(rgb(theme::FAINT))
                 .child(if entry.kind == EntryKind::Directory {
@@ -1807,17 +1816,17 @@ fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
         .flex()
         .items_center()
         .gap_2()
-        .text_size(px(11.))
+        .text_size(px(theme::FONT_UI))
         .text_color(if active {
             rgb(theme::TEXT)
         } else {
             rgb(theme::MUTED)
         })
-        .when(active, |item| item.bg(rgba(0xffffff0c)))
+        .when(active, |item| item.bg(rgba(theme::HOVER_STRONG)))
         .when(!active, |item| {
             item.hover(|style| style.bg(rgba(theme::HOVER)))
         })
-        .transitions(|transitions| transitions.bg(millis(140)))
+        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(icons::icon(
             icon,
             16.,
@@ -1838,7 +1847,7 @@ fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
         .child(
             div()
                 .size(px(48.))
-                .rounded(px(12.))
+                .rounded(px(theme::RADIUS_XL))
                 .border_1()
                 .border_color(rgba(theme::BORDER))
                 .bg(rgba(theme::BORDER_SOFT))
@@ -1849,13 +1858,14 @@ fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
         )
         .child(
             div()
-                .text_size(px(11.5))
+                .font_family(theme::DISPLAY_FONT)
+                .text_size(px(theme::FONT_BODY))
                 .text_color(rgb(theme::MUTED))
                 .child(title.to_string()),
         )
         .child(
             div()
-                .text_size(px(10.))
+                .text_size(px(theme::FONT_META))
                 .text_color(rgb(theme::FAINT))
                 .child(hint.to_string()),
         )
@@ -1873,7 +1883,7 @@ fn empty_details() -> Div {
         .child(
             div()
                 .size(px(42.))
-                .rounded(px(10.))
+                .rounded(px(theme::RADIUS_LG))
                 .border_1()
                 .border_color(rgba(theme::BORDER))
                 .bg(rgba(theme::BORDER_SOFT))
@@ -1884,7 +1894,7 @@ fn empty_details() -> Div {
         )
         .child(
             div()
-                .text_size(px(10.))
+                .text_size(px(theme::FONT_META))
                 .text_color(rgb(theme::FAINT))
                 .child("Select a file or folder to inspect it."),
         )
