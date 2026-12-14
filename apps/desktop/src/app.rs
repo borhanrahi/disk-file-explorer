@@ -1176,8 +1176,8 @@ impl ExplorerApp {
                         .child(path.clone()),
                 )
                 .into_any_element()
-        } else if let Some(scan) = &self.scan {
-            disk_usage_body(scan)
+        } else if let Some(scan) = self.scan.clone() {
+            disk_usage_body(&scan, cx)
         } else {
             div().size_full().into_any_element()
         };
@@ -3500,7 +3500,7 @@ fn collect_largest<'a>(node: &'a ScanNode, out: &mut Vec<&'a ScanNode>) {
     }
 }
 
-fn disk_usage_body(scan: &ScanResult) -> AnyElement {
+fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyElement {
     let mut items = Vec::new();
     collect_largest(&scan.root, &mut items);
     items.sort_by(|a, b| b.size.cmp(&a.size));
@@ -3634,16 +3634,37 @@ fn disk_usage_body(scan: &ScanResult) -> AnyElement {
                 .flex()
                 .flex_col()
                 .child(group_label("LARGEST ITEMS"))
-                .children(items.iter().map(|item| {
+                .children(items.iter().enumerate().map(|(index, item)| {
                     let ratio = item.size as f32 / max as f32;
+                    let path = item.path.clone();
+                    let is_dir = item.is_dir;
                     div()
+                        .id(("usage-item", index))
                         .h(px(34.))
                         .px_2()
                         .rounded(px(theme::RADIUS_SM))
                         .flex()
                         .items_center()
                         .gap_2()
+                        .cursor_pointer()
                         .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.scan_open = false;
+                            this.scan_running = false;
+                            this.scan_task = None;
+                            if is_dir {
+                                this.navigate(path.clone(), cx);
+                            } else {
+                                let parent = Path::new(&path)
+                                    .parent()
+                                    .map(|parent| parent.to_string_lossy().to_string())
+                                    .unwrap_or_else(|| path.clone());
+                                this.navigate(parent, cx);
+                                this.selection = vec![path.clone()];
+                                this.anchor = None;
+                            }
+                            cx.notify();
+                        }))
                         .child(icons::icon(
                             if item.is_dir { icons::FOLDER } else { icons::FILE },
                             14.,
