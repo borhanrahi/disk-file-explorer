@@ -19,7 +19,7 @@ impl ExplorerApp {
         self.start_junk_scan(cx);
     }
 
-    fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
         let locations = self.junk_locations.clone();
         self.junk_scanning = true;
         self.junk_task = Some(cx.spawn(async move |this, cx| {

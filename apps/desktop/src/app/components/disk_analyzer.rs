@@ -27,6 +27,7 @@ impl ExplorerApp {
     pub(crate) fn open_disk_analyzer(&mut self, cx: &mut Context<Self>) {
         self.set_page(AppPage::DiskAnalyzer, cx);
         self.start_scan(cx);
+        self.start_junk_scan(cx);
     }
 
     pub(crate) fn disk_analyzer_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -92,6 +93,7 @@ impl ExplorerApp {
             .flex_col()
             .gap_4()
             .child(self.analyzer_header(scan, &path, diff, cx))
+            .child(self.kpi_strip(scan, diff))
             .child(
                 div()
                     .flex()
@@ -266,6 +268,83 @@ impl ExplorerApp {
                     }))
                     .child(letter)
             }))
+    }
+
+    /// The four-card summary strip under the header.
+    fn kpi_strip(&mut self, scan: &ScanResult, diff: Option<(&str, i64)>) -> Div {
+        let path = self.current_path();
+        let drive = self.drives.iter().find(|drive| {
+            path.to_ascii_lowercase()
+                .starts_with(&drive.mount_point.to_ascii_lowercase())
+        });
+        let (allocated_detail, allocated_value) = match drive {
+            Some(drive) if drive.total_bytes > 0 => (
+                format!(
+                    "{:.0}% of {}",
+                    scan.total as f32 / drive.total_bytes as f32 * 100.,
+                    format_bytes(drive.total_bytes)
+                ),
+                format_bytes(scan.total),
+            ),
+            _ => ("Scanned folder total".to_string(), format_bytes(scan.total)),
+        };
+        let (diff_value, diff_detail, diff_background, diff_foreground) = match diff {
+            Some((age, delta)) => (
+                signed_bytes(delta),
+                format!("Since a snapshot {age}"),
+                theme::FOLDER_ROSE,
+                theme::ON_FOLDER_ROSE,
+            ),
+            None => (
+                "No baseline".to_string(),
+                "Save a snapshot to compare".to_string(),
+                theme::FOLDER_ROSE,
+                theme::ON_FOLDER_ROSE,
+            ),
+        };
+        let junk_total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let junk_value = if self.junk_scanning && self.junk_stats.is_empty() {
+            "Scanning\u{2026}".to_string()
+        } else {
+            format_bytes(junk_total)
+        };
+        let junk_detail = if self.junk_stats.is_empty() {
+            "Nothing to clean".to_string()
+        } else {
+            format!("{} locations \u{b7} safe to clean", self.junk_stats.len())
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_3()
+            .child(kpi_card(
+                "Scan time",
+                format!("{:.2} s", scan.elapsed.as_secs_f64()),
+                format!("{} files indexed", scan.files),
+                theme::FOLDER_PERIWINKLE,
+                theme::ON_FOLDER_PERIWINKLE,
+            ))
+            .child(kpi_card(
+                "Allocated space",
+                allocated_value,
+                allocated_detail,
+                theme::FOLDER_AMBER,
+                theme::ON_FOLDER_AMBER,
+            ))
+            .child(kpi_card(
+                "Snapshot diff",
+                diff_value,
+                diff_detail,
+                diff_background,
+                diff_foreground,
+            ))
+            .child(kpi_card(
+                "Junk presets",
+                junk_value,
+                junk_detail,
+                theme::FOLDER_MINT,
+                theme::ON_FOLDER_MINT,
+            ))
     }
 
     fn view_switcher(&mut self, cx: &mut Context<Self>) -> Div {
@@ -908,6 +987,51 @@ fn signed_bytes(delta: i64) -> String {
     } else {
         format!("-{}", format_bytes(delta.unsigned_abs()))
     }
+}
+
+fn kpi_card(
+    label: &'static str,
+    value: String,
+    detail: String,
+    background: u32,
+    foreground: u32,
+) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(190.))
+        .h(px(96.))
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(background))
+        .p_3()
+        .flex()
+        .flex_col()
+        .justify_between()
+        .gap_1()
+        .child(
+            div()
+                .text_size(px(theme::FONT_TINY))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(foreground))
+                .opacity(0.8)
+                .child(label.to_uppercase()),
+        )
+        .child(
+            div()
+                .font_family(theme::DISPLAY_FONT)
+                .text_size(px(theme::FONT_HEADLINE))
+                .font_weight(FontWeight::SEMIBOLD)
+                .font_features(ui::tnum())
+                .text_color(rgb(foreground))
+                .child(value),
+        )
+        .child(
+            div()
+                .truncate()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(foreground))
+                .opacity(0.8)
+                .child(detail),
+        )
 }
 
 fn chip(label: String, background: u32, foreground: u32) -> Div {
