@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use dfe_core::{DriveInfo, DriveKind, EntryInfo, EntryKind, Location};
+use dfe_core::{
+    DriveInfo, DriveKind, EntryInfo, EntryKind, InstallScope, InstalledApp, Location,
+};
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, FocusHandle,
     FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, ScrollStrategy,
@@ -11,7 +13,7 @@ use gpui::{
     uniform_list,
 };
 
-use dfe_vfs::{ScanNode, ScanResult, scan};
+use dfe_vfs::{ScanNode, ScanResult, installed_apps, scan};
 
 use crate::icons;
 use crate::state::{
@@ -39,6 +41,7 @@ enum PaletteCommand {
     QuickLook,
     Terminal,
     DiskUsage,
+    Uninstaller,
 }
 
 #[derive(Clone)]
@@ -62,6 +65,28 @@ enum QuickFilter {
     Files,
     Archives,
     Media,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AppPage {
+    Explorer,
+    Uninstaller,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AppChip {
+    All,
+    Large,
+    User,
+    Machine,
+}
+
+#[derive(Clone, Copy)]
+enum NavAction {
+    Explorer,
+    Disk,
+    Media,
+    Uninstaller,
 }
 
 impl QuickFilter {
@@ -177,6 +202,15 @@ pub struct ExplorerApp {
     file_clipboard: Option<FileClipboard>,
     quick_look: Option<QuickLook>,
     context_menu: Option<ContextMenuState>,
+    page: AppPage,
+    apps: Vec<InstalledApp>,
+    apps_loaded: bool,
+    apps_filter: String,
+    apps_filter_editing: bool,
+    apps_chip: AppChip,
+    app_selection: Vec<String>,
+    app_active: Option<String>,
+    app_task: Option<Task<()>>,
     scan_open: bool,
     scan_running: bool,
     scan: Option<ScanResult>,
@@ -224,6 +258,15 @@ impl ExplorerApp {
             file_clipboard: None,
             quick_look: None,
             context_menu: None,
+            page: AppPage::Explorer,
+            apps: Vec::new(),
+            apps_loaded: false,
+            apps_filter: String::new(),
+            apps_filter_editing: false,
+            apps_chip: AppChip::All,
+            app_selection: Vec::new(),
+            app_active: None,
+            app_task: None,
             scan_open: false,
             scan_running: false,
             scan: None,
@@ -846,6 +889,643 @@ impl ExplorerApp {
         open_terminal_at(&path);
         self.notice = Some(format!("Opened a terminal in {path}"));
         cx.notify();
+    }
+
+    fn ensure_apps(&mut self) {
+        if !self.apps_loaded {
+            self.apps = installed_apps();
+            self.apps_loaded = true;
+        }
+    }
+
+    fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
+        self.page = page;
+        self.apps_filter_editing = false;
+        self.filter_editing = false;
+        self.path_editing = false;
+        self.palette_open = false;
+        self.sort_menu_open = false;
+        self.context_menu = None;
+        self.quick_look = None;
+        self.scan_open = false;
+        if page == AppPage::Uninstaller {
+            self.ensure_apps();
+        }
+        cx.notify();
+    }
+
+    fn refresh_apps(&mut self, cx: &mut Context<Self>) {
+        self.apps = installed_apps();
+        self.apps_loaded = true;
+        self.app_selection.clear();
+        self.app_active = None;
+        cx.notify();
+    }
+
+    fn filtered_apps(&self) -> Vec<InstalledApp> {
+        let needle = self.apps_filter.trim().to_lowercase();
+        self.apps
+            .iter()
+            .filter(|app| {
+                if !needle.is_empty() {
+                    let haystack = format!(
+                        "{} {} {}",
+                        app.name,
+                        app.publisher.clone().unwrap_or_default(),
+                        app.version.clone().unwrap_or_default()
+                    )
+                    .to_lowercase();
+                    if !haystack.contains(&needle) {
+                        return false;
+                    }
+                }
+                match self.apps_chip {
+                    AppChip::All => true,
+                    AppChip::Large => app.estimated_size.unwrap_or(0) >= 1024 * 1024 * 1024,
+                    AppChip::User => app.scope == InstallScope::User,
+                    AppChip::Machine => app.scope == InstallScope::Machine,
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn move_app_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let apps = self.filtered_apps();
+        if apps.is_empty() {
+            return;
+        }
+        let current = self
+            .app_active
+            .as_ref()
+            .and_then(|id| apps.iter().position(|app| &app.id == id));
+        let next = match current {
+            Some(index) => (index as isize + delta).clamp(0, apps.len() as isize - 1) as usize,
+            None => {
+                if delta >= 0 {
+                    0
+                } else {
+                    apps.len() - 1
+                }
+            }
+        };
+        self.app_active = Some(apps[next].id.clone());
+        cx.notify();
+    }
+
+    fn uninstall_ids(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        if self.app_task.is_some() {
+            self.notice = Some("An uninstall is already running".to_string());
+            cx.notify();
+            return;
+        }
+        let commands: Vec<String> = ids
+            .iter()
+            .filter_map(|id| {
+                self.apps
+                    .iter()
+                    .find(|app| &app.id == id)
+                    .and_then(|app| app.uninstall_command(true))
+            })
+            .collect();
+        if commands.is_empty() {
+            self.notice = Some("No uninstaller is registered for that selection".to_string());
+            cx.notify();
+            return;
+        }
+        let count = commands.len();
+        self.notice = Some(format!("Running {count} uninstaller(s)…"));
+        self.app_task = Some(cx.spawn(async move |this, cx| {
+            let mut failed = 0;
+            for command in commands {
+                let ok = cx
+                    .background_spawn(async move {
+                        #[cfg(windows)]
+                        {
+                            std::process::Command::new("cmd")
+                                .arg("/C")
+                                .arg(&command)
+                                .status()
+                                .map(|status| status.success())
+                                .unwrap_or(false)
+                        }
+                        #[cfg(not(windows))]
+                        {
+                            let _ = &command;
+                            false
+                        }
+                    })
+                    .await;
+                if !ok {
+                    failed += 1;
+                }
+            }
+            this.update(cx, |this, cx| {
+                this.notice = Some(if failed == 0 {
+                    format!("Uninstalled {count} app(s)")
+                } else {
+                    format!("{failed} of {count} uninstallers did not finish cleanly")
+                });
+                this.app_task = None;
+                this.refresh_apps(cx);
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn app_row(
+        &mut self,
+        app: &InstalledApp,
+        index: usize,
+        selected: bool,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (tone, ink) = app_tone(index);
+        let meta = app_meta(app);
+        let name = app.name.clone();
+        let row_id = app.id.clone();
+        let check_id = app.id.clone();
+        let inspect_id = app.id.clone();
+        let uninstall_id = app.id.clone();
+        let can_uninstall =
+            app.uninstall_string.is_some() || app.quiet_uninstall_string.is_some();
+
+        div()
+            .id(("app-row", index))
+            .rounded(px(theme::RADIUS_XL))
+            .border_1()
+            .border_color(if selected || active {
+                rgba(theme::accent_alpha(0x40))
+            } else {
+                rgba(theme::BORDER_SOFT)
+            })
+            .bg(if selected {
+                rgba(theme::ACCENT_WASH)
+            } else {
+                rgb(theme::WINDOW)
+            })
+            .p_4()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .cursor_pointer()
+            .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.app_active = Some(row_id.clone());
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .id(("app-check", index))
+                            .size(px(18.))
+                            .rounded(px(theme::RADIUS_XS))
+                            .border_1()
+                            .border_color(if selected {
+                                rgb(theme::ACCENT)
+                            } else {
+                                rgba(theme::BORDER_STRONG)
+                            })
+                            .bg(if selected {
+                                rgb(theme::ACCENT)
+                            } else {
+                                rgba(0x00000000)
+                            })
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                if let Some(position) =
+                                    this.app_selection.iter().position(|id| id == &check_id)
+                                {
+                                    this.app_selection.remove(position);
+                                } else {
+                                    this.app_selection.push(check_id.clone());
+                                }
+                                cx.notify();
+                            }))
+                            .when(selected, |check| {
+                                check.child(icons::icon(icons::CHECK, 12., theme::ON_ACCENT))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .size(px(44.))
+                            .flex_none()
+                            .rounded(px(theme::RADIUS_LG))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(rgb(tone))
+                            .child(icons::icon(icons::PACKAGE, 22., ink)),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_TITLE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_META))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(meta),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .flex_none()
+                    .child(
+                        ui::pill_button(("app-inspect", index), "Inspect", icons::SEARCH).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.app_active = Some(inspect_id.clone());
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        div()
+                            .id(("app-uninstall", index))
+                            .h(px(28.))
+                            .px_3()
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .when(can_uninstall, |button| {
+                                button
+                                    .cursor_pointer()
+                                    .text_color(rgb(theme::ACCENT))
+                                    .bg(rgba(theme::ACCENT_WASH))
+                                    .hover(|style| style.bg(rgba(theme::accent_alpha(0x24))))
+                                    .active(|style| style.opacity(0.8))
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.uninstall_ids(vec![uninstall_id.clone()], cx);
+                                    }))
+                            })
+                            .when(!can_uninstall, |button| {
+                                button
+                                    .text_color(rgb(theme::FAINT))
+                                    .bg(rgba(theme::BORDER_SOFT))
+                            })
+                            .child(icons::icon(
+                                icons::TRASH_2,
+                                13.,
+                                if can_uninstall {
+                                    theme::ACCENT
+                                } else {
+                                    theme::FAINT
+                                },
+                            ))
+                            .child("Uninstall"),
+                    ),
+            )
+    }
+
+    fn app_chip_row(&mut self, cx: &mut Context<Self>) -> Div {
+        let chips = [
+            (AppChip::All, format!("All Apps ({})", self.apps.len())),
+            (AppChip::Large, "Large > 1 GB".to_string()),
+            (AppChip::User, "Per-user".to_string()),
+            (AppChip::Machine, "Machine-wide".to_string()),
+        ];
+        let mut row = div().flex_none().flex().items_center().gap_2();
+        for (index, (chip, label)) in chips.into_iter().enumerate() {
+            let active = self.apps_chip == chip;
+            row = row.child(
+                div()
+                    .id(("app-chip", index))
+                    .h(px(28.))
+                    .px_3()
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_size(px(theme::FONT_UI))
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(active, |pill| {
+                        pill.bg(rgb(theme::ACCENT))
+                            .text_color(rgb(theme::ON_ACCENT))
+                    })
+                    .when(!active, |pill| {
+                        pill.border_1()
+                            .border_color(rgba(theme::BORDER))
+                            .text_color(rgb(theme::MUTED))
+                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.apps_chip = chip;
+                        cx.notify();
+                    }))
+                    .child(label),
+            );
+        }
+        row
+    }
+
+    fn app_search(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let editing = self.apps_filter_editing;
+        let empty = self.apps_filter.is_empty();
+        let text = if empty {
+            "Filter apps…".to_string()
+        } else {
+            self.apps_filter.clone()
+        };
+        div()
+            .id("apps-search")
+            .w(px(230.))
+            .h(px(theme::ADDRESS_FIELD_H))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .border_1()
+            .border_color(if editing {
+                rgba(theme::accent_alpha(0x66))
+            } else {
+                rgba(theme::BORDER)
+            })
+            .bg(if editing {
+                rgba(theme::ACCENT_WASH)
+            } else {
+                rgb(theme::RAISED)
+            })
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.apps_filter_editing = true;
+                cx.notify();
+            }))
+            .child(icons::icon(
+                icons::SEARCH,
+                15.,
+                if editing {
+                    theme::ACCENT
+                } else {
+                    theme::MUTED
+                },
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(if empty {
+                        rgb(theme::FAINT)
+                    } else {
+                        rgb(theme::TEXT)
+                    })
+                    .child(text),
+            )
+            .when(editing, |input| {
+                input.child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT)))
+            })
+            .when(!empty, |input| {
+                input.child(
+                    div()
+                        .id("apps-search-clear")
+                        .size(px(18.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.apps_filter.clear();
+                            cx.notify();
+                        }))
+                        .child(icons::icon(icons::X, 12., theme::MUTED)),
+                )
+            })
+    }
+
+    fn batch_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let count = self.app_selection.len();
+        div()
+            .id("apps-batch")
+            .h(px(theme::ADDRESS_FIELD_H))
+            .px_4()
+            .rounded_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .text_size(px(theme::FONT_UI))
+            .font_weight(FontWeight::SEMIBOLD)
+            .when(count > 0, |button| {
+                button
+                    .bg(rgb(theme::ACCENT))
+                    .text_color(rgb(theme::ON_ACCENT))
+                    .cursor_pointer()
+                    .hover(|style| style.opacity(0.9))
+                    .active(|style| style.opacity(0.8))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        let ids = this.app_selection.clone();
+                        this.uninstall_ids(ids, cx);
+                    }))
+            })
+            .when(count == 0, |button| {
+                button
+                    .bg(rgba(theme::BORDER_SOFT))
+                    .text_color(rgb(theme::FAINT))
+            })
+            .child(format!("Batch Remove ({count})"))
+    }
+
+    fn active_app_details(&mut self) -> Div {
+        let Some(app) = self
+            .app_active
+            .as_ref()
+            .and_then(|id| self.apps.iter().find(|app| &app.id == id))
+            .cloned()
+        else {
+            return div();
+        };
+        let command = app
+            .uninstall_command(false)
+            .unwrap_or_else(|| "No uninstaller registered".to_string());
+        div()
+            .flex_none()
+            .rounded(px(theme::RADIUS_LG))
+            .border_1()
+            .border_color(rgba(theme::BORDER))
+            .bg(rgb(theme::WINDOW))
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::ACCENT))
+                    .child(format!("INSPECTING · {}", app.name.to_uppercase())),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child(format!(
+                        "{} · {} · {}",
+                        app.publisher
+                            .clone()
+                            .unwrap_or_else(|| "Unknown publisher".into()),
+                        app.version.clone().unwrap_or_else(|| "no version".into()),
+                        match app.scope {
+                            InstallScope::Machine => "machine",
+                            InstallScope::User => "current user",
+                        }
+                    )),
+            )
+            .child(
+                div()
+                    .font_family(theme::MONO_FONT)
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::FAINT))
+                    .truncate()
+                    .child(format!(
+                        "install: {}",
+                        app.install_location
+                            .clone()
+                            .unwrap_or_else(|| "not declared".into())
+                    )),
+            )
+            .child(
+                div()
+                    .font_family(theme::MONO_FONT)
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::FAINT))
+                    .truncate()
+                    .child(format!("uninstall: {command}")),
+            )
+    }
+
+    fn uninstaller_view(&mut self, cx: &mut Context<Self>) -> Div {
+        let apps = self.filtered_apps();
+        let shown = apps.len();
+        let mut list = div()
+            .id("apps-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pb_3();
+        if apps.is_empty() {
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .py_8()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(rgb(theme::FAINT))
+                    .child(icons::icon(icons::PACKAGE, 24., theme::FAINT))
+                    .child("No apps match this filter"),
+            );
+        }
+        for (index, app) in apps.into_iter().enumerate() {
+            let selected = self.app_selection.iter().any(|id| id == &app.id);
+            let active = self.app_active.as_deref() == Some(app.id.as_str());
+            list = list.child(self.app_row(&app, index, selected, active, cx));
+        }
+
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .px_6()
+            .pt_5()
+            .pb_4()
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_wrap()
+                    .items_end()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_family(theme::DISPLAY_FONT)
+                                    .text_size(px(theme::FONT_DISPLAY))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .truncate()
+                                    .child("Deep Uninstaller"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_BODY))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format!(
+                                        "{} installed apps · {shown} shown · Leftover scanner with confidence scoring",
+                                        self.apps.len()
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .flex_none()
+                            .child(self.app_search(cx))
+                            .child(self.batch_button(cx))
+                            .child(
+                                ui::icon_button("apps-refresh", icons::ROTATE_CW, false).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.refresh_apps(cx);
+                                    }),
+                                ),
+                            ),
+                    ),
+            )
+            .child(self.app_chip_row(cx))
+            .child(list)
+            .when(self.app_active.is_some(), |view| {
+                view.child(self.active_app_details())
+            })
     }
 
     fn open_quick_look(&mut self, cx: &mut Context<Self>) {
@@ -1581,6 +2261,12 @@ impl ExplorerApp {
             command: PaletteCommand::DiskUsage,
         });
         items.push(PaletteItem {
+            label: "Open uninstaller".into(),
+            hint: "Ctrl Shift U".into(),
+            icon: icons::PACKAGE,
+            command: PaletteCommand::Uninstaller,
+        });
+        items.push(PaletteItem {
             label: if self.show_hidden {
                 "Hide hidden files".into()
             } else {
@@ -1675,6 +2361,7 @@ impl ExplorerApp {
                 PaletteCommand::QuickLook => self.open_quick_look(cx),
                 PaletteCommand::Terminal => self.open_terminal(cx),
                 PaletteCommand::DiskUsage => self.open_disk_usage(cx),
+                PaletteCommand::Uninstaller => self.set_page(AppPage::Uninstaller, cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -1783,6 +2470,31 @@ impl ExplorerApp {
             return;
         }
 
+        if self.apps_filter_editing {
+            match key {
+                "escape" => {
+                    if self.apps_filter.is_empty() {
+                        self.apps_filter_editing = false;
+                    } else {
+                        self.apps_filter.clear();
+                    }
+                }
+                "enter" => self.apps_filter_editing = false,
+                "backspace" => {
+                    self.apps_filter.pop();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.apps_filter.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
         if self.path_editing {
             match key {
                 "escape" => self.path_editing = false,
@@ -1838,6 +2550,7 @@ impl ExplorerApp {
                 "n" if modifiers.shift => self.new_folder(cx),
                 "t" if modifiers.shift => self.open_terminal(cx),
                 "d" if modifiers.shift => self.open_disk_usage(cx),
+                "u" if modifiers.shift => self.set_page(AppPage::Uninstaller, cx),
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),
                 "v" => self.paste(cx),
@@ -1862,6 +2575,21 @@ impl ExplorerApp {
                 "l" => self.begin_path_edit(cx),
                 "f" => {
                     self.filter_editing = true;
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
+
+        if self.page == AppPage::Uninstaller {
+            match key {
+                "up" => self.move_app_selection(-1, cx),
+                "down" => self.move_app_selection(1, cx),
+                "escape" => {
+                    self.apps_filter.clear();
+                    self.apps_filter_editing = false;
+                    self.apps_chip = AppChip::All;
                     cx.notify();
                 }
                 _ => {}
@@ -2424,6 +3152,107 @@ impl ExplorerApp {
             )
     }
 
+    fn sidebar_nav(&mut self, cx: &mut Context<Self>) -> Div {
+        let uninstaller_active = self.page == AppPage::Uninstaller;
+        let explorer_active = self.page == AppPage::Explorer;
+        let app_count = self.apps.len();
+        div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(self.nav_pill(
+                0,
+                "Explorer",
+                icons::FOLDER,
+                explorer_active,
+                None,
+                NavAction::Explorer,
+                cx,
+            ))
+            .child(self.nav_pill(
+                1,
+                "Disk Analyzer",
+                icons::HARD_DRIVE,
+                false,
+                Some("$MFT".to_string()),
+                NavAction::Disk,
+                cx,
+            ))
+            .child(self.nav_pill(
+                2,
+                "Media Engine",
+                icons::VIDEO,
+                false,
+                None,
+                NavAction::Media,
+                cx,
+            ))
+            .child(self.nav_pill(
+                3,
+                "Uninstaller",
+                icons::PACKAGE,
+                uninstaller_active,
+                Some(app_count.to_string()).filter(|count| count != "0"),
+                NavAction::Uninstaller,
+                cx,
+            ))
+    }
+
+    fn nav_pill(
+        &mut self,
+        index: usize,
+        label: &'static str,
+        icon: &'static [u8],
+        active: bool,
+        badge: Option<String>,
+        action: NavAction,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(("nav-pill", index))
+            .h(px(34.))
+            .w_full()
+            .px_3()
+            .rounded_full()
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if active {
+                rgb(theme::ACCENT_SOFT)
+            } else {
+                rgb(theme::MUTED)
+            })
+            .when(active, |pill| pill.bg(rgba(theme::ACCENT_WASH)))
+            .when(!active, |pill| {
+                pill.hover(|style| style.bg(rgba(theme::HOVER)))
+            })
+            .active(|style| style.opacity(0.85))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
+                NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
+                NavAction::Disk => this.open_disk_usage(cx),
+                NavAction::Media => this.open_quick_look(cx),
+                NavAction::Uninstaller => this.set_page(AppPage::Uninstaller, cx),
+            }))
+            .child(icons::icon(
+                icon,
+                16.,
+                if active { theme::ACCENT } else { theme::SLATE },
+            ))
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .when_some(badge, |pill, badge| {
+                pill.child(
+                    div()
+                        .font_family(theme::MONO_FONT)
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(badge),
+                )
+            })
+    }
+
     fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
         let current = self.current_path();
         let column = div()
@@ -2444,29 +3273,32 @@ impl ExplorerApp {
             .px_2()
             .pb_2();
 
-        scroll = scroll.child(
-            div().pt_2().child(
-                div()
-                    .id("sidebar-new-folder")
-                    .h(px(34.))
-                    .w_full()
-                    .rounded_full()
-                    .bg(rgb(theme::ACCENT))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .cursor_pointer()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::ON_ACCENT))
-                    .hover(|style| style.opacity(0.9))
-                    .active(|style| style.opacity(0.8))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
-                    .child(icons::icon(icons::PLUS, 14., theme::ON_ACCENT))
-                    .child("New folder"),
-            ),
-        );
+        if self.page == AppPage::Explorer {
+            scroll = scroll.child(
+                div().pt_2().child(
+                    div()
+                        .id("sidebar-new-folder")
+                        .h(px(34.))
+                        .w_full()
+                        .rounded_full()
+                        .bg(rgb(theme::ACCENT))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::ON_ACCENT))
+                        .hover(|style| style.opacity(0.9))
+                        .active(|style| style.opacity(0.8))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
+                        .child(icons::icon(icons::PLUS, 14., theme::ON_ACCENT))
+                        .child("New folder"),
+                ),
+            );
+        }
+        scroll = scroll.child(div().pt_3().child(self.sidebar_nav(cx)));
         scroll = scroll.child(ui::section_label("QUICK ACCESS"));
         for (index, location) in self.locations.clone().into_iter().enumerate() {
             let path = location.path.clone();
@@ -3308,10 +4140,7 @@ impl ExplorerApp {
                             true,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.palette_open = false;
-                            this.scan_open = false;
-                            this.quick_look = None;
-                            cx.notify();
+                            this.set_page(AppPage::Explorer, cx);
                         })),
                     )
                     .child(
@@ -3347,8 +4176,7 @@ impl ExplorerApp {
                             false,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.notice = Some("The uninstaller lands in a later phase".to_string());
-                            cx.notify();
+                            this.set_page(AppPage::Uninstaller, cx);
                         })),
                     ),
             )
@@ -3558,6 +4386,26 @@ impl ExplorerApp {
 
 impl Render for ExplorerApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let canvas: AnyElement = match self.page {
+            AppPage::Explorer => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(self.address_bar(cx))
+                .child(self.command_bar(cx))
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .child(self.file_pane(cx))
+                        .child(self.details_panel(cx)),
+                )
+                .into_any_element(),
+            AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
+        };
         div()
             .id("root")
             .relative()
@@ -3592,17 +4440,7 @@ impl Render for ExplorerApp {
                             .border_1()
                             .border_color(rgba(theme::BORDER_SOFT))
                             .bg(rgb(theme::POPOVER))
-                            .child(self.address_bar(cx))
-                            .child(self.command_bar(cx))
-                            .child(
-                                div()
-                                    .relative()
-                                    .flex_1()
-                                    .min_h_0()
-                                    .flex()
-                                    .child(self.file_pane(cx))
-                                    .child(self.details_panel(cx)),
-                            ),
+                            .child(canvas),
                     ),
             )
             .when_some(self.notice.clone(), |root, notice| {
@@ -3862,6 +4700,34 @@ fn dock_button(
         })
         .active(|style| style.opacity(0.8))
         .child(icons::icon(icon, 18., foreground))
+}
+
+fn app_meta(app: &InstalledApp) -> String {
+    let mut parts = Vec::new();
+    if let Some(size) = app.estimated_size {
+        parts.push(format_bytes(size));
+    }
+    if let Some(version) = &app.version {
+        parts.push(format!("v{version}"));
+    }
+    if let Some(publisher) = &app.publisher {
+        parts.push(publisher.clone());
+    }
+    parts.push(match app.scope {
+        InstallScope::Machine => "Machine".to_string(),
+        InstallScope::User => "User".to_string(),
+    });
+    parts.join(" · ")
+}
+
+fn app_tone(index: usize) -> (u32, u32) {
+    const TONES: [(u32, u32); 4] = [
+        (theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE),
+        (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
+        (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE),
+        (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
+    ];
+    TONES[index % TONES.len()]
 }
 
 fn menu_divider() -> Div {
