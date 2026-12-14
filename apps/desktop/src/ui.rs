@@ -238,6 +238,35 @@ fn meta_row_inner(label: &'static str, value: impl Into<SharedString>, mono: boo
         )
 }
 
+pub fn pill_button(
+    id: impl Into<ElementId>,
+    label: &'static str,
+    data: &'static [u8],
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(28.))
+        .px_2()
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(rgba(theme::BORDER))
+        .bg(rgb(theme::RAISED))
+        .flex()
+        .items_center()
+        .gap_1()
+        .cursor_pointer()
+        .text_size(px(theme::FONT_UI))
+        .text_color(rgb(theme::TEXT_SOFT))
+        .hover(|style| {
+            style
+                .bg(rgb(theme::RAISED_HOVER))
+                .border_color(rgba(theme::BORDER_STRONG))
+        })
+        .active(|style| style.opacity(0.8))
+        .child(icons::icon(data, 13., theme::MUTED))
+        .child(label)
+}
+
 pub fn badge(label: impl Into<SharedString>) -> Div {
     div()
         .rounded_full()

@@ -546,6 +546,22 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn empty_action(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        if self.filter.is_empty() {
+            ui::pill_button("empty-new-folder", "New folder", icons::PLUS)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
+                .into_any_element()
+        } else {
+            ui::pill_button("empty-clear-search", "Clear search", icons::X)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.filter.clear();
+                    this.refresh_visible();
+                    cx.notify();
+                }))
+                .into_any_element()
+        }
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -1606,7 +1622,8 @@ impl ExplorerApp {
                     } else {
                         "Try a different name, or clear the search."
                     };
-                    return pane.child(empty_state(icons::FOLDER_OPEN, title, hint));
+                    let action = self.empty_action(cx);
+                    return pane.child(empty_state_with(icons::FOLDER_OPEN, title, hint, action));
                 }
                 let selected = self.selected_index();
                 let weak = cx.weak_entity();
@@ -1641,10 +1658,12 @@ impl ExplorerApp {
             ViewMode::Grid => {
                 let entries = self.visible.clone();
                 if entries.is_empty() {
-                    return pane.child(empty_state(
+                    let action = self.empty_action(cx);
+                    return pane.child(empty_state_with(
                         icons::FOLDER_OPEN,
                         "This folder is empty",
                         "Nothing to show.",
+                        action,
                     ));
                 }
                 let selected = self.selected.clone();
@@ -2392,6 +2411,24 @@ fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
 }
 
 fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
+    empty_state_inner(icon, title, hint, None)
+}
+
+fn empty_state_with(
+    icon: &'static [u8],
+    title: &str,
+    hint: &str,
+    action: AnyElement,
+) -> Div {
+    empty_state_inner(icon, title, hint, Some(action))
+}
+
+fn empty_state_inner(
+    icon: &'static [u8],
+    title: &str,
+    hint: &str,
+    action: Option<AnyElement>,
+) -> Div {
     div()
         .flex_1()
         .flex()
@@ -2425,6 +2462,9 @@ fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
                 .text_color(rgb(theme::FAINT))
                 .child(hint.to_string()),
         )
+        .when_some(action, |state, action| {
+            state.child(div().mt_1().child(action))
+        })
 }
 
 fn group_label(label: &'static str) -> Div {
