@@ -27,6 +27,7 @@ enum PaletteCommand {
     CopyPath,
     Rename,
     NewFolder,
+    Delete,
 }
 
 #[derive(Clone)]
@@ -521,6 +522,30 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            return;
+        };
+        let index = self.selected_index().unwrap_or(0);
+        match trash::delete(&entry.path) {
+            Ok(()) => {
+                let _ = self.tab_mut().load();
+                self.refresh_visible();
+                if self.visible.is_empty() {
+                    self.selected = None;
+                } else {
+                    let next = index.min(self.visible.len() - 1);
+                    self.selected = Some(self.visible[next].path.clone());
+                }
+                self.notice = Some(format!("Moved {} to the Recycle Bin", entry.name));
+            }
+            Err(error) => {
+                self.notice = Some(format!("Could not delete {}: {error}", entry.name));
+            }
+        }
+        cx.notify();
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -605,6 +630,12 @@ impl ExplorerApp {
             hint: "Ctrl Shift N".into(),
             icon: icons::PLUS,
             command: PaletteCommand::NewFolder,
+        });
+        items.push(PaletteItem {
+            label: "Move to Recycle Bin".into(),
+            hint: "Del".into(),
+            icon: icons::TRASH_2,
+            command: PaletteCommand::Delete,
         });
         items.push(PaletteItem {
             label: if self.show_hidden {
@@ -694,6 +725,7 @@ impl ExplorerApp {
                 PaletteCommand::EditPath => self.begin_path_edit(cx),
                 PaletteCommand::Rename => self.begin_rename(cx),
                 PaletteCommand::NewFolder => self.new_folder(cx),
+                PaletteCommand::Delete => self.delete_selected(cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -867,6 +899,7 @@ impl ExplorerApp {
             }
             "f2" => self.begin_rename(cx),
             "f5" => self.refresh(cx),
+            "delete" => self.delete_selected(cx),
             _ => {}
         }
     }

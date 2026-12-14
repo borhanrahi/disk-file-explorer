@@ -57,6 +57,7 @@ icon_set! {
     APP_WINDOW => "app-window.svg",
     DISC_3 => "disc-3.svg",
     TYPE => "type.svg",
+    TRASH_2 => "trash-2.svg",
 }
 
 /// An icon sized in logical pixels and tinted with `color`.
