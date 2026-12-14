@@ -664,6 +664,7 @@ impl ExplorerApp {
             .as_ref()
             .and_then(|listing| listing.parent.as_ref())
             .is_some();
+        let match_count = self.visible.len();
 
         let mut bar = div()
             .h(px(theme::ADDRESS_BAR_H))
@@ -703,12 +704,15 @@ impl ExplorerApp {
                     .bg(rgba(theme::accent_alpha(0x12)))
                     .child(
                         div()
+                            .min_w_0()
+                            .truncate()
                             .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::TEXT))
                             .child(self.path_draft.clone()),
                     )
                     .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
                     .child(div().flex_1())
+                    .child(ui::kbd("esc"))
                     .child(ui::kbd("enter")),
             );
         } else {
@@ -725,9 +729,9 @@ impl ExplorerApp {
                 .h(px(theme::ADDRESS_FIELD_H))
                 .flex()
                 .items_center()
-                .gap_1()
-                .px_1()
-                .rounded(px(theme::RADIUS_MD))
+                .gap_0p5()
+                .px_1p5()
+                .rounded(px(theme::RADIUS_LG))
                 .border_1()
                 .border_color(rgba(theme::BORDER))
                 .bg(rgb(theme::RAISED));
@@ -735,7 +739,7 @@ impl ExplorerApp {
             for (position, (label, full)) in segments.iter().enumerate() {
                 let last = position + 1 == segments.len();
                 if position > 0 {
-                    crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::FAINT));
+                    crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT));
                 }
                 let leading_icon = if position == 0 {
                     Some(if at_home { icons::HOUSE } else { icons::HARD_DRIVE })
@@ -745,18 +749,20 @@ impl ExplorerApp {
                 crumbs = crumbs.child(
                     div()
                         .id(("crumb", position))
-                        .h(px(24.))
-                        .px_1()
-                        .rounded(px(5.))
+                        .h(px(26.))
+                        .px_1p5()
+                        .rounded(px(theme::RADIUS_SM))
                         .flex()
                         .items_center()
                         .gap_1()
+                        .cursor_pointer()
                         .text_size(px(theme::FONT_UI))
                         .text_color(if last {
                             rgb(theme::TEXT)
                         } else {
                             rgb(theme::MUTED)
                         })
+                        .when(last, |crumb| crumb.font_weight(FontWeight::MEDIUM))
                         .hover(|style| {
                             style
                                 .bg(rgba(theme::HOVER))
@@ -769,9 +775,17 @@ impl ExplorerApp {
                             }
                         }))
                         .when_some(leading_icon, |crumb, icon| {
-                            crumb.child(icons::icon(icon, 13., theme::MUTED))
+                            crumb.child(icons::icon(
+                                icon,
+                                13.,
+                                if last {
+                                    theme::ACCENT_SOFT
+                                } else {
+                                    theme::MUTED
+                                },
+                            ))
                         })
-                        .child(label.clone()),
+                        .child(div().max_w(px(200.)).truncate().child(label.clone())),
                 );
             }
 
@@ -793,7 +807,7 @@ impl ExplorerApp {
             rgb(theme::TEXT)
         };
         let search_text = if self.filter.is_empty() {
-            format!("Search {}", self.tab().title)
+            format!("Search in {}", self.tab().title)
         } else {
             self.filter.clone()
         };
@@ -802,14 +816,14 @@ impl ExplorerApp {
         bar = bar.child(
             div()
                 .id("search-box")
-                .w(px(240.))
+                .w(px(260.))
                 .h(px(theme::ADDRESS_FIELD_H))
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap_2()
                 .px_2()
-                .rounded(px(8.))
+                .rounded(px(theme::RADIUS_LG))
                 .border_1()
                 .border_color(rgba(if filter_editing {
                     theme::accent_alpha(0x66)
@@ -848,19 +862,34 @@ impl ExplorerApp {
                     input.child(div().w(px(1.)).h(px(12.)).bg(rgb(theme::ACCENT_SOFT)))
                 })
                 .when(!filter_empty, |input| {
-                    input.child(
-                        div()
-                            .id("clear-filter")
-                            .rounded(px(4.))
-                            .hover(|style| style.bg(rgba(theme::HOVER)))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                this.filter.clear();
-                                this.refresh_visible();
-                                cx.notify();
-                            }))
-                            .child(icons::icon(icons::X, 12., theme::MUTED)),
-                    )
+                    input
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::FAINT))
+                                .child(match_count.to_string()),
+                        )
+                        .child(
+                            div()
+                                .id("clear-filter")
+                                .size(px(18.))
+                                .rounded(px(theme::RADIUS_XS))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                .active(|style| style.opacity(0.7))
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    this.filter.clear();
+                                    this.refresh_visible();
+                                    cx.notify();
+                                }))
+                                .child(icons::icon(icons::X, 12., theme::MUTED)),
+                        )
                 }),
         );
         bar
