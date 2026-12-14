@@ -2062,9 +2062,6 @@ impl ExplorerApp {
             .items_center()
             .gap_1()
             .px_3()
-            .bg(rgb(theme::WINDOW))
-            .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
             .child(
                 ui::nav_button("nav-back", icons::ARROW_LEFT, can_back)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.back(cx))),
@@ -2305,9 +2302,6 @@ impl ExplorerApp {
             .gap_1()
             .px_3()
             .pb_1()
-            .bg(rgb(theme::WINDOW))
-            .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
             .child(
                 div()
                     .id("sort-pill")
@@ -2396,9 +2390,9 @@ impl ExplorerApp {
             .h_full()
             .flex()
             .flex_col()
-            .border_r_1()
-            .border_color(rgba(theme::BORDER_SOFT))
-            .bg(rgb(theme::PANEL));
+            .rounded(px(theme::RADIUS_XL))
+            .bg(rgb(theme::PANEL))
+            .py_1();
 
         let mut scroll = div()
             .id("sidebar-scroll")
@@ -2906,12 +2900,17 @@ impl ExplorerApp {
         };
 
         div()
-            .h_full()
-            .flex_none()
+            .absolute()
+            .top(px(8.))
+            .right(px(8.))
+            .bottom(px(8.))
             .overflow_hidden()
-            .border_l_1()
-            .border_color(rgba(theme::BORDER_SOFT))
-            .bg(rgb(theme::PANEL))
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::POPOVER))
+            .shadow_lg()
+            .when(self.details_open, |panel| {
+                panel.border_1().border_color(rgba(theme::BORDER))
+            })
             .with_spring(
                 "details-width",
                 SpringAnimation::new(spring(320., 24., 1.)).to(target),
@@ -3473,16 +3472,39 @@ impl Render for ExplorerApp {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
             .child(self.tab_strip(cx))
-            .child(self.address_bar(cx))
-            .child(self.command_bar(cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .flex()
+                    .gap_3()
+                    .px_3()
+                    .pb_3()
                     .child(self.sidebar(cx))
-                    .child(self.file_pane(cx))
-                    .child(self.details_panel(cx)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .overflow_hidden()
+                            .rounded(px(theme::RADIUS_XL))
+                            .border_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .bg(rgb(theme::POPOVER))
+                            .child(self.address_bar(cx))
+                            .child(self.command_bar(cx))
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .flex()
+                                    .child(self.file_pane(cx))
+                                    .child(self.details_panel(cx)),
+                            ),
+                    ),
             )
             .when_some(self.notice.clone(), |root, notice| {
                 root.child(
