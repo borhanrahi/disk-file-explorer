@@ -281,6 +281,15 @@ impl ExplorerApp {
         }
     }
 
+    fn cycle_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.tabs.len() <= 1 {
+            return;
+        }
+        let len = self.tabs.len() as isize;
+        let next = (self.active as isize + delta).rem_euclid(len) as usize;
+        self.activate_tab(next, cx);
+    }
+
     fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.visible.is_empty() {
             return;
@@ -1413,6 +1422,7 @@ impl ExplorerApp {
                     self.palette_active = 0;
                 }
                 "t" => self.new_tab(cx),
+                "tab" => self.cycle_tab(if modifiers.shift { -1 } else { 1 }, cx),
                 "w" => self.close_tab(self.active, cx),
                 "l" => self.begin_path_edit(cx),
                 "f" => {
@@ -1503,6 +1513,12 @@ impl ExplorerApp {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.activate_tab(index, cx);
                 }))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                        this.close_tab(index, cx);
+                    }),
+                )
                 .child(icons::icon(
                     icons::FOLDER,
                     14.,
