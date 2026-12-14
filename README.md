@@ -26,7 +26,7 @@ throw at it.
 
 | Area | What it does | Status |
 | --- | --- | --- |
-| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid view, search, command palette, details inspector, drives with live capacity | ✅ shipping (native GPUI) |
+| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid view, search, command palette, details inspector, drives with live capacity, rename, new folder, Recycle Bin, copy/cut/paste, quick look, right-click menu, terminal here | ✅ shipping (native GPUI) |
 | **Disk analyzer** | NTFS `$MFT` scanning, treemap, sunburst, largest files, junk presets, snapshot diffing | 🚧 next |
 | **Archive VFS** | Browse `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders without extracting | 🚧 |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | 🚧 |
@@ -68,6 +68,22 @@ Release build:
 ```sh
 cargo build --release -p disk-file-explorer
 ```
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl K` | Command palette |
+| `Ctrl T` / `Ctrl W` / `Ctrl Tab` | New / close / cycle tabs |
+| `Ctrl L` | Edit the path |
+| `Ctrl F` | Search the current folder |
+| `F2` / `F5` | Rename / refresh |
+| `Space` | Quick look |
+| `Enter` | Open |
+| `Alt Left` / `Alt Right` / `Alt Up` | Back / forward / up |
+| `Ctrl C` / `Ctrl X` / `Ctrl V` | Copy / cut / paste |
+| `Ctrl Shift N` / `Ctrl Shift T` | New folder / terminal here |
+| `Delete` | Move to the Recycle Bin |
 
 ## Checks
 
