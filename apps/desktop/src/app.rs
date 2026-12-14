@@ -26,6 +26,7 @@ enum PaletteCommand {
     EditPath,
     CopyPath,
     Rename,
+    NewFolder,
 }
 
 #[derive(Clone)]
@@ -491,6 +492,35 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn new_folder(&mut self, cx: &mut Context<Self>) {
+        let base = self.current_path();
+        let root = std::path::Path::new(&base);
+        let mut name = "New folder".to_string();
+        let mut index = 2;
+        while root.join(&name).exists() {
+            name = format!("New folder {index}");
+            index += 1;
+        }
+        let path = root.join(&name);
+        match std::fs::create_dir(&path) {
+            Ok(()) => {
+                let _ = self.tab_mut().load();
+                self.refresh_visible();
+                let path = path.to_string_lossy().to_string();
+                self.selected = Some(path.clone());
+                self.name_edit = Some(NameEdit {
+                    path,
+                    draft: name,
+                });
+                self.notice = Some("Folder created".to_string());
+            }
+            Err(error) => {
+                self.notice = Some(format!("Could not create folder: {error}"));
+            }
+        }
+        cx.notify();
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -569,6 +599,12 @@ impl ExplorerApp {
             hint: "F2".into(),
             icon: icons::PENCIL,
             command: PaletteCommand::Rename,
+        });
+        items.push(PaletteItem {
+            label: "New folder".into(),
+            hint: "Ctrl Shift N".into(),
+            icon: icons::PLUS,
+            command: PaletteCommand::NewFolder,
         });
         items.push(PaletteItem {
             label: if self.show_hidden {
@@ -657,6 +693,7 @@ impl ExplorerApp {
                 PaletteCommand::ToggleDetails => self.details_open = !self.details_open,
                 PaletteCommand::EditPath => self.begin_path_edit(cx),
                 PaletteCommand::Rename => self.begin_rename(cx),
+                PaletteCommand::NewFolder => self.new_folder(cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -794,6 +831,7 @@ impl ExplorerApp {
 
         if mod_key {
             match key {
+                "n" if modifiers.shift => self.new_folder(cx),
                 "k" => {
                     self.palette_open = true;
                     self.palette_query.clear();
