@@ -2928,8 +2928,9 @@ impl ExplorerApp {
                             .border_color(rgba(theme::BORDER_SOFT))
                             .text_size(px(theme::FONT_LABEL))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::FAINT))
-                            .child("DETAILS")
+                            .text_color(rgb(theme::MUTED))
+                            .child("Details")
+                            .child(ui::badge("GPUI"))
                             .child(div().flex_1())
                             .child(
                                 div()
@@ -2949,7 +2950,46 @@ impl ExplorerApp {
                                     .child(icons::icon(icons::X, 12., theme::MUTED)),
                             ),
                     )
-                    .child(content),
+                    .child(content)
+                    .child(
+                        div()
+                            .h(px(44.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .px_3()
+                            .border_t_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .child(
+                                div()
+                                    .id("details-terminal")
+                                    .h(px(30.))
+                                    .w_full()
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(rgba(theme::BORDER))
+                                    .bg(rgb(theme::RAISED))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap_2()
+                                    .cursor_pointer()
+                                    .text_size(px(theme::FONT_UI))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .hover(|style| {
+                                        style
+                                            .bg(rgb(theme::RAISED_HOVER))
+                                            .border_color(rgba(theme::BORDER_STRONG))
+                                    })
+                                    .active(|style| style.opacity(0.8))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.open_terminal(cx);
+                                    }))
+                                    .child(icons::icon(icons::TERMINAL, 14., theme::ACCENT_SOFT))
+                                    .child("Open in Terminal"),
+                            ),
+                    ),
             )
     }
 
@@ -3044,6 +3084,13 @@ impl ExplorerApp {
                             }))
                             .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::ACCENT_SOFT))
                             .child("Open"),
+                    )
+                    .child(
+                        ui::icon_button("details-quick-look", icons::EYE, false).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.open_quick_look(cx);
+                            }),
+                        ),
                     )
                     .child(
                         ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false).on_click(
