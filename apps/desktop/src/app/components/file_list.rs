@@ -141,20 +141,23 @@ impl ExplorerApp {
                             let clicked_path = entry.path.clone();
                             let opened = entry.clone();
                             file_row(&entry, index, is_selected)
-                                .on_click(move |event: &ClickEvent, _window, cx| {
-                                    weak.update(cx, |this, cx| {
-                                        this.select_click(
-                                            index,
-                                            clicked_path.clone(),
-                                            event.modifiers(),
-                                        );
-                                        if event.click_count() == 2 {
-                                            this.open_entry(opened.clone(), cx);
-                                        }
-                                        cx.notify();
-                                    })
-                                    .ok();
-                                })
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    move |event: &MouseDownEvent, _window, cx| {
+                                        weak.update(cx, |this, cx| {
+                                            this.select_click(
+                                                index,
+                                                clicked_path.clone(),
+                                                event.modifiers,
+                                            );
+                                            if event.click_count == 2 {
+                                                this.open_entry(opened.clone(), cx);
+                                            }
+                                            cx.notify();
+                                        })
+                                        .ok();
+                                    },
+                                )
                                 .on_mouse_down(
                                     MouseButton::Right,
                                     move |event: &MouseDownEvent, _window, cx| {
@@ -275,16 +278,19 @@ impl ExplorerApp {
                             .flex_col()
                             .justify_between()
                             .gap_2()
-                            .on_click(move |event: &ClickEvent, _window, cx| {
-                                weak.update(cx, |this, cx| {
-                                    this.select_click(index, path.clone(), event.modifiers());
-                                    if event.click_count() == 2 {
-                                        this.open_entry(opened.clone(), cx);
-                                    }
-                                    cx.notify();
-                                })
-                                .ok();
-                            })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                move |event: &MouseDownEvent, _window, cx| {
+                                    weak.update(cx, |this, cx| {
+                                        this.select_click(index, path.clone(), event.modifiers);
+                                        if event.click_count == 2 {
+                                            this.open_entry(opened.clone(), cx);
+                                        }
+                                        cx.notify();
+                                    })
+                                    .ok();
+                                },
+                            )
                             .on_mouse_down(
                                 MouseButton::Right,
                                 move |event: &MouseDownEvent, _window, cx| {

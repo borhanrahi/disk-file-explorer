@@ -95,6 +95,9 @@ impl ExplorerApp {
             .gap_4()
             .child(self.analyzer_header(scan, &path, diff, cx))
             .child(self.kpi_strip(scan, diff))
+            .when(!scan.skipped.is_empty(), |page| {
+                page.child(skipped_card(scan))
+            })
             .child(
                 div()
                     .flex()
@@ -462,11 +465,14 @@ impl ExplorerApp {
                     .gap_2()
                     .cursor_pointer()
                     .hover(|style| style.bg(rgba(theme::HOVER)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.scan_open = false;
-                        this.navigate(open_path.clone(), cx);
-                        this.set_page(AppPage::Explorer, cx);
-                    }))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
+                            this.scan_open = false;
+                            this.navigate(open_path.clone(), cx);
+                            this.set_page(AppPage::Explorer, cx);
+                        }),
+                    )
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
@@ -803,17 +809,20 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         cx.stop_propagation();
                     }),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    let parent = std::path::Path::new(&path)
-                        .parent()
-                        .map(|parent| parent.to_string_lossy().to_string())
-                        .unwrap_or_else(|| path.clone());
-                    this.navigate(parent, cx);
-                    this.selection = vec![path.clone()];
-                    this.anchor = None;
-                    this.set_page(AppPage::Explorer, cx);
-                    cx.notify();
-                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
+                        let parent = std::path::Path::new(&path)
+                            .parent()
+                            .map(|parent| parent.to_string_lossy().to_string())
+                            .unwrap_or_else(|| path.clone());
+                        this.navigate(parent, cx);
+                        this.selection = vec![path.clone()];
+                        this.anchor = None;
+                        this.set_page(AppPage::Explorer, cx);
+                        cx.notify();
+                    }),
+                )
                 .child(icons::icon(icons::FILE, 13., theme::SLATE))
                 .child(
                     div()
@@ -1015,6 +1024,33 @@ fn signed_bytes(delta: i64) -> String {
     } else {
         format!("-{}", format_bytes(delta.unsigned_abs()))
     }
+}
+
+fn skipped_card(scan: &ScanResult) -> Div {
+    div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(ui::section_label("UNREADABLE"))
+        .child(
+            div()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(format!(
+                    "{} folders could not be read (access denied). Run the app as administrator to include them.",
+                    scan.skipped.len()
+                )),
+        )
+        .children(scan.skipped.iter().take(5).map(|path| {
+            div()
+                .truncate()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::MUTED))
+                .child(path.clone())
+        }))
 }
 
 fn kpi_card(
