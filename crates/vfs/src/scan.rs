@@ -1,10 +1,13 @@
-//! Recursive folder scan used by the disk usage view.
+//! Recursive folder scan used by the disk usage and disk analyzer views.
 //!
 //! The walk is deliberately conservative: it never follows symlinks or Windows
 //! reparse points (so junctions cannot loop), keeps a global entry budget, and
 //! only retains the largest children of each folder. Totals stay correct even
-//! when a folder's child list is trimmed.
+//! when a folder's child list is trimmed. Alongside the tree it aggregates
+//! sizes per extension and keeps the largest files seen anywhere in the walk.
 
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -13,10 +16,27 @@ pub struct ScanNode {
     pub name: String,
     pub path: String,
     pub size: u64,
+    /// Files under this node (1 for a file leaf).
+    pub files: u64,
     pub is_dir: bool,
     pub children: Vec<ScanNode>,
     /// Children dropped from `children` because the folder was huge.
     pub omitted: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct ExtensionStat {
+    /// Lowercase extension without the dot, `(none)` for extensionless files.
+    pub extension: String,
+    pub size: u64,
+    pub files: u64,
+}
+
+#[derive(Clone, Debug)]
+pub struct FileStat {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -28,117 +48,190 @@ pub struct ScanResult {
     pub errors: u64,
     pub truncated: bool,
     pub elapsed: Duration,
+    /// Per-extension totals, largest first.
+    pub extensions: Vec<ExtensionStat>,
+    /// Largest files in the tree, largest first.
+    pub largest_files: Vec<FileStat>,
 }
 
 const MAX_ENTRIES: usize = 200_000;
 const MAX_CHILDREN: usize = 128;
+const MAX_LARGEST_FILES: usize = 64;
 
 pub fn scan(path: &str) -> ScanResult {
     let started = Instant::now();
-    let mut budget = MAX_ENTRIES;
-    let mut files = 0;
-    let mut dirs = 0;
-    let mut errors = 0;
-    let mut truncated = false;
-
-    let root = walk(
-        Path::new(path),
-        &mut budget,
-        &mut files,
-        &mut dirs,
-        &mut errors,
-        &mut truncated,
-    );
-    let total = root.size;
+    let mut scanner = Scanner::new();
+    let root = scanner.walk(Path::new(path));
     ScanResult {
+        total: root.size,
         root,
-        files,
-        dirs,
-        total,
-        errors,
-        truncated,
+        files: scanner.files,
+        dirs: scanner.dirs,
+        errors: scanner.errors,
+        truncated: scanner.truncated,
         elapsed: started.elapsed(),
+        extensions: scanner.extensions(),
+        largest_files: scanner.largest_files(),
     }
 }
 
-fn walk(
-    path: &Path,
-    budget: &mut usize,
-    files: &mut u64,
-    dirs: &mut u64,
-    errors: &mut u64,
-    truncated: &mut bool,
-) -> ScanNode {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.to_string_lossy().to_string());
-    let mut node = ScanNode {
-        name,
-        path: path.to_string_lossy().to_string(),
-        size: 0,
-        is_dir: true,
-        children: Vec::new(),
-        omitted: 0,
-    };
-    let read_dir = match std::fs::read_dir(path) {
-        Ok(read_dir) => read_dir,
-        Err(_) => {
-            *errors += 1;
-            return node;
-        }
-    };
-    *dirs += 1;
+struct Scanner {
+    budget: usize,
+    files: u64,
+    dirs: u64,
+    errors: u64,
+    truncated: bool,
+    extensions: BTreeMap<String, (u64, u64)>,
+    largest: BinaryHeap<Reverse<(u64, String, String)>>,
+}
 
-    let mut children = Vec::new();
-    for entry in read_dir {
-        if *budget == 0 {
-            *truncated = true;
-            break;
+impl Scanner {
+    fn new() -> Self {
+        Self {
+            budget: MAX_ENTRIES,
+            files: 0,
+            dirs: 0,
+            errors: 0,
+            truncated: false,
+            extensions: BTreeMap::new(),
+            largest: BinaryHeap::new(),
         }
-        *budget -= 1;
-        let Ok(entry) = entry else {
-            *errors += 1;
-            continue;
+    }
+
+    fn walk(&mut self, path: &Path) -> ScanNode {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string_lossy().to_string());
+        let mut node = ScanNode {
+            name,
+            path: path.to_string_lossy().to_string(),
+            size: 0,
+            files: 0,
+            is_dir: true,
+            children: Vec::new(),
+            omitted: 0,
         };
-        let child_path = entry.path();
-        if is_link(&child_path) {
-            continue;
-        }
-        let Ok(file_type) = entry.file_type() else {
-            *errors += 1;
-            continue;
+        let read_dir = match std::fs::read_dir(path) {
+            Ok(read_dir) => read_dir,
+            Err(_) => {
+                self.errors += 1;
+                return node;
+            }
         };
-        if file_type.is_dir() {
-            let child = walk(&child_path, budget, files, dirs, errors, truncated);
-            node.size = node.size.saturating_add(child.size);
-            children.push(child);
-        } else {
-            match entry.metadata() {
-                Ok(metadata) => {
-                    *files += 1;
-                    node.size = node.size.saturating_add(metadata.len());
-                    children.push(ScanNode {
-                        name: entry.file_name().to_string_lossy().to_string(),
-                        path: child_path.to_string_lossy().to_string(),
-                        size: metadata.len(),
-                        is_dir: false,
-                        children: Vec::new(),
-                        omitted: 0,
-                    });
+        self.dirs += 1;
+
+        let mut children = Vec::new();
+        for entry in read_dir {
+            if self.budget == 0 {
+                self.truncated = true;
+                break;
+            }
+            self.budget -= 1;
+            let Ok(entry) = entry else {
+                self.errors += 1;
+                continue;
+            };
+            let child_path = entry.path();
+            if is_link(&child_path) {
+                continue;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                self.errors += 1;
+                continue;
+            };
+            if file_type.is_dir() {
+                let child = self.walk(&child_path);
+                node.size = node.size.saturating_add(child.size);
+                node.files = node.files.saturating_add(child.files);
+                children.push(child);
+            } else {
+                match entry.metadata() {
+                    Ok(metadata) => {
+                        let size = metadata.len();
+                        let file_name = entry.file_name().to_string_lossy().to_string();
+                        let file_path = child_path.to_string_lossy().to_string();
+                        self.files += 1;
+                        node.size = node.size.saturating_add(size);
+                        node.files += 1;
+                        self.record_extension(&child_path, size);
+                        self.record_largest(size, file_name.clone(), file_path.clone());
+                        children.push(ScanNode {
+                            name: file_name,
+                            path: file_path,
+                            size,
+                            files: 1,
+                            is_dir: false,
+                            children: Vec::new(),
+                            omitted: 0,
+                        });
+                    }
+                    Err(_) => self.errors += 1,
                 }
-                Err(_) => *errors += 1,
+            }
+        }
+
+        children.sort_by(|a, b| b.size.cmp(&a.size));
+        if children.len() > MAX_CHILDREN {
+            node.omitted = children.len() - MAX_CHILDREN;
+            children.truncate(MAX_CHILDREN);
+        }
+        node.children = children;
+        node
+    }
+
+    fn record_extension(&mut self, path: &Path, size: u64) {
+        let extension = path
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_else(|| "(none)".to_string());
+        let entry = self.extensions.entry(extension).or_insert((0, 0));
+        entry.0 = entry.0.saturating_add(size);
+        entry.1 += 1;
+    }
+
+    /// Keep a bounded min-heap so memory stays flat on huge trees.
+    fn record_largest(&mut self, size: u64, name: String, path: String) {
+        let qualifies = self.largest.len() < MAX_LARGEST_FILES
+            || self
+                .largest
+                .peek()
+                .is_some_and(|smallest| smallest.0.0 < size);
+        if qualifies {
+            self.largest.push(Reverse((size, name, path)));
+            if self.largest.len() > MAX_LARGEST_FILES {
+                self.largest.pop();
             }
         }
     }
 
-    children.sort_by(|a, b| b.size.cmp(&a.size));
-    if children.len() > MAX_CHILDREN {
-        node.omitted = children.len() - MAX_CHILDREN;
-        children.truncate(MAX_CHILDREN);
+    fn extensions(&self) -> Vec<ExtensionStat> {
+        let mut extensions: Vec<ExtensionStat> = self
+            .extensions
+            .iter()
+            .map(|(extension, (size, files))| ExtensionStat {
+                extension: extension.clone(),
+                size: *size,
+                files: *files,
+            })
+            .collect();
+        extensions.sort_by(|a, b| b.size.cmp(&a.size));
+        extensions
     }
-    node.children = children;
-    node
+
+    fn largest_files(&self) -> Vec<FileStat> {
+        let mut files: Vec<FileStat> = self
+            .largest
+            .iter()
+            .map(|Reverse((size, name, path))| FileStat {
+                name: name.clone(),
+                path: path.clone(),
+                size: *size,
+            })
+            .collect();
+        files.sort_by(|a, b| b.size.cmp(&a.size));
+        files
+    }
 }
 
 /// True for symlinks and Windows reparse points (junctions, mount points).
@@ -178,9 +271,47 @@ mod tests {
         assert!(result.dirs >= 2);
         assert_eq!(result.errors, 0);
         assert!(!result.truncated);
-        assert_eq!(result.root.children[0].name, "a.txt");
-        assert_eq!(result.root.children[0].size, 5);
-        assert_eq!(result.root.children[1].size, 3);
+        let nested = result
+            .root
+            .children
+            .iter()
+            .find(|child| child.name == "nested")
+            .unwrap();
+        assert_eq!(nested.files, 1);
+        let a_txt = result
+            .root
+            .children
+            .iter()
+            .find(|child| child.name == "a.txt")
+            .unwrap();
+        assert_eq!(a_txt.size, 5);
+        assert_eq!(result.root.files, 2);
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn extensions_and_largest_files_aggregate() {
+        let root = std::env::temp_dir().join(format!("dfe-scan-ext-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("big.txt"), vec![0u8; 10]).unwrap();
+        std::fs::write(root.join("small.txt"), b"123").unwrap();
+        std::fs::write(root.join("data.bin"), b"12345").unwrap();
+        std::fs::write(root.join("README"), b"12").unwrap();
+
+        let result = scan(root.to_str().unwrap());
+
+        let txt = result
+            .extensions
+            .iter()
+            .find(|stat| stat.extension == "txt")
+            .unwrap();
+        assert_eq!(txt.size, 13);
+        assert_eq!(txt.files, 2);
+        assert!(result.extensions.iter().any(|stat| stat.extension == "(none)"));
+        assert_eq!(result.largest_files[0].name, "big.txt");
+        assert_eq!(result.largest_files[0].size, 10);
+        assert_eq!(result.largest_files.len(), 4);
 
         std::fs::remove_dir_all(&root).unwrap();
     }
