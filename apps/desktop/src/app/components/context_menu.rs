@@ -14,6 +14,35 @@ impl ExplorerApp {
         self.context_menu = None;
         match action {
             ContextAction::Open => self.open_selected(cx),
+            ContextAction::NewTab => {
+                let selected = self.selected_entry().map(|entry| entry.path.clone());
+                let target = match selected {
+                    Some(path) if std::path::Path::new(&path).is_dir() => path,
+                    Some(path) => std::path::Path::new(&path)
+                        .parent()
+                        .map(|parent| parent.to_string_lossy().to_string())
+                        .unwrap_or_else(|| self.current_path()),
+                    None => self.current_path(),
+                };
+                self.new_tab(cx);
+                self.navigate(target, cx);
+            }
+            ContextAction::ContainingFolder => {
+                let parent = self.selected_entry().and_then(|entry| {
+                    std::path::Path::new(&entry.path)
+                        .parent()
+                        .map(|parent| parent.to_string_lossy().to_string())
+                });
+                if let Some(parent) = parent {
+                    self.navigate(parent, cx);
+                }
+            }
+            ContextAction::OpenWith => {
+                if let Some(entry) = self.selected_entry() {
+                    open_with(&entry.path);
+                }
+            }
+            ContextAction::Properties => self.details_open = true,
             ContextAction::QuickLook => self.open_quick_look(cx),
             ContextAction::Rename => self.begin_rename(cx),
             ContextAction::Copy => self.copy_selection(false, cx),
@@ -99,6 +128,27 @@ impl ExplorerApp {
                     cx,
                 ))
                 .child(self.context_item(
+                    "Open in new tab",
+                    icons::PLUS,
+                    ContextAction::NewTab,
+                    Some("Ctrl T"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Open containing folder",
+                    icons::FOLDER_OPEN,
+                    ContextAction::ContainingFolder,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Open with\u{2026}",
+                    icons::APP_WINDOW,
+                    ContextAction::OpenWith,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
                     "Quick look",
                     icons::EYE,
                     ContextAction::QuickLook,
@@ -139,6 +189,13 @@ impl ExplorerApp {
                     "Copy path",
                     icons::COPY,
                     ContextAction::CopyPath,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Properties",
+                    icons::INFO,
+                    ContextAction::Properties,
                     None,
                     cx,
                 ))
@@ -200,5 +257,23 @@ impl ExplorerApp {
                 }),
             )
             .child(panel)
+    }
+}
+
+fn open_with(path: &str) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("rundll32")
+            .arg("shell32.dll,OpenAs_RunDLL")
+            .arg(path)
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(path).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
 }

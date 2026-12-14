@@ -167,6 +167,10 @@ struct ContextMenuState {
 #[derive(Clone, Copy)]
 enum ContextAction {
     Open,
+    NewTab,
+    ContainingFolder,
+    OpenWith,
+    Properties,
     QuickLook,
     Rename,
     Copy,
