@@ -1,0 +1,501 @@
+//! The file table and the card grid, plus their empty states.
+
+use dfe_core::{EntryInfo, EntryKind};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
+    Stateful, StatefulInteractiveElement, Styled, div,
+    millis, prelude::*, px, rgb, rgba, uniform_list,
+};
+
+use crate::app::{COL_MODIFIED, COL_SIZE, COL_TYPE, ContextMenuState, ExplorerApp};
+use crate::icons;
+use crate::state::{SortKey, ViewMode, format_bytes, format_date};
+use crate::{theme, ui};
+
+impl ExplorerApp {
+    pub(crate) fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
+        div()
+            .h(px(theme::HEADER_H))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2p5()
+            .px_4()
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .text_size(px(theme::FONT_LABEL))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::FAINT))
+            .child(div().w(px(26.)).flex_none())
+            .child(self.sort_header("NAME", SortKey::Name, None, true, cx))
+            .child(self.sort_header("MODIFIED", SortKey::Modified, Some(COL_MODIFIED), false, cx))
+            .child(self.sort_header("TYPE", SortKey::Type, Some(COL_TYPE), false, cx))
+            .child(self.sort_header("SIZE", SortKey::Size, Some(COL_SIZE), false, cx))
+    }
+
+    pub(crate) fn sort_header(
+        &mut self,
+        label: &'static str,
+        key: SortKey,
+        width: Option<f32>,
+        grow: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let active = self.sort_key == key;
+        let arrow = if active {
+            if self.sort_dir > 0 {
+                icons::CHEVRON_UP
+            } else {
+                icons::CHEVRON_DOWN
+            }
+        } else {
+            icons::CHEVRON_DOWN
+        };
+        div()
+            .id(label)
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(grow, |header| header.flex_1())
+            .when_some(width, |header, width| header.w(px(width)).flex_none())
+            .when(key == SortKey::Size, |header| header.justify_end())
+            .hover(|style| style.text_color(rgb(theme::MUTED)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.toggle_sort(key);
+                cx.notify();
+            }))
+            .child(label)
+            .child(icons::icon(
+                arrow,
+                10.,
+                if active {
+                    theme::TEXT_SOFT
+                } else {
+                    theme::FAINT
+                },
+            ))
+    }
+
+    pub(crate) fn file_pane(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut pane = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    this.context_menu = Some(ContextMenuState {
+                        x: f32::from(event.position.x),
+                        y: f32::from(event.position.y),
+                        has_target: false,
+                    });
+                    cx.notify();
+                }),
+            );
+
+        if let Some(error) = self.tab().error.clone() {
+            return pane.child(empty_state(
+                icons::SHIELD_ALERT,
+                "Couldn't open this folder",
+                &error,
+            ));
+        }
+
+        if self.name_edit.is_some() {
+            pane = pane.child(self.name_edit_row());
+        }
+        pane = pane.child(self.folder_heading());
+        pane = pane.child(self.filter_chips(cx));
+
+        match self.view {
+            ViewMode::List => {
+                pane = pane.child(self.file_header(cx));
+                let entries = self.visible.clone();
+                if entries.is_empty() {
+                    let title = if self.filter.is_empty() {
+                        "This folder is empty"
+                    } else {
+                        "No matches"
+                    };
+                    let hint = if self.filter.is_empty() {
+                        "Drop something in here and it will show up."
+                    } else {
+                        "Try a different name, or clear the search."
+                    };
+                    let action = self.empty_action(cx);
+                    return pane.child(empty_state_with(icons::FOLDER_OPEN, title, hint, action));
+                }
+                let selection = self.selection.clone();
+                let weak = cx.weak_entity();
+                let rows = uniform_list("file-rows", entries.len(), move |range, _window, _cx| {
+                    range
+                        .map(|index| {
+                            let entry = entries[index].clone();
+                            let is_selected = selection.iter().any(|path| path == &entry.path);
+                            let weak = weak.clone();
+                            let menu_weak = weak.clone();
+                            let clicked_path = entry.path.clone();
+                            let opened = entry.clone();
+                            file_row(&entry, index, is_selected)
+                                .on_click(move |event: &ClickEvent, _window, cx| {
+                                    weak.update(cx, |this, cx| {
+                                        this.select_click(
+                                            index,
+                                            clicked_path.clone(),
+                                            event.modifiers(),
+                                        );
+                                        if event.click_count() == 2 {
+                                            this.open_entry(opened.clone(), cx);
+                                        }
+                                        cx.notify();
+                                    })
+                                    .ok();
+                                })
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    move |event: &MouseDownEvent, _window, cx| {
+                                        let x = f32::from(event.position.x);
+                                        let y = f32::from(event.position.y);
+                                        menu_weak
+                                            .update(cx, |this, cx| {
+                                                this.select_only(index);
+                                                this.context_menu = Some(ContextMenuState {
+                                                    x,
+                                                    y,
+                                                    has_target: true,
+                                                });
+                                                cx.notify();
+                                            })
+                                            .ok();
+                                        cx.stop_propagation();
+                                    },
+                                )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .track_scroll(&self.scroll)
+                .flex_1()
+                .min_h_0();
+                pane = pane.child(rows);
+            }
+            ViewMode::Grid => {
+                let entries = self.visible.clone();
+                if entries.is_empty() {
+                    let action = self.empty_action(cx);
+                    return pane.child(empty_state_with(
+                        icons::FOLDER_OPEN,
+                        "This folder is empty",
+                        "Nothing to show.",
+                        action,
+                    ));
+                }
+                let selection = self.selection.clone();
+                let weak = cx.weak_entity();
+                let mut grid = div()
+                    .id("grid-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p_4()
+                    .flex()
+                    .flex_wrap()
+                    .gap_3();
+                for (index, entry) in entries.iter().enumerate() {
+                    let entry = entry.clone();
+                    let is_selected = selection.iter().any(|path| path == &entry.path);
+                    let weak = weak.clone();
+                    let menu_weak = weak.clone();
+                    let path = entry.path.clone();
+                    let opened = entry.clone();
+                    let color = ui::entry_color(&entry);
+                    let is_dir = entry.kind == EntryKind::Directory;
+                    let (folder_bg, ink) = if is_dir {
+                        const PASTELS: [(u32, u32); 4] = [
+                            (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
+                            (theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE),
+                            (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE),
+                            (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
+                        ];
+                        let slot =
+                            entry.name.bytes().map(usize::from).sum::<usize>() % PASTELS.len();
+                        PASTELS[slot]
+                    } else {
+                        (0, color)
+                    };
+                    let meta = if entry.kind == EntryKind::Directory {
+                        "Folder".to_string()
+                    } else {
+                        match &entry.extension {
+                            Some(ext) => {
+                                format!("{} · {}", ext.to_uppercase(), format_bytes(entry.size))
+                            }
+                            None => format_bytes(entry.size),
+                        }
+                    };
+                    grid = grid.child(
+                        div()
+                            .id(("tile", index))
+                            .w(px(176.))
+                            .h(px(136.))
+                            .p_3()
+                            .rounded(px(theme::RADIUS_LG))
+                            .border_1()
+                            .border_color(if is_selected {
+                                rgba(theme::accent_alpha(0x66))
+                            } else {
+                                rgba((ink << 8) | 0x24)
+                            })
+                            .bg(if is_dir {
+                                rgb(folder_bg)
+                            } else {
+                                rgba((color << 8) | 0x10)
+                            })
+                            .when(is_selected && !is_dir, |tile| {
+                                tile.bg(rgba(theme::SELECTED))
+                            })
+                            .when(!is_selected, |tile| {
+                                tile.hover(move |style| {
+                                    style
+                                        .bg(if is_dir {
+                                            rgb(folder_bg)
+                                        } else {
+                                            rgba((color << 8) | 0x1c)
+                                        })
+                                        .border_color(rgba((ink << 8) | 0x40))
+                                })
+                            })
+                            .cursor_pointer()
+                            .active(|style| style.opacity(0.85))
+                            .flex()
+                            .flex_col()
+                            .justify_between()
+                            .gap_2()
+                            .on_click(move |event: &ClickEvent, _window, cx| {
+                                weak.update(cx, |this, cx| {
+                                    this.select_click(index, path.clone(), event.modifiers());
+                                    if event.click_count() == 2 {
+                                        this.open_entry(opened.clone(), cx);
+                                    }
+                                    cx.notify();
+                                })
+                                .ok();
+                            })
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                move |event: &MouseDownEvent, _window, cx| {
+                                    let x = f32::from(event.position.x);
+                                    let y = f32::from(event.position.y);
+                                    menu_weak
+                                        .update(cx, |this, cx| {
+                                            this.select_only(index);
+                                            this.context_menu = Some(ContextMenuState {
+                                                x,
+                                                y,
+                                                has_target: true,
+                                            });
+                                            cx.notify();
+                                        })
+                                        .ok();
+                                    cx.stop_propagation();
+                                },
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .size(px(38.))
+                                            .rounded_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .bg(rgba((ink << 8) | 0x24))
+                                            .child(icons::icon(ui::entry_icon(&entry), 18., ink)),
+                                    )
+                                    .child(
+                                        div()
+                                            .size(px(24.))
+                                            .rounded_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .opacity(0.6)
+                                            .child(icons::icon(
+                                                icons::CHEVRON_RIGHT,
+                                                13.,
+                                                if is_dir { ink } else { theme::FAINT },
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_BODY))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(if is_dir {
+                                                rgb(ink)
+                                            } else {
+                                                rgb(theme::TEXT)
+                                            })
+                                            .truncate()
+                                            .child(entry.name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(if is_dir {
+                                                rgb(ink)
+                                            } else {
+                                                rgb(theme::FAINT)
+                                            })
+                                            .when(is_dir, |text| text.opacity(0.8))
+                                            .child(meta),
+                                    ),
+                            ),
+                    );
+                }
+                pane = pane.child(div().flex_1().min_h_0().flex().child(grid));
+            }
+        }
+        pane
+    }
+}
+
+fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
+    div()
+        .id(("row", index))
+        .h(px(theme::ROW_H))
+        .mx_2()
+        .px_2()
+        .rounded(px(theme::RADIUS_MD))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_2p5()
+        .border_1()
+        .border_color(if selected {
+            rgba(theme::accent_alpha(0x33))
+        } else {
+            rgba(0x00000000)
+        })
+        .when(selected, |row| row.bg(rgba(theme::SELECTED)))
+        .when(!selected, |row| {
+            row.hover(|style| {
+                style
+                    .bg(rgba(theme::HOVER))
+                    .border_color(rgba(theme::BORDER))
+            })
+        })
+        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
+        .child(ui::entry_badge(entry, 26.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(theme::FONT_BODY))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(if entry.hidden {
+                    rgb(theme::DIM)
+                } else {
+                    rgb(theme::TEXT)
+                })
+                .child(entry.name.clone()),
+        )
+        .child(
+            div()
+                .w(px(COL_MODIFIED))
+                .flex_none()
+                .text_size(px(theme::FONT_META))
+                .font_features(ui::tnum())
+                .text_color(rgb(theme::MUTED))
+                .child(format_date(entry.modified_ms)),
+        )
+        .child(
+            div()
+                .w(px(COL_TYPE))
+                .flex_none()
+                .truncate()
+                .text_size(px(theme::FONT_META))
+                .text_color(rgb(theme::MUTED))
+                .child(ui::type_label(entry)),
+        )
+        .child(
+            div()
+                .w(px(COL_SIZE))
+                .flex_none()
+                .flex()
+                .justify_end()
+                .text_size(px(theme::FONT_META))
+                .font_features(ui::tnum())
+                .text_color(rgb(theme::MUTED))
+                .child(if entry.kind == EntryKind::Directory {
+                    "—".to_string()
+                } else {
+                    format_bytes(entry.size)
+                }),
+        )
+}
+
+fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
+    empty_state_inner(icon, title, hint, None)
+}
+
+fn empty_state_with(icon: &'static [u8], title: &str, hint: &str, action: AnyElement) -> Div {
+    empty_state_inner(icon, title, hint, Some(action))
+}
+
+fn empty_state_inner(
+    icon: &'static [u8],
+    title: &str,
+    hint: &str,
+    action: Option<AnyElement>,
+) -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .p_8()
+        .child(
+            div()
+                .size(px(48.))
+                .rounded(px(theme::RADIUS_XL))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .bg(rgba(theme::BORDER_SOFT))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icons::icon(icon, 22., theme::FAINT)),
+        )
+        .child(
+            div()
+                .font_family(theme::DISPLAY_FONT)
+                .text_size(px(theme::FONT_BODY))
+                .text_color(rgb(theme::MUTED))
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_META))
+                .text_color(rgb(theme::FAINT))
+                .child(hint.to_string()),
+        )
+        .when_some(action, |state, action| {
+            state.child(div().mt_1().child(action))
+        })
+}
