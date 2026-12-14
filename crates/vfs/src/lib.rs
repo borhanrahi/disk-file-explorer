@@ -12,6 +12,7 @@ pub mod local;
 pub mod locations;
 pub mod scan;
 pub mod snapshot;
+mod mft;
 
 use std::io::Read;
 use std::path::Path;

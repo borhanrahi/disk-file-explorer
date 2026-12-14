@@ -53,6 +53,8 @@ pub struct ScanResult {
     pub truncated: bool,
     /// Folders the process was not allowed to read, e.g. system-protected ones.
     pub skipped: Vec<String>,
+    /// Set when the tree came from the NTFS `$MFT` instead of a directory walk.
+    pub source_mft: bool,
     pub elapsed: Duration,
     /// Per-extension totals, largest first.
     pub extensions: Vec<ExtensionStat>,
@@ -67,6 +69,14 @@ const MAX_CHILDREN: usize = 128;
 const MAX_LARGEST_FILES: usize = 64;
 
 pub fn scan(path: &str) -> ScanResult {
+    #[cfg(windows)]
+    if let Some(result) = crate::mft::scan_mft(path) {
+        return result;
+    }
+    scan_tree(path)
+}
+
+fn scan_tree(path: &str) -> ScanResult {
     let started = Instant::now();
     let mut scanner = Scanner::new();
     let root = scanner.walk(Path::new(path), true);
@@ -79,6 +89,7 @@ pub fn scan(path: &str) -> ScanResult {
         errors: scanner.errors,
         truncated: scanner.truncated,
         skipped,
+        source_mft: false,
         elapsed: started.elapsed(),
         extensions: scanner.extensions(),
         largest_files: scanner.largest_files(),

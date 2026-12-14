@@ -159,7 +159,11 @@ impl ExplorerApp {
         diff: Option<(&str, i64)>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let elapsed = format!("{:.2} s", scan.elapsed.as_secs_f64());
+        let elapsed = if scan.source_mft {
+            format!("$MFT {:.2} s", scan.elapsed.as_secs_f64())
+        } else {
+            format!("{:.2} s", scan.elapsed.as_secs_f64())
+        };
         div()
             .flex()
             .flex_wrap()

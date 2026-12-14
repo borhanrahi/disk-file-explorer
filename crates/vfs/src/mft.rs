@@ -1,0 +1,659 @@
+//! NTFS `$MFT` fast scan.
+//!
+//! Reads the Master File Table straight from the volume so every file shows up,
+//! hidden and system ones included, without walking directories. Reading a raw
+//! volume needs an elevated process; every failure returns `None` and the caller
+//! falls back to the recursive walk.
+
+use std::collections::{BTreeMap, BinaryHeap};
+use std::cmp::Reverse;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use crate::scan::{FileStat, ScanNode, ScanResult};
+
+const MFT_RECORD_SIZE: usize = 1024;
+const MAX_MFT_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_RECORDS: usize = 500_000;
+const MAX_DEPTH: usize = 256;
+const MAX_CHILDREN: usize = 128;
+const MAX_LARGEST_FILES: usize = 64;
+
+#[derive(Clone, Copy, Debug)]
+struct BootInfo {
+    bytes_per_sector: u32,
+    sectors_per_cluster: u32,
+    mft_lcn: u64,
+}
+
+impl BootInfo {
+    fn cluster_size(self) -> u64 {
+        u64::from(self.bytes_per_sector) * u64::from(self.sectors_per_cluster)
+    }
+
+    fn mft_offset(self) -> u64 {
+        self.mft_lcn * self.cluster_size()
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Record {
+    parent: u64,
+    name: String,
+    size: u64,
+    modified: u64,
+    is_dir: bool,
+}
+
+/// Scan a drive root from the MFT. Returns `None` for non-roots, non-NTFS
+/// volumes, or when the process lacks the rights to read the volume.
+pub fn scan_mft(path: &str) -> Option<ScanResult> {
+    let drive = drive_root(path)?;
+    let started = Instant::now();
+    let mut volume = File::open(format!("\\\\.\\{drive}")).ok()?;
+
+    let mut boot = [0u8; 512];
+    volume.read_exact(&mut boot).ok()?;
+    let info = parse_boot_sector(&boot)?;
+
+    volume.seek(SeekFrom::Start(info.mft_offset())).ok()?;
+    let mut first = vec![0u8; MFT_RECORD_SIZE];
+    volume.read_exact(&mut first).ok()?;
+    if !apply_fixups(&mut first, info.bytes_per_sector as usize) {
+        return None;
+    }
+    let (data_size, extents) = mft_data(&first)?;
+    let mft = read_extents(&mut volume, info.cluster_size(), &extents, data_size)?;
+
+    let mut records: Vec<Option<Record>> = Vec::with_capacity(mft.len() / MFT_RECORD_SIZE);
+    let mut truncated = false;
+    for chunk in mft.chunks_exact(MFT_RECORD_SIZE) {
+        if records.len() >= MAX_RECORDS {
+            truncated = true;
+            break;
+        }
+        if &chunk[0..4] != b"FILE" {
+            records.push(None);
+            continue;
+        }
+        let mut bytes = chunk.to_vec();
+        if !apply_fixups(&mut bytes, info.bytes_per_sector as usize) {
+            records.push(None);
+            continue;
+        }
+        records.push(parse_record(&bytes));
+    }
+
+    build_result(&records, started.elapsed(), truncated)
+}
+
+/// "C:" for "C:\", "C:", "c:/..." and nothing for deeper paths.
+fn drive_root(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    if bytes.len() < 2 || bytes[1] != b':' || !bytes[0].is_ascii_alphabetic() {
+        return None;
+    }
+    let rest = path[2..].trim_matches(['\\', '/']);
+    if !rest.is_empty() {
+        return None;
+    }
+    Some(path[..2].to_ascii_uppercase())
+}
+
+fn parse_boot_sector(bytes: &[u8]) -> Option<BootInfo> {
+    if bytes.len() < 0x38 || &bytes[3..11] != b"NTFS    " {
+        return None;
+    }
+    let bytes_per_sector = u32::from(u16::from_le_bytes([bytes[0x0b], bytes[0x0c]]));
+    let sectors_per_cluster = u32::from(bytes[0x0d]);
+    let mft_lcn = u64::from_le_bytes(bytes[0x30..0x38].try_into().ok()?);
+    if bytes_per_sector == 0 || sectors_per_cluster == 0 || mft_lcn == 0 {
+        return None;
+    }
+    Some(BootInfo {
+        bytes_per_sector,
+        sectors_per_cluster,
+        mft_lcn,
+    })
+}
+
+/// Undo the update sequence array: the check value at the end of every sector
+/// is replaced by the original bytes.
+fn apply_fixups(bytes: &mut [u8], sector_size: usize) -> bool {
+    if bytes.len() < 8 || sector_size == 0 {
+        return false;
+    }
+    let usa_offset = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
+    let usa_count = usize::from(u16::from_le_bytes([bytes[6], bytes[7]]));
+    if usa_count == 0 || usa_offset + usa_count * 2 > bytes.len() {
+        return false;
+    }
+    let usa: Vec<u8> = bytes[usa_offset..usa_offset + usa_count * 2].to_vec();
+    let check = u16::from_le_bytes([usa[0], usa[1]]);
+    for index in 1..usa_count {
+        let end = index * sector_size;
+        if end < 2 || end > bytes.len() {
+            return false;
+        }
+        let current = u16::from_le_bytes([bytes[end - 2], bytes[end - 1]]);
+        if current != check {
+            return false;
+        }
+        bytes[end - 2] = usa[index * 2];
+        bytes[end - 1] = usa[index * 2 + 1];
+    }
+    true
+}
+
+/// The `$DATA` attribute of the `$MFT` itself: total size and cluster runs.
+fn mft_data(record: &[u8]) -> Option<(u64, Vec<(u64, u64)>)> {
+    let attr_offset = usize::from(u16::from_le_bytes([record[0x14], record[0x15]]));
+    let mut offset = attr_offset;
+    while offset + 8 <= record.len() {
+        let type_code = u32::from_le_bytes(record[offset..offset + 4].try_into().ok()?);
+        if type_code == 0xffff_ffff {
+            break;
+        }
+        let length =
+            u32::from_le_bytes(record[offset + 4..offset + 8].try_into().ok()?) as usize;
+        if length < 8 || offset + length > record.len() {
+            break;
+        }
+        let non_resident = record[offset + 8] == 1;
+        if type_code == 0x80 && non_resident {
+            let run_offset =
+                usize::from(u16::from_le_bytes([record[offset + 0x20], record[offset + 0x21]]));
+            let data_size =
+                u64::from_le_bytes(record[offset + 0x30..offset + 0x38].try_into().ok()?);
+            let runs = &record[offset + run_offset..offset + length];
+            return Some((data_size, parse_runs(runs)));
+        }
+        offset += length;
+    }
+    None
+}
+
+/// Decode a runlist into (first cluster, cluster count) extents.
+fn parse_runs(runs: &[u8]) -> Vec<(u64, u64)> {
+    let mut extents = Vec::new();
+    let mut lcn: i64 = 0;
+    let mut position = 0;
+    while position < runs.len() {
+        let header = runs[position];
+        position += 1;
+        if header == 0 {
+            break;
+        }
+        let length_size = usize::from(header & 0x0f);
+        let offset_size = usize::from(header >> 4);
+        if position + length_size + offset_size > runs.len() {
+            break;
+        }
+        let mut length = 0u64;
+        for index in 0..length_size {
+            length |= u64::from(runs[position + index]) << (8 * index);
+        }
+        position += length_size;
+        let mut delta = 0i64;
+        for index in 0..offset_size {
+            delta |= i64::from(runs[position + index]) << (8 * index);
+        }
+        if offset_size > 0 && runs[position + offset_size - 1] & 0x80 != 0 {
+            delta |= (!0i64) << (8 * offset_size);
+        }
+        position += offset_size;
+        if offset_size > 0 {
+            lcn = lcn.saturating_add(delta);
+            extents.push((lcn.max(0) as u64, length));
+        }
+    }
+    extents
+}
+
+fn read_extents(
+    volume: &mut File,
+    cluster_size: u64,
+    extents: &[(u64, u64)],
+    data_size: u64,
+) -> Option<Vec<u8>> {
+    let cap = data_size.min(MAX_MFT_BYTES);
+    let mut out = Vec::with_capacity(cap as usize);
+    for (lcn, count) in extents {
+        if out.len() as u64 >= cap {
+            break;
+        }
+        volume
+            .seek(SeekFrom::Start(lcn.saturating_mul(cluster_size)))
+            .ok()?;
+        let mut remaining = count.saturating_mul(cluster_size);
+        while remaining > 0 && (out.len() as u64) < cap {
+            let want = remaining
+                .min(8 * 1024 * 1024)
+                .min(cap - out.len() as u64) as usize;
+            let mut chunk = vec![0u8; want];
+            volume.read_exact(&mut chunk).ok()?;
+            out.extend_from_slice(&chunk);
+            remaining -= want as u64;
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+fn parse_record(bytes: &[u8]) -> Option<Record> {
+    if bytes.len() < 0x30 || &bytes[0..4] != b"FILE" {
+        return None;
+    }
+    let flags = u16::from_le_bytes([bytes[0x16], bytes[0x17]]);
+    if flags & 0x1 == 0 {
+        return None;
+    }
+    let is_dir = flags & 0x2 != 0;
+    let attr_offset = usize::from(u16::from_le_bytes([bytes[0x14], bytes[0x15]]));
+    let mut best: Option<(u8, Record)> = None;
+    let mut offset = attr_offset;
+    while offset + 8 <= bytes.len() {
+        let type_code = u32::from_le_bytes(bytes[offset..offset + 4].try_into().ok()?);
+        if type_code == 0xffff_ffff {
+            break;
+        }
+        let length = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into().ok()?) as usize;
+        if length < 8 || offset + length > bytes.len() {
+            break;
+        }
+        if type_code == 0x30 {
+            let value_length =
+                u32::from_le_bytes(bytes[offset + 0x10..offset + 0x14].try_into().ok()?) as usize;
+            let value_offset =
+                usize::from(u16::from_le_bytes([bytes[offset + 0x14], bytes[offset + 0x15]]));
+            let value = &bytes[offset + value_offset..offset + length];
+            if value.len() >= 0x42 && value_length >= 0x42 {
+                let parent =
+                    u64::from_le_bytes(value[0..8].try_into().ok()?) & 0x0000_ffff_ffff_ffff;
+                let modified = filetime_seconds(u64::from_le_bytes(
+                    value[0x18..0x20].try_into().ok()?,
+                ));
+                let size = u64::from_le_bytes(value[0x30..0x38].try_into().ok()?);
+                let name_len = usize::from(value[0x40]);
+                let namespace = value[0x41];
+                let units: Vec<u16> = (0..name_len)
+                    .map(|index| {
+                        u16::from_le_bytes([value[0x42 + index * 2], value[0x43 + index * 2]])
+                    })
+                    .collect();
+                let name = String::from_utf16_lossy(&units);
+                let rank = match namespace {
+                    1 | 3 => 0,
+                    0 => 1,
+                    _ => 2, // DOS 8.3 name
+                };
+                let better = best
+                    .as_ref()
+                    .map(|(best_rank, _)| rank < *best_rank)
+                    .unwrap_or(true);
+                if better && !name.is_empty() {
+                    best = Some((
+                        rank,
+                        Record {
+                            parent,
+                            name,
+                            size,
+                            modified,
+                            is_dir,
+                        },
+                    ));
+                }
+            }
+        }
+        offset += length;
+    }
+    best.map(|(_, record)| record)
+}
+
+/// FILETIME (100 ns ticks since 1601) to Unix seconds.
+fn filetime_seconds(filetime: u64) -> u64 {
+    const EPOCH_DIFF: u64 = 11_644_473_600;
+    (filetime / 10_000_000).saturating_sub(EPOCH_DIFF)
+}
+
+fn build_result(
+    records: &[Option<Record>],
+    elapsed: Duration,
+    truncated: bool,
+) -> Option<ScanResult> {
+    const ROOT_RECORD: usize = 5;
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); records.len()];
+    for (index, record) in records.iter().enumerate() {
+        if let Some(record) = record {
+            let parent = record.parent as usize;
+            if parent < records.len() && parent != index {
+                children[parent].push(index);
+            }
+        }
+    }
+    if records.get(ROOT_RECORD)?.is_none() {
+        return None;
+    }
+
+    let mut totals = Totals::default();
+    let root = build_node(
+        ROOT_RECORD,
+        "".to_string(),
+        records,
+        &children,
+        &mut totals,
+        0,
+    )?;
+
+    let mut extensions: Vec<_> = totals.extensions.into_iter().collect();
+    extensions.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+    let mut largest: Vec<FileStat> = totals
+        .largest
+        .iter()
+        .map(|Reverse((size, name, path, modified))| FileStat {
+            name: name.clone(),
+            path: path.clone(),
+            size: *size,
+            modified: *modified,
+        })
+        .collect();
+    largest.sort_by(|a, b| b.size.cmp(&a.size));
+    let mut oldest: Vec<FileStat> = totals
+        .oldest
+        .iter()
+        .map(|(modified, name, path, size)| FileStat {
+            name: name.clone(),
+            path: path.clone(),
+            size: *size,
+            modified: *modified,
+        })
+        .collect();
+    oldest.sort_by(|a, b| a.modified.cmp(&b.modified));
+
+    Some(ScanResult {
+        total: root.size,
+        root,
+        files: totals.files,
+        dirs: totals.dirs,
+        errors: 0,
+        truncated,
+        skipped: Vec::new(),
+        elapsed,
+        extensions: extensions
+            .into_iter()
+            .map(|(extension, (size, files))| crate::scan::ExtensionStat {
+                extension,
+                size,
+                files,
+            })
+            .collect(),
+        largest_files: largest,
+        oldest_files: oldest,
+        source_mft: true,
+    })
+}
+
+#[derive(Default)]
+struct Totals {
+    files: u64,
+    dirs: u64,
+    extensions: BTreeMap<String, (u64, u64)>,
+    largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
+    oldest: BinaryHeap<(u64, String, String, u64)>,
+}
+
+fn build_node(
+    index: usize,
+    parent_path: String,
+    records: &[Option<Record>],
+    children: &[Vec<usize>],
+    totals: &mut Totals,
+    depth: usize,
+) -> Option<ScanNode> {
+    let record = records.get(index)?.as_ref()?;
+    if depth > MAX_DEPTH {
+        return None;
+    }
+    let path = if parent_path.is_empty() {
+        record.name.clone()
+    } else {
+        format!("{parent_path}\\{}", record.name)
+    };
+    let mut node = ScanNode {
+        name: record.name.clone(),
+        path: path.clone(),
+        size: 0,
+        files: 0,
+        is_dir: record.is_dir,
+        children: Vec::new(),
+        omitted: 0,
+    };
+    if record.is_dir {
+        totals.dirs += 1;
+        for child_index in children.get(index).into_iter().flatten() {
+            if let Some(child) = build_node(
+                *child_index,
+                path.clone(),
+                records,
+                children,
+                totals,
+                depth + 1,
+            ) {
+                node.size = node.size.saturating_add(child.size);
+                node.files = node.files.saturating_add(child.files);
+                node.children.push(child);
+            }
+        }
+        node.children.sort_by(|a, b| b.size.cmp(&a.size));
+        if node.children.len() > MAX_CHILDREN {
+            node.omitted = node.children.len() - MAX_CHILDREN;
+            node.children.truncate(MAX_CHILDREN);
+        }
+    } else {
+        totals.files += 1;
+        node.size = record.size;
+        node.files = 1;
+        let extension = Path::new(&record.name)
+            .extension()
+            .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_else(|| "(none)".to_string());
+        let stat = totals.extensions.entry(extension).or_insert((0, 0));
+        stat.0 = stat.0.saturating_add(record.size);
+        stat.1 += 1;
+        push_largest(&mut totals.largest, &record.name, &path, record.size, record.modified);
+        push_oldest(&mut totals.oldest, &record.name, &path, record.size, record.modified);
+    }
+    Some(node)
+}
+
+fn push_largest(
+    heap: &mut BinaryHeap<Reverse<(u64, String, String, u64)>>,
+    name: &str,
+    path: &str,
+    size: u64,
+    modified: u64,
+) {
+    let qualifies = heap.len() < MAX_LARGEST_FILES
+        || heap
+            .peek()
+            .is_some_and(|smallest| smallest.0 .0 < size);
+    if qualifies {
+        heap.push(Reverse((size, name.to_string(), path.to_string(), modified)));
+        if heap.len() > MAX_LARGEST_FILES {
+            heap.pop();
+        }
+    }
+}
+
+fn push_oldest(
+    heap: &mut BinaryHeap<(u64, String, String, u64)>,
+    name: &str,
+    path: &str,
+    size: u64,
+    modified: u64,
+) {
+    if modified == 0 {
+        return;
+    }
+    let qualifies = heap.len() < MAX_LARGEST_FILES
+        || heap.peek().is_some_and(|newest| newest.0 > modified);
+    if qualifies {
+        heap.push((modified, name.to_string(), path.to_string(), size));
+        if heap.len() > MAX_LARGEST_FILES {
+            heap.pop();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_record(name: &str, parent: u64, size: u64, is_dir: bool) -> Vec<u8> {
+        let mut bytes = vec![0u8; MFT_RECORD_SIZE];
+        bytes[0..4].copy_from_slice(b"FILE");
+        bytes[4..6].copy_from_slice(&0x30u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&3u16.to_le_bytes());
+        bytes[0x14..0x16].copy_from_slice(&0x38u16.to_le_bytes());
+        bytes[0x16..0x18].copy_from_slice(&(if is_dir { 3u16 } else { 1u16 }).to_le_bytes());
+        bytes[0x30] = 0xaa;
+        bytes[0x31] = 0xaa;
+        bytes[0x32] = 1;
+        bytes[0x33] = 2;
+        bytes[0x34] = 1;
+        bytes[0x35] = 2;
+        bytes[510] = 0xaa;
+        bytes[511] = 0xaa;
+        bytes[1022] = 0xaa;
+        bytes[1023] = 0xaa;
+
+        let offset = 0x38;
+        let units: Vec<u16> = name.encode_utf16().collect();
+        let value_len = 0x42 + units.len() * 2;
+        let attr_len = (0x18 + value_len + 7) & !7;
+        bytes[offset..offset + 4].copy_from_slice(&0x30u32.to_le_bytes());
+        bytes[offset + 4..offset + 8].copy_from_slice(&(attr_len as u32).to_le_bytes());
+        bytes[offset + 0x10..offset + 0x14].copy_from_slice(&(value_len as u32).to_le_bytes());
+        bytes[offset + 0x14..offset + 0x16].copy_from_slice(&0x18u16.to_le_bytes());
+        let value = offset + 0x18;
+        bytes[value..value + 8].copy_from_slice(&parent.to_le_bytes());
+        bytes[value + 0x18..value + 0x20].copy_from_slice(&132_800_000_000_000_000u64.to_le_bytes());
+        bytes[value + 0x30..value + 0x38].copy_from_slice(&size.to_le_bytes());
+        bytes[value + 0x40] = units.len() as u8;
+        bytes[value + 0x41] = 1;
+        for (index, unit) in units.iter().enumerate() {
+            bytes[value + 0x42 + index * 2..value + 0x44 + index * 2]
+                .copy_from_slice(&unit.to_le_bytes());
+        }
+        let end = offset + attr_len;
+        bytes[end..end + 4].copy_from_slice(&0xffff_ffffu32.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn boot_sector_fields_are_read() {
+        let mut boot = [0u8; 512];
+        boot[3..11].copy_from_slice(b"NTFS    ");
+        boot[0x0b..0x0d].copy_from_slice(&512u16.to_le_bytes());
+        boot[0x0d] = 8;
+        boot[0x30..0x38].copy_from_slice(&4u64.to_le_bytes());
+        let info = parse_boot_sector(&boot).unwrap();
+        assert_eq!(info.bytes_per_sector, 512);
+        assert_eq!(info.sectors_per_cluster, 8);
+        assert_eq!(info.cluster_size(), 4096);
+        assert_eq!(info.mft_offset(), 16384);
+    }
+
+    #[test]
+    fn a_file_record_is_parsed_after_fixups() {
+        let mut bytes = sample_record("hello.txt", 5, 1234, false);
+        assert!(apply_fixups(&mut bytes, 512));
+        let record = parse_record(&bytes).unwrap();
+        assert_eq!(record.name, "hello.txt");
+        assert_eq!(record.parent, 5);
+        assert_eq!(record.size, 1234);
+        assert!(!record.is_dir);
+        assert!(record.modified > 0);
+    }
+
+    #[test]
+    fn directories_are_marked() {
+        let mut bytes = sample_record("Windows", 5, 0, true);
+        assert!(apply_fixups(&mut bytes, 512));
+        let record = parse_record(&bytes).unwrap();
+        assert!(record.is_dir);
+        assert_eq!(record.name, "Windows");
+    }
+
+    #[test]
+    fn data_runs_decode_signed_offsets() {
+        // 1 cluster at LCN 4, then 2 clusters at LCN 7.
+        let runs = [0x11, 0x01, 0x04, 0x11, 0x02, 0x03, 0x00];
+        assert_eq!(parse_runs(&runs), vec![(4, 1), (7, 2)]);
+    }
+
+    #[test]
+    fn mft_data_attribute_is_found() {
+        let mut record = vec![0u8; MFT_RECORD_SIZE];
+        record[0..4].copy_from_slice(b"FILE");
+        record[0x14..0x16].copy_from_slice(&0x38u16.to_le_bytes());
+        let offset = 0x38;
+        record[offset..offset + 4].copy_from_slice(&0x80u32.to_le_bytes());
+        record[offset + 4..offset + 8].copy_from_slice(&0x48u32.to_le_bytes());
+        record[offset + 8] = 1;
+        record[offset + 0x20..offset + 0x22].copy_from_slice(&0x40u16.to_le_bytes());
+        record[offset + 0x30..offset + 0x38].copy_from_slice(&8192u64.to_le_bytes());
+        record[offset + 0x40] = 0x21;
+        record[offset + 0x41] = 0x02;
+        record[offset + 0x42] = 0x04;
+        record[offset + 0x43] = 0x00;
+        record[offset + 0x44..offset + 0x48].copy_from_slice(&0xffff_ffffu32.to_le_bytes());
+        let (size, extents) = mft_data(&record).unwrap();
+        assert_eq!(size, 8192);
+        assert_eq!(extents, vec![(4, 2)]);
+    }
+
+    #[test]
+    fn records_build_a_tree_from_the_root() {
+        let mut records: Vec<Option<Record>> = vec![None; 8];
+        records[5] = Some(Record {
+            parent: 5,
+            name: "C:".to_string(),
+            size: 0,
+            modified: 0,
+            is_dir: true,
+        });
+        records[6] = Some(Record {
+            parent: 5,
+            name: "Users".to_string(),
+            size: 0,
+            modified: 0,
+            is_dir: true,
+        });
+        records[7] = Some(Record {
+            parent: 6,
+            name: "a.txt".to_string(),
+            size: 100,
+            modified: 1_700_000_000,
+            is_dir: false,
+        });
+        let result = build_result(&records, Duration::default(), false).unwrap();
+        assert_eq!(result.total, 100);
+        assert_eq!(result.files, 1);
+        assert_eq!(result.dirs, 2);
+        assert!(result.source_mft);
+        assert_eq!(result.root.children[0].name, "Users");
+        assert_eq!(result.root.children[0].children[0].name, "a.txt");
+        assert_eq!(result.largest_files[0].size, 100);
+        assert_eq!(result.extensions[0].extension, "txt");
+    }
+
+    #[test]
+    fn non_drive_paths_are_not_mft_scanned() {
+        assert_eq!(drive_root("C:\\"), Some("C:".to_string()));
+        assert_eq!(drive_root("d:"), Some("D:".to_string()));
+        assert_eq!(drive_root("C:\\Users\\x"), None);
+        assert_eq!(drive_root("relative"), None);
+    }
+}
