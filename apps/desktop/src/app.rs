@@ -215,7 +215,7 @@ impl ExplorerApp {
             quick_filter: QuickFilter::All,
             selection: Vec::new(),
             anchor: None,
-            details_open: true,
+            details_open: false,
             palette_open: false,
             palette_query: String::new(),
             palette_active: 0,
@@ -1381,7 +1381,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .font_family(theme::DISPLAY_FONT)
-                            .text_size(px(theme::FONT_HEADLINE))
+                            .text_size(px(theme::FONT_DISPLAY))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(theme::TEXT))
                             .truncate()
