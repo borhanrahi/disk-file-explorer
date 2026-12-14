@@ -910,16 +910,20 @@ impl ExplorerApp {
             .px_3()
             .pb_1()
             .bg(rgb(theme::WINDOW))
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT))
             .child(
                 div()
                     .id("sort-pill")
                     .h(px(28.))
                     .px_2()
-                    .rounded(px(7.))
+                    .rounded(px(theme::RADIUS_SM))
                     .flex()
                     .items_center()
                     .gap_1()
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.cycle_sort();
                         cx.notify();
@@ -938,7 +942,7 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .p(px(2.))
-                    .rounded(px(7.))
+                    .rounded(px(theme::RADIUS_SM))
                     .border_1()
                     .border_color(rgba(theme::BORDER))
                     .bg(rgb(theme::RAISED))
@@ -975,14 +979,16 @@ impl ExplorerApp {
                     .id("palette-open")
                     .h(px(28.))
                     .px_2()
-                    .rounded(px(7.))
+                    .rounded(px(theme::RADIUS_SM))
                     .flex()
                     .items_center()
                     .gap_1()
                     .border_1()
                     .border_color(rgba(theme::BORDER))
                     .bg(rgb(theme::RAISED))
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.palette_open = true;
                         this.palette_query.clear();
