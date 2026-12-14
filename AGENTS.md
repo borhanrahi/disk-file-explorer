@@ -45,6 +45,19 @@ $env:RUSTC='C:\Users\Triangle\.rustup\toolchains\stable-x86_64-pc-windows-gnu\bi
 
 For `cargo test`, also set `RUSTDOC` to that toolchain's `rustdoc.exe`.
 
+## Task flow
+
+After a task is finished:
+
+1. Run `cargo check --workspace` and the matching tests.
+2. Clean the old build and make a fresh one: `cargo clean`, then
+   `cargo build -p disk-file-explorer`.
+3. Launch the exe once as a smoke test.
+4. Push only when the build succeeds - never push a broken tree.
+
+Commit in small slices as you go (one component or feature per commit), with plain,
+human messages. Do not stop to ask between slices; keep going until the task is done.
+
 ## Code quality
 
 Apply the `rust-best-practices` skill when reviewing: borrow before cloning, avoid
