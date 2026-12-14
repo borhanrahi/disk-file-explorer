@@ -1,0 +1,235 @@
+use std::sync::Arc;
+
+use dfe_core::{EntryInfo, EntryKind};
+use gpui::{
+    Div, ElementId, FontFeatures, FontWeight, InteractiveElement, ParentElement, SharedString,
+    Stateful, Styled, div, millis, prelude::FluentBuilder, px, rgb, rgba,
+};
+
+use crate::icons;
+use crate::theme;
+
+pub fn tnum() -> FontFeatures {
+    FontFeatures(Arc::new(vec![("tnum".to_string(), 1)]))
+}
+
+pub fn location_icon(id: &str) -> &'static [u8] {
+    match id {
+        "home" => icons::HOUSE,
+        "desktop" => icons::MONITOR,
+        "downloads" => icons::DOWNLOAD,
+        "documents" => icons::FILE_TEXT,
+        "pictures" => icons::IMAGE,
+        "music" => icons::MUSIC,
+        "videos" => icons::CLAPPERBOARD,
+        _ => icons::FOLDER,
+    }
+}
+
+pub fn entry_color(entry: &EntryInfo) -> u32 {
+    if entry.kind == EntryKind::Directory {
+        return theme::AMBER;
+    }
+    match entry.extension.as_deref() {
+        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "svg" | "bmp" | "ico") => {
+            theme::PINK
+        }
+        Some("mp4" | "mkv" | "mov" | "webm" | "avi" | "wmv") => theme::VIOLET,
+        Some("mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac") => theme::CYAN,
+        Some("zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "zst" | "iso") => theme::ORANGE,
+        Some("rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "c" | "cpp" | "h" | "java") => {
+            theme::EMERALD
+        }
+        Some("json" | "toml" | "yaml" | "yml") => theme::YELLOW,
+        Some("md") => theme::ACCENT_SOFT,
+        Some("txt" | "log") => theme::SLATE,
+        Some("pdf") => theme::ROSE,
+        Some("exe" | "msi" | "dll" | "bat" | "ps1") => theme::SLATE,
+        Some("csv" | "db" | "sqlite" | "sql") => theme::EMERALD,
+        Some("ttf" | "otf" | "woff" | "woff2") => theme::VIOLET,
+        _ => theme::SLATE,
+    }
+}
+
+pub fn entry_icon(entry: &EntryInfo) -> &'static [u8] {
+    if entry.kind == EntryKind::Directory {
+        return icons::FOLDER;
+    }
+    match entry.extension.as_deref() {
+        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "svg" | "bmp" | "ico") => {
+            icons::IMAGE
+        }
+        Some("mp4" | "mkv" | "mov" | "webm" | "avi" | "wmv") => icons::VIDEO,
+        Some("mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac") => icons::MUSIC,
+        Some("zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "zst") => icons::ARCHIVE,
+        Some("rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "c" | "cpp" | "h" | "java") => {
+            icons::CODE_XML
+        }
+        Some("json") => icons::FILE_JSON,
+        Some("toml" | "yaml" | "yml") => icons::BRACES,
+        Some("md") => icons::BOOK_OPEN,
+        Some("txt" | "log") => icons::FILE_TEXT,
+        Some("pdf") => icons::FILE_TEXT,
+        Some("exe" | "msi" | "dll") => icons::APP_WINDOW,
+        Some("bat" | "ps1" | "sh") => icons::TERMINAL,
+        Some("csv" | "db" | "sqlite" | "sql") => icons::DATABASE,
+        Some("ttf" | "otf" | "woff" | "woff2") => icons::TYPE,
+        Some("iso") => icons::DISC_3,
+        Some("msix" | "appx" | "deb" | "rpm") => icons::PACKAGE,
+        _ => icons::FILE,
+    }
+}
+
+pub fn entry_badge(entry: &EntryInfo, size: f32) -> Div {
+    let color = entry_color(entry);
+    div()
+        .size(px(size))
+        .flex_none()
+        .rounded(px(size * 0.3))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(rgba((color << 8) | 0x12))
+        .border_1()
+        .border_color(rgba((color << 8) | 0x20))
+        .child(icons::icon(entry_icon(entry), size * 0.56, color))
+}
+
+pub fn type_label(entry: &EntryInfo) -> String {
+    if entry.kind == EntryKind::Directory {
+        return "Folder".to_string();
+    }
+    match &entry.extension {
+        Some(ext) => format!("{} file", ext.to_uppercase()),
+        None => "File".to_string(),
+    }
+}
+
+pub fn icon_button(
+    id: impl Into<ElementId>,
+    data: &'static [u8],
+    active: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(28.))
+        .rounded(px(7.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .when(active, |button| button.bg(rgba(theme::ACCENT_WASH)))
+        .when(!active, |button| {
+            button.hover(|style| style.bg(rgba(theme::HOVER)))
+        })
+        .transitions(|transitions| transitions.bg(millis(140)))
+        .child(icons::icon(
+            data,
+            16.,
+            if active {
+                theme::ACCENT_SOFT
+            } else {
+                theme::MUTED
+            },
+        ))
+}
+
+pub fn nav_button(
+    id: impl Into<ElementId>,
+    data: &'static [u8],
+    enabled: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(30.))
+        .rounded(px(7.))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .when(enabled, |button| {
+            button
+                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .transitions(|transitions| transitions.bg(millis(140)))
+        })
+        .child(icons::icon(
+            data,
+            17.,
+            if enabled { theme::TEXT_SOFT } else { theme::FAINT },
+        ))
+}
+
+pub fn divider() -> Div {
+    div().h(px(16.)).w(px(1.)).bg(rgba(theme::BORDER)).mx_1()
+}
+
+pub fn kbd(label: impl Into<SharedString>) -> Div {
+    div()
+        .h(px(17.))
+        .min_w(px(17.))
+        .px_1()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(rgba(theme::BORDER))
+        .bg(rgba(theme::BORDER_SOFT))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_size(px(9.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(theme::DIM))
+        .child(label.into())
+}
+
+pub fn section_label(label: &'static str) -> Div {
+    div()
+        .px_2()
+        .pt_3()
+        .pb_1()
+        .text_size(px(9.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::FAINT))
+        .child(label)
+}
+
+pub fn meta_row(label: &'static str, value: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_start()
+        .justify_between()
+        .gap_3()
+        .py_1p5()
+        .border_b_1()
+        .border_color(rgba(theme::BORDER_SOFT))
+        .child(
+            div()
+                .flex_none()
+                .w(px(64.))
+                .text_size(px(10.))
+                .text_color(rgb(theme::DIM))
+                .child(label),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .text_size(px(10.))
+                .text_color(rgb(theme::TEXT_SOFT))
+                .text_right()
+                .truncate()
+                .child(value.into()),
+        )
+}
+
+pub fn badge(label: impl Into<SharedString>) -> Div {
+    div()
+        .rounded_full()
+        .px_1p5()
+        .py_0p5()
+        .border_1()
+        .border_color(rgba(theme::BORDER))
+        .bg(rgba(theme::BORDER_SOFT))
+        .text_size(px(8.5))
+        .text_color(rgb(theme::MUTED))
+        .child(label.into())
+}

@@ -1,0 +1,9 @@
+[package]
+name = "dfe-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared domain types for Disk File Explorer"
+
+[dependencies]
+serde.workspace = true

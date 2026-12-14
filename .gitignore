@@ -1,0 +1,28 @@
+# Local notes & specs (kept on disk, out of the repo)
+/docs/
+
+# Local agent skills
+/d3motion-pro/
+
+# Rust
+/target/
+**/target/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Editors / OS noise
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+
+# Logs
+*.log

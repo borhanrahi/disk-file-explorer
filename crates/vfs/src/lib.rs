@@ -1,0 +1,45 @@
+//! The virtual file system layer.
+//!
+//! Phase 1 ships the local (physical) provider. Archive providers (zip, rar,
+//! 7z, iso...) plug into the same [`VfsProvider`] trait later, which is what
+//! lets `C:\backup.rar\docs\` behave like an ordinary folder in the UI.
+
+pub mod drives;
+pub mod local;
+pub mod locations;
+
+use std::io::Read;
+use std::path::Path;
+
+use dfe_core::{DirListing, EntryInfo};
+
+pub use drives::list_drives;
+pub use local::LocalVfs;
+pub use locations::{home_path, known_locations};
+
+/// Anything that can be browsed like a folder.
+pub trait VfsProvider: Send + Sync {
+    fn list(&self, path: &str) -> Result<DirListing, VfsError>;
+    fn metadata(&self, path: &str) -> Result<EntryInfo, VfsError>;
+    fn open(&self, path: &str) -> Result<Box<dyn Read + Send>, VfsError>;
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum VfsError {
+    #[error("Could not access {path}: {source}")]
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
+    #[error("{0}")]
+    Unsupported(String),
+}
+
+impl VfsError {
+    pub fn io(path: impl AsRef<Path>, source: std::io::Error) -> Self {
+        Self::Io {
+            path: path.as_ref().display().to_string(),
+            source,
+        }
+    }
+}

@@ -1,0 +1,1930 @@
+use std::sync::Arc;
+
+use dfe_core::{DriveInfo, EntryInfo, EntryKind, Location};
+use gpui::{
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
+    KeyDownEvent, ParentElement, Render, ScrollStrategy, SpringAnimation, Stateful, Styled,
+    UniformListScrollHandle, Window, div, ease_out_quint, millis, prelude::*, px, relative, rgb,
+    rgba, spring, uniform_list,
+};
+
+use crate::icons;
+use crate::state::{
+    SortKey, Tab, ViewMode, format_bytes, format_date, initial_state, split_path, visible_entries,
+};
+use crate::{theme, ui};
+
+#[derive(Clone)]
+enum PaletteCommand {
+    Navigate(String),
+    NewTab,
+    CloseTab,
+    Refresh,
+    ToggleHidden,
+    ToggleView,
+    ToggleDetails,
+    EditPath,
+    CopyPath,
+}
+
+#[derive(Clone)]
+struct PaletteItem {
+    label: String,
+    hint: String,
+    icon: &'static [u8],
+    command: PaletteCommand,
+}
+
+pub struct ExplorerApp {
+    focus: FocusHandle,
+    tabs: Vec<Tab>,
+    active: usize,
+    drives: Vec<DriveInfo>,
+    locations: Vec<Location>,
+    sort_key: SortKey,
+    sort_dir: i8,
+    view: ViewMode,
+    show_hidden: bool,
+    filter: String,
+    filter_editing: bool,
+    selected: Option<String>,
+    details_open: bool,
+    palette_open: bool,
+    palette_query: String,
+    palette_active: usize,
+    path_editing: bool,
+    path_draft: String,
+    visible: Arc<Vec<EntryInfo>>,
+    scroll: UniformListScrollHandle,
+    notice: Option<String>,
+}
+
+impl ExplorerApp {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let (drives, locations, _start, tab) = initial_state();
+        let visible = Arc::new(visible_entries(
+            tab.listing.as_ref(),
+            false,
+            "",
+            SortKey::Name,
+            1,
+        ));
+        Self {
+            focus,
+            tabs: vec![tab],
+            active: 0,
+            drives,
+            locations,
+            sort_key: SortKey::Name,
+            sort_dir: 1,
+            view: ViewMode::List,
+            show_hidden: false,
+            filter: String::new(),
+            filter_editing: false,
+            selected: None,
+            details_open: true,
+            palette_open: false,
+            palette_query: String::new(),
+            palette_active: 0,
+            path_editing: false,
+            path_draft: String::new(),
+            visible,
+            scroll: UniformListScrollHandle::new(),
+            notice: None,
+        }
+    }
+
+    fn tab(&self) -> &Tab {
+        &self.tabs[self.active]
+    }
+
+    fn tab_mut(&mut self) -> &mut Tab {
+        &mut self.tabs[self.active]
+    }
+
+    fn current_path(&self) -> String {
+        self.tab().current_path().to_string()
+    }
+
+    fn refresh_visible(&mut self) {
+        let entries = visible_entries(
+            self.tab().listing.as_ref(),
+            self.show_hidden,
+            &self.filter,
+            self.sort_key,
+            self.sort_dir,
+        );
+        self.visible = Arc::new(entries);
+    }
+
+    fn selected_entry(&self) -> Option<&EntryInfo> {
+        let selected = self.selected.as_deref()?;
+        self.visible.iter().find(|entry| entry.path == selected)
+    }
+
+    fn selected_index(&self) -> Option<usize> {
+        let selected = self.selected.as_deref()?;
+        self.visible.iter().position(|entry| entry.path == selected)
+    }
+
+    fn navigate(&mut self, path: String, cx: &mut Context<Self>) {
+        self.tab_mut().navigate(path);
+        self.after_navigation(cx);
+    }
+
+    fn after_navigation(&mut self, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.filter.clear();
+        self.filter_editing = false;
+        self.path_editing = false;
+        self.notice = None;
+        self.refresh_visible();
+        cx.notify();
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        self.tab_mut().back();
+        self.after_navigation(cx);
+    }
+
+    fn forward(&mut self, cx: &mut Context<Self>) {
+        self.tab_mut().forward();
+        self.after_navigation(cx);
+    }
+
+    fn up(&mut self, cx: &mut Context<Self>) {
+        self.tab_mut().up();
+        self.after_navigation(cx);
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let _ = self.tab_mut().load();
+        self.refresh_visible();
+        cx.notify();
+    }
+
+    fn new_tab(&mut self, cx: &mut Context<Self>) {
+        let path = self.current_path();
+        let mut tab = Tab::new(path);
+        let _ = tab.load();
+        self.tabs.push(tab);
+        self.active = self.tabs.len() - 1;
+        self.selected = None;
+        self.refresh_visible();
+        cx.notify();
+    }
+
+    fn close_tab(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.tabs.len() <= 1 || index >= self.tabs.len() {
+            return;
+        }
+        self.tabs.remove(index);
+        if index < self.active {
+            self.active -= 1;
+        } else if self.active >= self.tabs.len() {
+            self.active = self.tabs.len() - 1;
+        }
+        self.selected = None;
+        self.refresh_visible();
+        cx.notify();
+    }
+
+    fn activate_tab(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.tabs.len() {
+            self.active = index;
+            self.selected = None;
+            self.refresh_visible();
+            cx.notify();
+        }
+    }
+
+    fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let next = match self.selected_index() {
+            Some(index) => (index as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize,
+            None => {
+                if delta >= 0 {
+                    0
+                } else {
+                    self.visible.len() - 1
+                }
+            }
+        };
+        self.selected = Some(self.visible[next].path.clone());
+        self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
+    fn open_entry(&mut self, entry: EntryInfo, cx: &mut Context<Self>) {
+        if entry.kind == EntryKind::Directory {
+            self.navigate(entry.path, cx);
+        } else {
+            open_path(&entry.path);
+            cx.notify();
+        }
+    }
+
+    fn open_selected(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self.selected_index() {
+            let entry = self.visible[index].clone();
+            self.open_entry(entry, cx);
+        }
+    }
+
+    fn toggle_sort(&mut self, key: SortKey) {
+        if self.sort_key == key {
+            self.sort_dir = -self.sort_dir;
+        } else {
+            self.sort_key = key;
+            self.sort_dir = 1;
+        }
+        self.refresh_visible();
+    }
+
+    fn cycle_sort(&mut self) {
+        let next = match self.sort_key {
+            SortKey::Name => SortKey::Modified,
+            SortKey::Modified => SortKey::Type,
+            SortKey::Type => SortKey::Size,
+            SortKey::Size => SortKey::Name,
+        };
+        self.toggle_sort(next);
+    }
+
+    fn sort_label(&self) -> &'static str {
+        match self.sort_key {
+            SortKey::Name => "Name",
+            SortKey::Modified => "Modified",
+            SortKey::Type => "Type",
+            SortKey::Size => "Size",
+        }
+    }
+
+    fn begin_path_edit(&mut self, cx: &mut Context<Self>) {
+        self.path_editing = true;
+        self.path_draft = self.current_path();
+        self.filter_editing = false;
+        cx.notify();
+    }
+
+    fn commit_path(&mut self, cx: &mut Context<Self>) {
+        let value = self.path_draft.trim().to_string();
+        self.path_editing = false;
+        if value.is_empty() {
+            cx.notify();
+        } else {
+            self.navigate(value, cx);
+        }
+    }
+
+    fn copy_path(&mut self, path: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()));
+        self.notice = Some(format!("Copied {}", path));
+        cx.notify();
+    }
+
+    fn palette_items(&self) -> Vec<PaletteItem> {
+        let mut items = Vec::new();
+        for location in &self.locations {
+            items.push(PaletteItem {
+                label: location.label.clone(),
+                hint: location.path.clone(),
+                icon: ui::location_icon(&location.id),
+                command: PaletteCommand::Navigate(location.path.clone()),
+            });
+        }
+        for drive in &self.drives {
+            let label = match &drive.label {
+                Some(label) => format!("{} · {}", drive.name, label),
+                None => drive.name.clone(),
+            };
+            items.push(PaletteItem {
+                label,
+                hint: drive.mount_point.clone(),
+                icon: icons::HARD_DRIVE,
+                command: PaletteCommand::Navigate(drive.mount_point.clone()),
+            });
+        }
+        items.push(PaletteItem {
+            label: "New tab".into(),
+            hint: "Ctrl T".into(),
+            icon: icons::PLUS,
+            command: PaletteCommand::NewTab,
+        });
+        items.push(PaletteItem {
+            label: "Close tab".into(),
+            hint: "Ctrl W".into(),
+            icon: icons::X,
+            command: PaletteCommand::CloseTab,
+        });
+        items.push(PaletteItem {
+            label: "Refresh folder".into(),
+            hint: "F5".into(),
+            icon: icons::ROTATE_CW,
+            command: PaletteCommand::Refresh,
+        });
+        items.push(PaletteItem {
+            label: if self.show_hidden {
+                "Hide hidden files".into()
+            } else {
+                "Show hidden files".into()
+            },
+            hint: String::new(),
+            icon: if self.show_hidden {
+                icons::EYE
+            } else {
+                icons::EYE_OFF
+            },
+            command: PaletteCommand::ToggleHidden,
+        });
+        items.push(PaletteItem {
+            label: if self.view == ViewMode::List {
+                "Switch to grid view".into()
+            } else {
+                "Switch to list view".into()
+            },
+            hint: String::new(),
+            icon: if self.view == ViewMode::List {
+                icons::LAYOUT_GRID
+            } else {
+                icons::LIST
+            },
+            command: PaletteCommand::ToggleView,
+        });
+        items.push(PaletteItem {
+            label: if self.details_open {
+                "Hide details panel".into()
+            } else {
+                "Show details panel".into()
+            },
+            hint: String::new(),
+            icon: icons::PANEL_RIGHT,
+            command: PaletteCommand::ToggleDetails,
+        });
+        items.push(PaletteItem {
+            label: "Edit path".into(),
+            hint: "Ctrl L".into(),
+            icon: icons::PENCIL,
+            command: PaletteCommand::EditPath,
+        });
+        items.push(PaletteItem {
+            label: "Copy current path".into(),
+            hint: self.current_path(),
+            icon: icons::COPY,
+            command: PaletteCommand::CopyPath,
+        });
+        items
+    }
+
+    fn filtered_palette(&self) -> Vec<PaletteItem> {
+        let query = self.palette_query.trim().to_lowercase();
+        self.palette_items()
+            .into_iter()
+            .filter(|item| {
+                query.is_empty()
+                    || format!("{} {}", item.label, item.hint)
+                        .to_lowercase()
+                        .contains(&query)
+            })
+            .collect()
+    }
+
+    fn run_palette(&mut self, cx: &mut Context<Self>) {
+        let items = self.filtered_palette();
+        if let Some(item) = items.get(self.palette_active).cloned() {
+            match item.command {
+                PaletteCommand::Navigate(path) => self.navigate(path, cx),
+                PaletteCommand::NewTab => self.new_tab(cx),
+                PaletteCommand::CloseTab => self.close_tab(self.active, cx),
+                PaletteCommand::Refresh => self.refresh(cx),
+                PaletteCommand::ToggleHidden => {
+                    self.show_hidden = !self.show_hidden;
+                    self.refresh_visible();
+                }
+                PaletteCommand::ToggleView => {
+                    self.view = match self.view {
+                        ViewMode::List => ViewMode::Grid,
+                        ViewMode::Grid => ViewMode::List,
+                    };
+                }
+                PaletteCommand::ToggleDetails => self.details_open = !self.details_open,
+                PaletteCommand::EditPath => self.begin_path_edit(cx),
+                PaletteCommand::CopyPath => {
+                    let path = self.current_path();
+                    self.copy_path(path, cx);
+                }
+            }
+        }
+        self.palette_open = false;
+        self.palette_query.clear();
+        self.palette_active = 0;
+        cx.notify();
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let key = keystroke.key.as_str();
+        let modifiers = keystroke.modifiers;
+        let mod_key = modifiers.control || modifiers.platform;
+        let typed = keystroke.key_char.clone();
+
+        if self.palette_open {
+            match key {
+                "escape" => {
+                    self.palette_open = false;
+                    self.palette_query.clear();
+                }
+                "up" => self.palette_active = self.palette_active.saturating_sub(1),
+                "down" => {
+                    let count = self.filtered_palette().len();
+                    self.palette_active = (self.palette_active + 1).min(count.saturating_sub(1));
+                }
+                "enter" => {
+                    self.run_palette(cx);
+                    return;
+                }
+                "backspace" => {
+                    self.palette_query.pop();
+                    self.palette_active = 0;
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.palette_query.push_str(&ch);
+                            self.palette_active = 0;
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.path_editing {
+            match key {
+                "escape" => self.path_editing = false,
+                "enter" => {
+                    self.commit_path(cx);
+                    return;
+                }
+                "backspace" => {
+                    self.path_draft.pop();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.path_draft.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.filter_editing {
+            match key {
+                "escape" => {
+                    if self.filter.is_empty() {
+                        self.filter_editing = false;
+                    } else {
+                        self.filter.clear();
+                        self.refresh_visible();
+                    }
+                }
+                "enter" => self.filter_editing = false,
+                "backspace" => {
+                    self.filter.pop();
+                    self.refresh_visible();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.filter.push_str(&ch);
+                            self.refresh_visible();
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if mod_key {
+            match key {
+                "k" => {
+                    self.palette_open = true;
+                    self.palette_query.clear();
+                    self.palette_active = 0;
+                }
+                "t" => self.new_tab(cx),
+                "w" => self.close_tab(self.active, cx),
+                "l" => self.begin_path_edit(cx),
+                "f" => {
+                    self.filter_editing = true;
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
+
+        match key {
+            "up" if modifiers.alt => self.up(cx),
+            "left" if modifiers.alt => self.back(cx),
+            "right" if modifiers.alt => self.forward(cx),
+            "up" => self.move_selection(-1, cx),
+            "down" => self.move_selection(1, cx),
+            "enter" => self.open_selected(cx),
+            "escape" => {
+                self.selected = None;
+                cx.notify();
+            }
+            "f5" => self.refresh(cx),
+            _ => {}
+        }
+    }
+
+    fn tab_strip(&mut self, cx: &mut Context<Self>) -> Div {
+        let active = self.active;
+        let count = self.tabs.len();
+        let mut row = div()
+            .h(px(36.))
+            .flex_none()
+            .flex()
+            .items_end()
+            .gap_1()
+            .px_2()
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT));
+
+        for index in 0..count {
+            let is_active = index == active;
+            let title = self.tabs[index].title.clone();
+            let mut tab = div()
+                .id(("tab", index))
+                .h(px(30.))
+                .px_2()
+                .rounded_t(px(8.))
+                .flex()
+                .items_center()
+                .gap_2()
+                .text_size(px(11.))
+                .text_color(if is_active {
+                    rgb(theme::TEXT)
+                } else {
+                    rgb(theme::MUTED)
+                })
+                .when(is_active, |tab| {
+                    tab.bg(rgba(0xffffff0c))
+                        .border_t_1()
+                        .border_l_1()
+                        .border_r_1()
+                        .border_color(rgba(theme::BORDER))
+                })
+                .when(!is_active, |tab| {
+                    tab.hover(|style| {
+                        style
+                            .bg(rgba(theme::HOVER))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                    })
+                })
+                .transitions(|transitions| transitions.bg(millis(140)).text_color(millis(140)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.activate_tab(index, cx);
+                }))
+                .child(icons::icon(
+                    icons::FOLDER,
+                    13.,
+                    if is_active {
+                        theme::ACCENT
+                    } else {
+                        theme::FAINT
+                    },
+                ))
+                .child(div().max_w(px(160.)).truncate().child(title));
+
+            if count > 1 {
+                tab = tab.child(
+                    div()
+                        .id(("tab-close", index))
+                        .size(px(16.))
+                        .rounded(px(4.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.close_tab(index, cx);
+                        }))
+                        .child(icons::icon(icons::X, 11., theme::DIM)),
+                );
+            }
+            row = row.child(tab);
+        }
+
+        row.child(
+            div()
+                .id("new-tab")
+                .mb(px(3.))
+                .size(px(24.))
+                .rounded(px(6.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_tab(cx)))
+                .child(icons::icon(icons::PLUS, 14., theme::MUTED)),
+        )
+    }
+
+    fn address_bar(&mut self, cx: &mut Context<Self>) -> Div {
+        let path = self.current_path();
+        let can_back = self.tab().index > 0;
+        let can_forward = self.tab().index + 1 < self.tab().history.len();
+        let can_up = self
+            .tab()
+            .listing
+            .as_ref()
+            .and_then(|listing| listing.parent.as_ref())
+            .is_some();
+
+        let mut bar = div()
+            .h(px(44.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .child(ui::nav_button("nav-back", icons::ARROW_LEFT, can_back).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| this.back(cx)),
+            ))
+            .child(
+                ui::nav_button("nav-forward", icons::ARROW_RIGHT, can_forward)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.forward(cx))),
+            )
+            .child(
+                ui::nav_button("nav-up", icons::ARROW_UP, can_up)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.up(cx))),
+            );
+
+        if self.path_editing {
+            bar = bar.child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(30.))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgba(0x4f8cff66))
+                    .bg(rgba(0x4f8cff12))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::TEXT))
+                            .child(self.path_draft.clone()),
+                    )
+                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                    .child(div().flex_1())
+                    .child(ui::kbd("enter")),
+            );
+        } else {
+            let home = self
+                .locations
+                .iter()
+                .find(|location| location.id == "home")
+                .map(|location| location.path.clone());
+            let at_home = home.map(|home| same_path(&path, &home)).unwrap_or(false);
+            let segments = split_path(&path);
+            let mut crumbs = div()
+                .flex_1()
+                .min_w_0()
+                .h(px(30.))
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_1()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .bg(rgba(0xffffff05));
+
+            for (position, (label, full)) in segments.iter().enumerate() {
+                let last = position + 1 == segments.len();
+                if position > 0 {
+                    crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::FAINT));
+                }
+                let leading_icon = if position == 0 {
+                    Some(if at_home { icons::HOUSE } else { icons::HARD_DRIVE })
+                } else {
+                    None
+                };
+                crumbs = crumbs.child(
+                    div()
+                        .id(("crumb", position))
+                        .h(px(24.))
+                        .px_1()
+                        .rounded(px(5.))
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .text_size(px(11.))
+                        .text_color(if last {
+                            rgb(theme::TEXT)
+                        } else {
+                            rgb(theme::MUTED)
+                        })
+                        .hover(|style| {
+                            style
+                                .bg(rgba(theme::HOVER))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                        })
+                        .on_click(cx.listener({
+                            let target = full.clone();
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.navigate(target.clone(), cx);
+                            }
+                        }))
+                        .when_some(leading_icon, |crumb, icon| {
+                            crumb.child(icons::icon(icon, 13., theme::MUTED))
+                        })
+                        .child(label.clone()),
+                );
+            }
+
+            crumbs = crumbs.child(
+                div()
+                    .id("crumb-edit")
+                    .flex_1()
+                    .h_full()
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.begin_path_edit(cx))),
+            );
+
+            bar = bar.child(crumbs);
+        }
+
+        let search_color = if self.filter.is_empty() {
+            rgb(theme::FAINT)
+        } else {
+            rgb(theme::TEXT)
+        };
+        let search_text = if self.filter.is_empty() {
+            format!("Search {}", self.tab().title)
+        } else {
+            self.filter.clone()
+        };
+        let filter_editing = self.filter_editing;
+        let filter_empty = self.filter.is_empty();
+        bar = bar.child(
+            div()
+                .id("search-box")
+                .w(px(240.))
+                .h(px(30.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_2()
+                .px_2()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(rgba(if filter_editing {
+                    0x4f8cff66
+                } else {
+                    theme::BORDER
+                }))
+                .bg(rgba(if filter_editing {
+                    0x4f8cff10
+                } else {
+                    0xffffff05
+                }))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.filter_editing = true;
+                    cx.notify();
+                }))
+                .child(icons::icon(
+                    icons::SEARCH,
+                    14.,
+                    if filter_editing {
+                        theme::ACCENT_SOFT
+                    } else {
+                        theme::FAINT
+                    },
+                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(search_color)
+                        .child(search_text),
+                )
+                .when(filter_editing, |input| {
+                    input.child(div().w(px(1.)).h(px(12.)).bg(rgb(theme::ACCENT_SOFT)))
+                })
+                .when(!filter_empty, |input| {
+                    input.child(
+                        div()
+                            .id("clear-filter")
+                            .rounded(px(4.))
+                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.filter.clear();
+                                this.refresh_visible();
+                                cx.notify();
+                            }))
+                            .child(icons::icon(icons::X, 12., theme::MUTED)),
+                    )
+                }),
+        );
+        bar
+    }
+
+    fn command_bar(&mut self, cx: &mut Context<Self>) -> Div {
+        let sort_icon = if self.sort_dir > 0 {
+            icons::CHEVRON_DOWN
+        } else {
+            icons::CHEVRON_RIGHT
+        };
+        div()
+            .h(px(38.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .px_3()
+            .pb_1()
+            .child(
+                div()
+                    .id("sort-pill")
+                    .h(px(28.))
+                    .px_2()
+                    .rounded(px(7.))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.cycle_sort();
+                        cx.notify();
+                    }))
+                    .child(icons::icon(icons::ARROW_UP_DOWN, 14., theme::MUTED))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child(self.sort_label()),
+                    )
+                    .child(icons::icon(sort_icon, 12., theme::FAINT)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .p(px(2.))
+                    .rounded(px(7.))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .bg(rgba(0xffffff05))
+                    .child(
+                        ui::icon_button("view-list", icons::LIST, self.view == ViewMode::List)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.view = ViewMode::List;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        ui::icon_button("view-grid", icons::LAYOUT_GRID, self.view == ViewMode::Grid)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.view = ViewMode::Grid;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                ui::icon_button("toggle-hidden", icons::EYE, self.show_hidden)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.show_hidden = !this.show_hidden;
+                        this.refresh_visible();
+                        cx.notify();
+                    })),
+            )
+            .child(
+                ui::icon_button("refresh", icons::ROTATE_CW, false)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
+            )
+            .child(ui::divider())
+            .child(
+                div()
+                    .id("palette-open")
+                    .h(px(28.))
+                    .px_2()
+                    .rounded(px(7.))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .bg(rgba(0xffffff05))
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.palette_open = true;
+                        this.palette_query.clear();
+                        this.palette_active = 0;
+                        cx.notify();
+                    }))
+                    .child(icons::icon(icons::COMMAND, 13., theme::MUTED))
+                    .child(ui::kbd("K")),
+            )
+            .child(div().flex_1())
+            .child(
+                ui::icon_button("details-toggle", icons::PANEL_RIGHT, self.details_open)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.details_open = !this.details_open;
+                        cx.notify();
+                    })),
+            )
+    }
+
+    fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
+        let current = self.current_path();
+        let column = div()
+            .w(px(240.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .border_r_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .bg(rgba(theme::PANEL));
+
+        let mut scroll = div()
+            .id("sidebar-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px_2()
+            .pb_2();
+
+        scroll = scroll.child(ui::section_label("QUICK ACCESS"));
+        for (index, location) in self.locations.clone().into_iter().enumerate() {
+            let path = location.path.clone();
+            let active = same_path(&current, &path);
+            let icon = ui::location_icon(&location.id);
+            scroll = scroll.child(
+                sidebar_item(&location.label, icon, active)
+                    .id(("loc", index))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.navigate(path.clone(), cx);
+                    })),
+            );
+        }
+
+        scroll = scroll.child(ui::section_label("DRIVES"));
+        for (index, drive) in self.drives.clone().into_iter().enumerate() {
+            let mount = drive.mount_point.clone();
+            let active = same_path(&current, &mount);
+            let used = drive.total_bytes.saturating_sub(drive.free_bytes);
+            let percent = if drive.total_bytes > 0 {
+                used as f32 / drive.total_bytes as f32
+            } else {
+                0.
+            };
+            let bar_color = if percent > 0.9 {
+                theme::ROSE
+            } else if percent > 0.7 {
+                theme::AMBER
+            } else {
+                theme::ACCENT
+            };
+            let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
+            let free = format_bytes(drive.free_bytes);
+            let total = format_bytes(drive.total_bytes);
+
+            scroll = scroll.child(
+                div()
+                    .id(("drive", index))
+                    .w_full()
+                    .px_2()
+                    .py_1p5()
+                    .rounded(px(7.))
+                    .flex()
+                    .gap_2()
+                    .when(active, |item| item.bg(rgba(0xffffff0c)))
+                    .when(!active, |item| item.hover(|style| style.bg(rgba(theme::HOVER))))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.navigate(mount.clone(), cx);
+                    }))
+                    .child(icons::icon(icons::HARD_DRIVE, 15., theme::SLATE))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(11.))
+                                            .text_color(rgb(theme::TEXT_SOFT))
+                                            .child(label),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(9.))
+                                            .text_color(rgb(theme::FAINT))
+                                            .child(drive.name.clone()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .h(px(3.))
+                                    .w_full()
+                                    .rounded_full()
+                                    .bg(rgba(0xffffff0f))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full()
+                                            .bg(rgb(bar_color))
+                                            .w(relative(percent)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(9.))
+                                    .text_color(rgb(theme::FAINT))
+                                    .child(format!("{free} free of {total}")),
+                            ),
+                    ),
+            );
+        }
+
+        column.child(scroll)
+    }
+
+    fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
+        div()
+            .h(px(30.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .text_size(px(9.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(theme::FAINT))
+            .child(self.sort_header("NAME", SortKey::Name, None, true, cx))
+            .child(self.sort_header("MODIFIED", SortKey::Modified, Some(140.), false, cx))
+            .child(self.sort_header("TYPE", SortKey::Type, Some(110.), false, cx))
+            .child(self.sort_header("SIZE", SortKey::Size, Some(84.), false, cx))
+    }
+
+    fn sort_header(
+        &mut self,
+        label: &'static str,
+        key: SortKey,
+        width: Option<f32>,
+        grow: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let active = self.sort_key == key;
+        let arrow = if active {
+            if self.sort_dir > 0 {
+                icons::CHEVRON_UP
+            } else {
+                icons::CHEVRON_DOWN
+            }
+        } else {
+            icons::CHEVRON_DOWN
+        };
+        div()
+            .id(label)
+            .h_full()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(grow, |header| header.flex_1())
+            .when_some(width, |header, width| header.w(px(width)).flex_none())
+            .when(key == SortKey::Size, |header| header.justify_end())
+            .hover(|style| style.text_color(rgb(theme::MUTED)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.toggle_sort(key);
+                cx.notify();
+            }))
+            .child(label)
+            .child(icons::icon(
+                arrow,
+                10.,
+                if active { theme::TEXT_SOFT } else { theme::FAINT },
+            ))
+    }
+
+    fn file_pane(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut pane = div().flex_1().min_w_0().h_full().flex().flex_col();
+
+        if self.palette_open {
+            return pane.child(self.palette(cx));
+        }
+
+        if let Some(error) = self.tab().error.clone() {
+            return pane.child(empty_state(
+                icons::SHIELD_ALERT,
+                "Couldn't open this folder",
+                &error,
+            ));
+        }
+
+        match self.view {
+            ViewMode::List => {
+                pane = pane.child(self.file_header(cx));
+                let entries = self.visible.clone();
+                if entries.is_empty() {
+                    let title = if self.filter.is_empty() {
+                        "This folder is empty"
+                    } else {
+                        "No matches"
+                    };
+                    let hint = if self.filter.is_empty() {
+                        "Drop something in here and it will show up."
+                    } else {
+                        "Try a different name, or clear the search."
+                    };
+                    return pane.child(empty_state(icons::FOLDER_OPEN, title, hint));
+                }
+                let selected = self.selected_index();
+                let weak = cx.weak_entity();
+                let rows = uniform_list("file-rows", entries.len(), move |range, _window, _cx| {
+                    range
+                        .map(|index| {
+                            let entry = entries[index].clone();
+                            let is_selected = selected == Some(index);
+                            let weak = weak.clone();
+                            let path = entry.path.clone();
+                            let opened = entry.clone();
+                            file_row(&entry, index, is_selected).on_click(
+                                move |event: &ClickEvent, _window, cx| {
+                                    weak.update(cx, |this, cx| {
+                                        this.selected = Some(path.clone());
+                                        if event.click_count() == 2 {
+                                            this.open_entry(opened.clone(), cx);
+                                        }
+                                        cx.notify();
+                                    })
+                                    .ok();
+                                },
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .track_scroll(&self.scroll)
+                .flex_1()
+                .min_h_0();
+                pane = pane.child(rows);
+            }
+            ViewMode::Grid => {
+                let entries = self.visible.clone();
+                if entries.is_empty() {
+                    return pane.child(empty_state(
+                        icons::FOLDER_OPEN,
+                        "This folder is empty",
+                        "Nothing to show.",
+                    ));
+                }
+                let selected = self.selected.clone();
+                let weak = cx.weak_entity();
+                let mut grid = div()
+                    .id("grid-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .p_3()
+                    .flex()
+                    .flex_wrap()
+                    .gap_1();
+                for (index, entry) in entries.iter().enumerate() {
+                    let entry = entry.clone();
+                    let is_selected = selected.as_deref() == Some(entry.path.as_str());
+                    let weak = weak.clone();
+                    let path = entry.path.clone();
+                    let opened = entry.clone();
+                    grid = grid.child(
+                        div()
+                            .id(("tile", index))
+                            .w(px(116.))
+                            .h(px(96.))
+                            .rounded(px(10.))
+                            .border_1()
+                            .border_color(if is_selected {
+                                rgba(0x4f8cff4d)
+                            } else {
+                                rgba(0x00000000)
+                            })
+                            .when(is_selected, |tile| tile.bg(rgba(theme::SELECTED)))
+                            .when(!is_selected, |tile| {
+                                tile.hover(|style| style.bg(rgba(theme::HOVER)))
+                            })
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap_1()
+                            .px_2()
+                            .on_click(move |event: &ClickEvent, _window, cx| {
+                                weak.update(cx, |this, cx| {
+                                    this.selected = Some(path.clone());
+                                    if event.click_count() == 2 {
+                                        this.open_entry(opened.clone(), cx);
+                                    }
+                                    cx.notify();
+                                })
+                                .ok();
+                            })
+                            .child(ui::entry_badge(&entry, 34.))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(9.5))
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .truncate()
+                                    .child(entry.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(8.5))
+                                    .text_color(rgb(theme::FAINT))
+                                    .child(if entry.kind == EntryKind::Directory {
+                                        "Folder".to_string()
+                                    } else {
+                                        format_bytes(entry.size)
+                                    }),
+                            ),
+                    );
+                }
+                pane = pane.child(div().flex_1().min_h_0().flex().child(grid));
+            }
+        }
+        pane
+    }
+
+    fn details_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let target = if self.details_open { 1. } else { 0. };
+        let entry = self.selected_entry().cloned();
+        let content: AnyElement = match entry {
+            Some(entry) => self.details_content(&entry, cx).into_any_element(),
+            None => empty_details().into_any_element(),
+        };
+
+        div()
+            .h_full()
+            .flex_none()
+            .overflow_hidden()
+            .border_l_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .bg(rgba(theme::PANEL))
+            .with_spring(
+                "details-width",
+                SpringAnimation::new(spring(320., 24., 1.)).to(target),
+                |panel, position| panel.w(px(300. * position)),
+            )
+            .child(
+                div()
+                    .w(px(300.))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .h(px(34.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .border_b_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .text_size(px(9.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::FAINT))
+                            .child("DETAILS")
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .id("details-close")
+                                    .size(px(20.))
+                                    .rounded(px(4.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.details_open = false;
+                                        cx.notify();
+                                    }))
+                                    .child(icons::icon(icons::X, 12., theme::MUTED)),
+                            ),
+                    )
+                    .child(content),
+            )
+    }
+
+    fn details_content(&mut self, entry: &EntryInfo, cx: &mut Context<Self>) -> Stateful<Div> {
+        let color = ui::entry_color(entry);
+        let path = entry.path.clone();
+        let reveal_target = entry.path.clone();
+        let open_entry = entry.clone();
+
+        div()
+            .id("details-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .px_3()
+            .pb_3()
+            .child(
+                div()
+                    .mt_3()
+                    .h(px(112.))
+                    .w_full()
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(rgba((color << 8) | 0x12))
+                    .child(ui::entry_badge(entry, 54.)),
+            )
+            .child(
+                div()
+                    .text_size(px(12.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .truncate()
+                    .child(entry.name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(9.5))
+                    .text_color(rgb(theme::FAINT))
+                    .child(ui::type_label(entry)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("details-open")
+                            .h(px(28.))
+                            .flex_1()
+                            .rounded(px(7.))
+                            .border_1()
+                            .border_color(rgba(0x4f8cff40))
+                            .bg(rgba(theme::ACCENT_WASH))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap_1()
+                            .text_size(px(10.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .hover(|style| style.bg(rgba(0x4f8cff26)))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.open_entry(open_entry.clone(), cx);
+                            }))
+                            .child(icons::icon(icons::EXTERNAL_LINK, 12., theme::ACCENT_SOFT))
+                            .child("Open"),
+                    )
+                    .child(
+                        ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false)
+                            .on_click(cx.listener({
+                                let target = reveal_target.clone();
+                                move |_this, _: &ClickEvent, _, _cx| {
+                                    reveal_path(&target);
+                                }
+                            })),
+                    )
+                    .child(
+                        ui::icon_button("details-copy", icons::COPY, false)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.copy_path(path.clone(), cx);
+                            })),
+                    ),
+            )
+            .when(entry.hidden || entry.readonly || entry.symlink, |panel| {
+                panel.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .when(entry.hidden, |badges| badges.child(ui::badge("Hidden")))
+                        .when(entry.readonly, |badges| badges.child(ui::badge("Read-only")))
+                        .when(entry.symlink, |badges| badges.child(ui::badge("Symlink"))),
+                )
+            })
+            .child(
+                div()
+                    .mt_1()
+                    .flex()
+                    .flex_col()
+                    .child(ui::meta_row(
+                        "Kind",
+                        if entry.kind == EntryKind::Directory {
+                            "Folder"
+                        } else {
+                            "File"
+                        },
+                    ))
+                    .child(ui::meta_row(
+                        "Size",
+                        if entry.kind == EntryKind::Directory {
+                            "—".to_string()
+                        } else {
+                            format_bytes(entry.size)
+                        },
+                    ))
+                    .child(ui::meta_row("Modified", format_date(entry.modified_ms)))
+                    .child(ui::meta_row("Created", format_date(entry.created_ms)))
+                    .when_some(entry.extension.clone(), |meta, extension| {
+                        meta.child(ui::meta_row("Extension", format!(".{extension}")))
+                    })
+                    .child(ui::meta_row("Path", entry.path.clone())),
+            )
+            .when_some(self.notice.clone(), |panel, notice| {
+                panel.child(
+                    div()
+                        .text_size(px(9.))
+                        .text_color(rgb(theme::ACCENT_SOFT))
+                        .truncate()
+                        .child(notice),
+                )
+            })
+    }
+
+    fn status_bar(&self) -> Div {
+        let entries = self
+            .tab()
+            .listing
+            .as_ref()
+            .map(|listing| listing.entries.as_slice())
+            .unwrap_or(&[]);
+        let folders = entries
+            .iter()
+            .filter(|entry| entry.kind == EntryKind::Directory)
+            .count();
+        let files = entries.len().saturating_sub(folders);
+        let size: u64 = entries
+            .iter()
+            .filter(|entry| entry.kind == EntryKind::File)
+            .map(|entry| entry.size)
+            .sum();
+        let selected = self.selected_entry().cloned();
+        let path = self
+            .tab()
+            .listing
+            .as_ref()
+            .map(|listing| listing.path.clone())
+            .unwrap_or_default();
+
+        div()
+            .h(px(28.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .border_t_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .text_size(px(9.5))
+            .text_color(rgb(theme::FAINT))
+            .child(
+                div()
+                    .font_features(ui::tnum())
+                    .child(format!("{} items", entries.len())),
+            )
+            .child(div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER)))
+            .child(
+                div()
+                    .font_features(ui::tnum())
+                    .child(format!("{folders} folders · {files} files")),
+            )
+            .child(div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER)))
+            .child(div().font_features(ui::tnum()).child(format_bytes(size)))
+            .when_some(selected, |bar, entry| {
+                bar.child(div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER)))
+                    .child(
+                        div()
+                            .max_w(px(200.))
+                            .truncate()
+                            .text_color(rgb(theme::MUTED))
+                            .child(entry.name),
+                    )
+            })
+            .child(div().flex_1())
+            .child(
+                div()
+                    .max_w(px(340.))
+                    .truncate()
+                    .text_size(px(9.))
+                    .font_family(theme::MONO_FONT)
+                    .text_color(rgb(theme::FAINT))
+                    .child(path),
+            )
+            .child(ui::badge("NTFS"))
+    }
+
+    fn palette(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let items = self.filtered_palette();
+        let active = self.palette_active.min(items.len().saturating_sub(1));
+        let query = self.palette_query.clone();
+        let placeholder = query.is_empty();
+        let mut list = div()
+            .id("palette-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p_1p5();
+
+        for (index, item) in items.iter().enumerate() {
+            let is_active = index == active;
+            let icon = item.icon;
+            let label = item.label.clone();
+            let hint = item.hint.clone();
+            list = list.child(
+                div()
+                    .id(("palette-item", index))
+                    .h(px(34.))
+                    .px_2()
+                    .rounded(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(is_active, |row| row.bg(rgba(0xffffff0c)))
+                    .when(!is_active, |row| {
+                        row.hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.palette_active = index;
+                        this.run_palette(cx);
+                    }))
+                    .child(icons::icon(
+                        icon,
+                        15.,
+                        if is_active {
+                            theme::ACCENT_SOFT
+                        } else {
+                            theme::MUTED
+                        },
+                    ))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .max_w(px(200.))
+                            .truncate()
+                            .text_size(px(9.))
+                            .text_color(rgb(theme::FAINT))
+                            .child(hint),
+                    ),
+            );
+        }
+
+        let panel = div()
+            .w(px(560.))
+            .max_h(px(420.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(rgba(theme::BORDER))
+            .bg(rgb(theme::WINDOW))
+            .shadow_lg()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .with_animation(
+                ("palette-in", self.palette_open as usize),
+                Animation::new(millis(150)).with_easing(ease_out_quint()),
+                |panel, delta| panel.opacity(delta).mt(px(8. * (1. - delta))),
+            )
+            .child(
+                div()
+                    .h(px(44.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .border_b_1()
+                    .border_color(rgba(theme::BORDER_SOFT))
+                    .child(icons::icon(icons::SEARCH, 15., theme::FAINT))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(if placeholder {
+                                rgb(theme::FAINT)
+                            } else {
+                                rgb(theme::TEXT)
+                            })
+                            .child(if placeholder {
+                                "Jump to a folder or run a command…".to_string()
+                            } else {
+                                query.clone()
+                            }),
+                    )
+                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                    .child(ui::kbd("esc")),
+            )
+            .child(list)
+            .child(
+                div()
+                    .h(px(28.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .px_3()
+                    .border_t_1()
+                    .border_color(rgba(theme::BORDER_SOFT))
+                    .text_size(px(9.))
+                    .text_color(rgb(theme::FAINT))
+                    .child("↑↓ navigate")
+                    .child("↵ open")
+                    .child(div().flex_1())
+                    .child(format!("{} results", items.len())),
+            );
+
+        div()
+            .id("palette-screen")
+            .size_full()
+            .flex()
+            .justify_center()
+            .items_start()
+            .pt(px(48.))
+            .bg(rgba(0x00000040))
+            .child(panel)
+    }
+}
+
+impl Render for ExplorerApp {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("root")
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(theme::BG))
+            .text_color(rgb(theme::TEXT))
+            .text_size(px(12.))
+            .font_family(theme::UI_FONT)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key_down))
+            .child(self.tab_strip(cx))
+            .child(self.address_bar(cx))
+            .child(self.command_bar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(self.sidebar(cx))
+                    .child(self.file_pane(cx))
+                    .child(self.details_panel(cx)),
+            )
+            .child(self.status_bar())
+    }
+}
+
+fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
+    div()
+        .id(("row", index))
+        .h(px(36.))
+        .mx_1p5()
+        .px_2()
+        .rounded(px(6.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_2()
+        .when(selected, |row| {
+            row.bg(rgba(theme::SELECTED))
+                .border_1()
+                .border_color(rgba(0x4f8cff33))
+        })
+        .when(!selected, |row| {
+            row.hover(|style| style.bg(rgba(theme::HOVER)))
+        })
+        .transitions(|transitions| transitions.bg(millis(120)))
+        .child(ui::entry_badge(entry, 26.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(11.5))
+                .text_color(if entry.hidden {
+                    rgb(theme::DIM)
+                } else {
+                    rgb(theme::TEXT_SOFT)
+                })
+                .child(entry.name.clone()),
+        )
+        .child(
+            div()
+                .w(px(140.))
+                .flex_none()
+                .text_size(px(10.))
+                .font_features(ui::tnum())
+                .text_color(rgb(theme::FAINT))
+                .child(format_date(entry.modified_ms)),
+        )
+        .child(
+            div()
+                .w(px(110.))
+                .flex_none()
+                .truncate()
+                .text_size(px(10.))
+                .text_color(rgb(theme::FAINT))
+                .child(ui::type_label(entry)),
+        )
+        .child(
+            div()
+                .w(px(84.))
+                .flex_none()
+                .flex()
+                .justify_end()
+                .text_size(px(10.))
+                .font_features(ui::tnum())
+                .text_color(rgb(theme::FAINT))
+                .child(if entry.kind == EntryKind::Directory {
+                    "—".to_string()
+                } else {
+                    format_bytes(entry.size)
+                }),
+        )
+}
+
+fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
+    div()
+        .h(px(32.))
+        .w_full()
+        .px_2()
+        .rounded(px(7.))
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_size(px(11.))
+        .text_color(if active {
+            rgb(theme::TEXT)
+        } else {
+            rgb(theme::MUTED)
+        })
+        .when(active, |item| item.bg(rgba(0xffffff0c)))
+        .when(!active, |item| {
+            item.hover(|style| style.bg(rgba(theme::HOVER)))
+        })
+        .transitions(|transitions| transitions.bg(millis(140)))
+        .child(icons::icon(
+            icon,
+            16.,
+            if active { theme::ACCENT } else { theme::SLATE },
+        ))
+        .child(label.to_string())
+}
+
+fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .p_8()
+        .child(
+            div()
+                .size(px(48.))
+                .rounded(px(12.))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .bg(rgba(theme::BORDER_SOFT))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icons::icon(icon, 22., theme::FAINT)),
+        )
+        .child(
+            div()
+                .text_size(px(11.5))
+                .text_color(rgb(theme::MUTED))
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(theme::FAINT))
+                .child(hint.to_string()),
+        )
+}
+
+fn empty_details() -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .p_6()
+        .child(
+            div()
+                .size(px(42.))
+                .rounded(px(10.))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .bg(rgba(theme::BORDER_SOFT))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icons::icon(icons::MOUSE_POINTER, 18., theme::FAINT)),
+        )
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(rgb(theme::FAINT))
+                .child("Select a file or folder to inspect it."),
+        )
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    a.trim_end_matches(['\\', '/'])
+        .eq_ignore_ascii_case(b.trim_end_matches(['\\', '/']))
+}
+
+fn open_path(path: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer").arg(path).spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(path).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+fn reveal_path(path: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("explorer")
+            .arg(format!("/select,{path}"))
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Some(parent) = std::path::Path::new(path).parent() {
+            let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
+        }
+    }
+}

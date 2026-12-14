@@ -1,0 +1,13 @@
+//! Shared domain types for Disk File Explorer.
+//!
+//! Everything here is UI-agnostic and serializable so the GPUI shell, the
+//! virtual file systems and (later) the disk scanner can all speak the same
+//! language.
+
+pub mod drive;
+pub mod entry;
+pub mod location;
+
+pub use drive::{DriveInfo, DriveKind};
+pub use entry::{DirListing, EntryInfo, EntryKind};
+pub use location::Location;

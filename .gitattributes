@@ -1,0 +1,15 @@
+* text=auto
+
+*.rs    text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.toml  text eol=lf
+*.svg   text eol=lf
+
+*.png   binary
+*.ico   binary
+*.icns  binary
+
+# Keep the GitHub language bar focused on real source code.
+*.md linguist-documentation
+apps/desktop/assets/icons/*.svg linguist-vendored

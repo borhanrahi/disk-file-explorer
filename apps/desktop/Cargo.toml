@@ -1,0 +1,16 @@
+[package]
+name = "disk-file-explorer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native GPUI desktop file explorer, disk analyzer and media hub."
+
+[[bin]]
+name = "disk-file-explorer"
+path = "src/main.rs"
+
+[dependencies]
+dfe-core.workspace = true
+dfe-vfs.workspace = true
+gpui = { package = "gpui-ce", version = "0.3" }
+gpui_platform = { package = "gpui_ce_platform", version = "0.3" }
