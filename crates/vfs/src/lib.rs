@@ -21,7 +21,7 @@ pub use apps::installed_apps;
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;
-pub use locations::{home_path, known_locations};
+pub use locations::{home_path, junk_locations, known_locations};
 pub use scan::{ExtensionStat, FileStat, ScanNode, ScanResult, scan};
 
 /// Anything that can be browsed like a folder.

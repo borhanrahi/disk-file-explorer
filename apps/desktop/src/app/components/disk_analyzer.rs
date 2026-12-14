@@ -41,12 +41,26 @@ impl ExplorerApp {
         } else if let Some(scan) = self.scan.clone() {
             self.analyzer_body(&scan, cx)
         } else {
-            centered_note(
-                icons::HARD_DRIVE,
-                "Nothing scanned yet",
-                "Press Scan to read this folder.",
-                theme::FAINT,
-            )
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .child(icons::icon(icons::HARD_DRIVE, 34., theme::FAINT))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::MUTED))
+                        .child("Nothing scanned yet"),
+                )
+                .child(
+                    ui::pill_button("analyzer-empty-scan", "Scan", icons::ROTATE_CW).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
+                    ),
+                )
+                .into_any_element()
         };
 
         div()
@@ -100,7 +114,7 @@ impl ExplorerApp {
             .child(match self.analyzer_view {
                 AnalyzerView::Treemap => treemap_panel(&scan.root),
                 AnalyzerView::Sunburst => sunburst_panel(scan),
-                AnalyzerView::Largest => largest_panel(scan),
+                AnalyzerView::Largest => largest_panel(scan, cx),
             })
             .into_any_element()
     }
@@ -604,7 +618,7 @@ fn sunburst_panel(scan: &ScanResult) -> Div {
         )
 }
 
-fn largest_panel(scan: &ScanResult) -> Div {
+fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
     let max = scan
         .largest_files
         .first()
@@ -629,6 +643,7 @@ fn largest_panel(scan: &ScanResult) -> Div {
         );
     }
     for (index, file) in scan.largest_files.iter().take(10).enumerate() {
+        let path = file.path.clone();
         panel = panel.child(
             div()
                 .id(("analyzer-largest", index))
@@ -638,6 +653,18 @@ fn largest_panel(scan: &ScanResult) -> Div {
                 .flex()
                 .items_center()
                 .gap_2()
+                .cursor_pointer()
+                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    let parent = std::path::Path::new(&path)
+                        .parent()
+                        .map(|parent| parent.to_string_lossy().to_string())
+                        .unwrap_or_else(|| path.clone());
+                    this.navigate(parent, cx);
+                    this.selection = vec![path.clone()];
+                    this.anchor = None;
+                    cx.notify();
+                }))
                 .child(icons::icon(icons::FILE, 13., theme::SLATE))
                 .child(
                     div()

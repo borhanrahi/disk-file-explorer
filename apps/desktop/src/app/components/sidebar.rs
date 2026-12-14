@@ -160,6 +160,20 @@ impl ExplorerApp {
             );
         }
         scroll = scroll.child(div().pt_3().child(self.sidebar_nav(cx)));
+        if self.page == AppPage::DiskAnalyzer && !self.junk.is_empty() {
+            scroll = scroll.child(ui::section_label("JUNK PRESETS"));
+            for (index, junk) in self.junk.clone().into_iter().enumerate() {
+                let path = junk.path.clone();
+                scroll = scroll.child(
+                    sidebar_item(("junk", index), &junk.label, icons::TRASH_2, false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.navigate(path.clone(), cx);
+                            this.start_scan(cx);
+                        }),
+                    ),
+                );
+            }
+        }
         scroll = scroll.child(ui::section_label("QUICK ACCESS"));
         for (index, location) in self.locations.clone().into_iter().enumerate() {
             let path = location.path.clone();
@@ -229,6 +243,9 @@ impl ExplorerApp {
                     .active(|style| style.opacity(0.9))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate(mount.clone(), cx);
+                        if this.page == AppPage::DiskAnalyzer {
+                            this.start_scan(cx);
+                        }
                     }))
                     .child(icons::icon(
                         drive_icon,

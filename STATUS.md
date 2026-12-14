@@ -35,10 +35,12 @@ Every item in the README claim is implemented, not stubbed:
 
 - `crates/vfs/src/scan.rs` walks a folder tree with an entry budget, no symlink loops,
   and keeps the largest children per folder.
-- `components/disk_usage.rs` is a modal: total size, stacked bar by top-level child,
-  and the 12 largest items.
-- Planned, from the Kestrel prototype: a full analyzer page with $MFT timing, folder
-  table, extension breakdown, treemap, sunburst, largest-files view, snapshot diff.
+- `components/disk_usage.rs` keeps the quick modal: total size, stacked bar and the
+  12 largest items.
+- `components/disk_analyzer.rs` is the full page: folder table, extension breakdown,
+  treemap, sunburst, largest files, junk presets, and snapshot save/diff.
+- Remaining: raw NTFS `$MFT` parsing for WizTree-class scan speed (needs an elevated
+  volume read; the recursive scan stays as the fallback).
 
 ### Deep uninstaller
 
