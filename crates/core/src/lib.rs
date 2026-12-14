@@ -9,7 +9,10 @@ pub mod drive;
 pub mod entry;
 pub mod location;
 
-pub use apps::{InstallScope, InstalledApp, normalize_uninstall_command};
+pub use apps::{
+    InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverReport,
+    normalize_uninstall_command,
+};
 pub use drive::{DriveInfo, DriveKind};
 pub use entry::{DirListing, EntryInfo, EntryKind};
 pub use location::Location;

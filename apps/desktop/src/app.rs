@@ -2,7 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dfe_core::{
-    DriveInfo, DriveKind, EntryInfo, EntryKind, InstallScope, InstalledApp, Location,
+    DriveInfo, DriveKind, EntryInfo, EntryKind, InstallScope, InstalledApp, LeftoverKind,
+    LeftoverReport, Location,
 };
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, FocusHandle,
@@ -13,7 +14,7 @@ use gpui::{
     uniform_list,
 };
 
-use dfe_vfs::{ScanNode, ScanResult, installed_apps, scan};
+use dfe_vfs::{ScanNode, ScanResult, installed_apps, scan, scan_leftovers};
 
 use crate::icons;
 use crate::state::{
@@ -211,6 +212,9 @@ pub struct ExplorerApp {
     app_selection: Vec<String>,
     app_active: Option<String>,
     app_task: Option<Task<()>>,
+    leftover: Option<LeftoverReport>,
+    leftover_scanning: bool,
+    leftover_task: Option<Task<()>>,
     scan_open: bool,
     scan_running: bool,
     scan: Option<ScanResult>,
@@ -267,6 +271,9 @@ impl ExplorerApp {
             app_selection: Vec::new(),
             app_active: None,
             app_task: None,
+            leftover: None,
+            leftover_scanning: false,
+            leftover_task: None,
             scan_open: false,
             scan_running: false,
             scan: None,
@@ -1034,6 +1041,53 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn inspect_app(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
+            return;
+        };
+        self.app_active = Some(id);
+        self.leftover = None;
+        self.leftover_scanning = true;
+        self.leftover_task = Some(cx.spawn(async move |this, cx| {
+            let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
+            this.update(cx, |this, cx| {
+                this.leftover = Some(report);
+                this.leftover_scanning = false;
+                this.leftover_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn clean_leftovers(&mut self, cx: &mut Context<Self>) {
+        let Some(report) = self.leftover.clone() else {
+            return;
+        };
+        let mut removed = 0;
+        let mut failed = 0;
+        for item in report
+            .items
+            .iter()
+            .filter(|item| item.kind == LeftoverKind::File)
+        {
+            match trash::delete(&item.path) {
+                Ok(()) => removed += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        self.notice = Some(if failed == 0 {
+            format!("Moved {removed} leftover item(s) to the Recycle Bin")
+        } else {
+            format!("Moved {removed}, {failed} failed")
+        });
+        if let Some(id) = self.app_active.clone() {
+            self.inspect_app(id, cx);
+        }
+        cx.notify();
+    }
+
     fn app_row(
         &mut self,
         app: &InstalledApp,
@@ -1074,8 +1128,7 @@ impl ExplorerApp {
             .cursor_pointer()
             .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.app_active = Some(row_id.clone());
-                cx.notify();
+                this.inspect_app(row_id.clone(), cx);
             }))
             .child(
                 div()
@@ -1162,8 +1215,7 @@ impl ExplorerApp {
                         ui::pill_button(("app-inspect", index), "Inspect", icons::SEARCH).on_click(
                             cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
-                                this.app_active = Some(inspect_id.clone());
-                                cx.notify();
+                                this.inspect_app(inspect_id.clone(), cx);
                             }),
                         ),
                     )
@@ -1361,7 +1413,7 @@ impl ExplorerApp {
             .child(format!("Batch Remove ({count})"))
     }
 
-    fn active_app_details(&mut self) -> Div {
+    fn active_app_details(&mut self, cx: &mut Context<Self>) -> Div {
         let Some(app) = self
             .app_active
             .as_ref()
@@ -1373,6 +1425,11 @@ impl ExplorerApp {
         let command = app
             .uninstall_command(false)
             .unwrap_or_else(|| "No uninstaller registered".to_string());
+        let active_id = self.app_active.clone();
+        let report = self
+            .leftover
+            .clone()
+            .filter(|report| active_id.as_deref() == Some(report.app_id.as_str()));
         div()
             .flex_none()
             .rounded(px(theme::RADIUS_LG))
@@ -1427,6 +1484,130 @@ impl ExplorerApp {
                     .truncate()
                     .child(format!("uninstall: {command}")),
             )
+            .when(self.leftover_scanning, |card| {
+                card.child(
+                    div()
+                        .pt_1()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(icons::icon(icons::SEARCH, 12., theme::FAINT))
+                        .child("Scanning leftovers…"),
+                )
+            })
+            .when_some(report, |card, report| {
+                let registry = report
+                    .items
+                    .iter()
+                    .filter(|item| item.kind == LeftoverKind::Registry)
+                    .count();
+                card.child(
+                    div()
+                        .pt_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme::ACCENT))
+                                        .child(format!(
+                                            "LEFTOVERS · {} ITEMS",
+                                            report.items.len()
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .font_features(ui::tnum())
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::MUTED))
+                                        .child(format_bytes(report.total_size)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .id("leftover-list")
+                                .max_h(px(126.))
+                                .overflow_y_scroll()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .children(report.items.iter().take(24).map(|item| {
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .py_0p5()
+                                        .child(icons::icon(
+                                            if item.kind == LeftoverKind::Registry {
+                                                icons::DATABASE
+                                            } else {
+                                                icons::FOLDER
+                                            },
+                                            12.,
+                                            theme::FAINT,
+                                        ))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .font_family(theme::MONO_FONT)
+                                                .text_size(px(theme::FONT_TINY))
+                                                .text_color(rgb(theme::MUTED))
+                                                .child(item.path.clone()),
+                                        )
+                                        .when(item.kind == LeftoverKind::File, |row| {
+                                            row.child(
+                                                div()
+                                                    .font_features(ui::tnum())
+                                                    .text_size(px(theme::FONT_TINY))
+                                                    .text_color(rgb(theme::FAINT))
+                                                    .child(format_bytes(item.size)),
+                                            )
+                                        })
+                                        .child(confidence_badge(item.confidence))
+                                })),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .when(registry > 0, |row| {
+                                    row.child(
+                                        div()
+                                            .flex_1()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::FAINT))
+                                            .child(format!(
+                                                "{registry} registry key(s) listed, not removed"
+                                            )),
+                                    )
+                                })
+                                .when(registry == 0, |row| row.child(div().flex_1()))
+                                .child(
+                                    ui::pill_button(
+                                        "clean-leftovers",
+                                        "Clean files",
+                                        icons::TRASH_2,
+                                    )
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.clean_leftovers(cx);
+                                    })),
+                                ),
+                        ),
+                )
+            })
     }
 
     fn uninstaller_view(&mut self, cx: &mut Context<Self>) -> Div {
@@ -1524,7 +1705,7 @@ impl ExplorerApp {
             .child(self.app_chip_row(cx))
             .child(list)
             .when(self.app_active.is_some(), |view| {
-                view.child(self.active_app_details())
+                view.child(self.active_app_details(cx))
             })
     }
 
@@ -4728,6 +4909,26 @@ fn app_tone(index: usize) -> (u32, u32) {
         (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
     ];
     TONES[index % TONES.len()]
+}
+
+fn confidence_badge(confidence: u8) -> Div {
+    let (background, foreground) = if confidence >= 90 {
+        (theme::FOLDER_MINT, theme::ON_FOLDER_MINT)
+    } else if confidence >= 70 {
+        (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER)
+    } else {
+        (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE)
+    };
+    div()
+        .flex_none()
+        .rounded_full()
+        .px_1p5()
+        .py_0p5()
+        .bg(rgb(background))
+        .text_size(px(theme::FONT_TINY))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(foreground))
+        .child(format!("{confidence}%"))
 }
 
 fn menu_divider() -> Div {

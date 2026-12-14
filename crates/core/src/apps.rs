@@ -64,6 +64,34 @@ pub fn normalize_uninstall_command(raw: &str) -> String {
     trimmed.to_string()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LeftoverKind {
+    File,
+    Registry,
+}
+
+/// One thing an app left behind (or still owns) on disk or in the registry.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Leftover {
+    pub path: String,
+    pub kind: LeftoverKind,
+    pub size: u64,
+    /// 0-100: how sure we are that this belongs to the app.
+    pub confidence: u8,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftoverReport {
+    pub app_id: String,
+    pub app_name: String,
+    pub items: Vec<Leftover>,
+    pub total_size: u64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

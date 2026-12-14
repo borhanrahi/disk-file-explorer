@@ -6,6 +6,7 @@
 
 pub mod apps;
 pub mod drives;
+pub mod leftovers;
 pub mod local;
 pub mod locations;
 pub mod scan;
@@ -17,6 +18,7 @@ use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
 pub use drives::list_drives;
+pub use leftovers::scan_leftovers;
 pub use local::LocalVfs;
 pub use locations::{home_path, known_locations};
 pub use scan::{ScanNode, ScanResult, scan};
