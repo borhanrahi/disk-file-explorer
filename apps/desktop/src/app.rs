@@ -1409,7 +1409,7 @@ impl ExplorerApp {
                     .flex_col()
                     .child(
                         div()
-                            .h(px(34.))
+                            .h(px(38.))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -1417,7 +1417,7 @@ impl ExplorerApp {
                             .px_3()
                             .border_b_1()
                             .border_color(rgba(theme::BORDER_SOFT))
-                            .text_size(px(theme::FONT_TINY))
+                            .text_size(px(theme::FONT_LABEL))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(rgb(theme::FAINT))
                             .child("DETAILS")
@@ -1425,12 +1425,14 @@ impl ExplorerApp {
                             .child(
                                 div()
                                     .id("details-close")
-                                    .size(px(20.))
-                                    .rounded(px(4.))
+                                    .size(px(22.))
+                                    .rounded(px(theme::RADIUS_XS))
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .active(|style| style.opacity(0.7))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.details_open = false;
                                         cx.notify();
@@ -1460,8 +1462,9 @@ impl ExplorerApp {
             .pb_3()
             .child(
                 div()
+                    .relative()
                     .mt_3()
-                    .h(px(112.))
+                    .h(px(128.))
                     .w_full()
                     .rounded(px(theme::RADIUS_LG))
                     .border_1()
@@ -1470,7 +1473,23 @@ impl ExplorerApp {
                     .items_center()
                     .justify_center()
                     .bg(rgba((color << 8) | 0x12))
-                    .child(ui::entry_badge(entry, 54.)),
+                    .child(ui::entry_badge(entry, 56.))
+                    .when_some(entry.extension.clone(), |card, extension| {
+                        card.child(
+                            div()
+                                .absolute()
+                                .top(px(8.))
+                                .right(px(8.))
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded_full()
+                                .bg(rgba(theme::BORDER_SOFT))
+                                .text_size(px(theme::FONT_TINY))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(theme::FAINT))
+                                .child(extension.to_uppercase()),
+                        )
+                    }),
             )
             .child(
                 div()
@@ -1478,13 +1497,13 @@ impl ExplorerApp {
                     .text_size(px(theme::FONT_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT))
-                    .truncate()
+                    .line_clamp(2)
                     .child(entry.name.clone()),
             )
             .child(
                 div()
-                    .text_size(px(theme::FONT_LABEL))
-                    .text_color(rgb(theme::FAINT))
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
                     .child(ui::type_label(entry)),
             )
             .child(
@@ -1495,9 +1514,9 @@ impl ExplorerApp {
                     .child(
                         div()
                             .id("details-open")
-                            .h(px(28.))
+                            .h(px(30.))
                             .flex_1()
-                            .rounded(px(7.))
+                            .rounded(px(theme::RADIUS_SM))
                             .border_1()
                             .border_color(rgba(theme::accent_alpha(0x40)))
                             .bg(rgba(theme::ACCENT_WASH))
@@ -1505,14 +1524,16 @@ impl ExplorerApp {
                             .items_center()
                             .justify_center()
                             .gap_1()
-                            .text_size(px(theme::FONT_META))
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(theme::ACCENT_SOFT))
                             .hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
+                            .active(|style| style.opacity(0.8))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.open_entry(open_entry.clone(), cx);
                             }))
-                            .child(icons::icon(icons::EXTERNAL_LINK, 12., theme::ACCENT_SOFT))
+                            .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::ACCENT_SOFT))
                             .child("Open"),
                     )
                     .child(
@@ -1544,9 +1565,10 @@ impl ExplorerApp {
             })
             .child(
                 div()
-                    .mt_1()
+                    .mt_2()
                     .flex()
                     .flex_col()
+                    .child(group_label("FILE"))
                     .child(ui::meta_row(
                         "Kind",
                         if entry.kind == EntryKind::Directory {
@@ -1563,11 +1585,25 @@ impl ExplorerApp {
                             format_bytes(entry.size)
                         },
                     ))
-                    .child(ui::meta_row("Modified", format_date(entry.modified_ms)))
-                    .child(ui::meta_row("Created", format_date(entry.created_ms)))
                     .when_some(entry.extension.clone(), |meta, extension| {
                         meta.child(ui::meta_row("Extension", format!(".{extension}")))
-                    })
+                    }),
+            )
+            .child(
+                div()
+                    .mt_2()
+                    .flex()
+                    .flex_col()
+                    .child(group_label("DATES"))
+                    .child(ui::meta_row("Modified", format_date(entry.modified_ms)))
+                    .child(ui::meta_row("Created", format_date(entry.created_ms))),
+            )
+            .child(
+                div()
+                    .mt_2()
+                    .flex()
+                    .flex_col()
+                    .child(group_label("LOCATION"))
                     .child(ui::meta_row_mono("Path", entry.path.clone())),
             )
             .when_some(self.notice.clone(), |panel, notice| {
@@ -1970,6 +2006,16 @@ fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
                 .text_color(rgb(theme::FAINT))
                 .child(hint.to_string()),
         )
+}
+
+fn group_label(label: &'static str) -> Div {
+    div()
+        .pt_2()
+        .pb_1()
+        .text_size(px(theme::FONT_TINY))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(theme::FAINT))
+        .child(label)
 }
 
 fn empty_details() -> Div {
