@@ -313,15 +313,14 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
                     .unwrap_or(true);
                 // Only build the string when this name actually wins.
                 if better && name_len > 0 {
-                    let units: Vec<u16> = (0..name_len)
-                        .map(|index| {
-                            u16::from_le_bytes([
-                                value[0x42 + index * 2],
-                                value[0x43 + index * 2],
-                            ])
-                        })
-                        .collect();
-                    let name = String::from_utf16_lossy(&units);
+                    let name: String = std::char::decode_utf16((0..name_len).map(|index| {
+                        u16::from_le_bytes([
+                            value[0x42 + index * 2],
+                            value[0x43 + index * 2],
+                        ])
+                    }))
+                    .map(|unit| unit.unwrap_or('\u{fffd}'))
+                    .collect();
                     if !name.is_empty() {
                         best = Some((
                             rank,
@@ -371,29 +370,54 @@ fn build_result(
     drive: &str,
 ) -> Option<ScanResult> {
     const ROOT_RECORD: usize = 5;
-    let mut children: Vec<Vec<usize>> = vec![Vec::new(); records.len()];
-    for (index, record) in records.iter().enumerate() {
-        if let Some(record) = record {
-            let parent = record.parent as usize;
-            if parent < records.len() && parent != index {
-                children[parent].push(index);
-            }
-        }
-    }
     if records.get(ROOT_RECORD)?.is_none() {
         return None;
     }
+    let (offsets, child_indices) = child_map(records);
+
+    // Each top-level folder is an independent subtree: build them in parallel.
+    let direct: Vec<u32> =
+        child_indices[offsets[ROOT_RECORD] as usize..offsets[ROOT_RECORD + 1] as usize].to_vec();
+    let parts: Vec<(ScanNode, Totals)> = direct
+        .par_iter()
+        .filter_map(|child_index| {
+            let mut totals = Totals::default();
+            let mut path = drive.to_string();
+            let node = build_node(
+                *child_index as usize,
+                records,
+                &offsets,
+                &child_indices,
+                &mut totals,
+                1,
+                &mut path,
+            )?;
+            Some((node, totals))
+        })
+        .collect();
 
     let mut totals = Totals::default();
-    let root = build_node(
-        ROOT_RECORD,
-        drive,
-        "".to_string(),
-        records,
-        &children,
-        &mut totals,
-        0,
-    )?;
+    totals.dirs += 1;
+    let mut root = ScanNode {
+        name: drive.to_string(),
+        path: drive.to_string(),
+        size: 0,
+        files: 0,
+        is_dir: true,
+        children: Vec::new(),
+        omitted: 0,
+    };
+    for (node, part) in parts {
+        root.size = root.size.saturating_add(node.size);
+        root.files = root.files.saturating_add(node.files);
+        root.children.push(node);
+        totals.merge(part);
+    }
+    root.children.sort_by(|a, b| b.size.cmp(&a.size));
+    if root.children.len() > MAX_CHILDREN {
+        root.omitted = root.children.len() - MAX_CHILDREN;
+        root.children.truncate(MAX_CHILDREN);
+    }
 
     let mut extensions: Vec<_> = totals.extensions.into_iter().collect();
     extensions.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
@@ -452,31 +476,82 @@ struct Totals {
     oldest: BinaryHeap<(u64, String, String, u64)>,
 }
 
+impl Totals {
+    fn merge(&mut self, other: Totals) {
+        self.files += other.files;
+        self.dirs += other.dirs;
+        for (extension, (size, files)) in other.extensions {
+            let entry = self.extensions.entry(extension).or_insert((0, 0));
+            entry.0 = entry.0.saturating_add(size);
+            entry.1 += files;
+        }
+        for item in other.largest {
+            self.largest.push(item);
+        }
+        while self.largest.len() > MAX_LARGEST_FILES {
+            self.largest.pop();
+        }
+        for item in other.oldest {
+            self.oldest.push(item);
+        }
+        while self.oldest.len() > MAX_LARGEST_FILES {
+            self.oldest.pop();
+        }
+    }
+}
+
+/// Compact child index: the children of record `i` are
+/// `children[offsets[i]..offsets[i + 1]]`. One flat allocation beats a Vec per
+/// record.
+fn child_map(records: &[Option<Record>]) -> (Vec<u32>, Vec<u32>) {
+    let mut counts = vec![0u32; records.len()];
+    for (index, record) in records.iter().enumerate() {
+        if let Some(record) = record {
+            let parent = record.parent as usize;
+            if parent < records.len() && parent != index {
+                counts[parent] += 1;
+            }
+        }
+    }
+    let mut offsets = vec![0u32; records.len() + 1];
+    for index in 0..records.len() {
+        offsets[index + 1] = offsets[index] + counts[index];
+    }
+    let mut cursor = offsets.clone();
+    let mut children = vec![0u32; *offsets.last().unwrap_or(&0) as usize];
+    for (index, record) in records.iter().enumerate() {
+        if let Some(record) = record {
+            let parent = record.parent as usize;
+            if parent < records.len() && parent != index {
+                children[cursor[parent] as usize] = index as u32;
+                cursor[parent] += 1;
+            }
+        }
+    }
+    (offsets, children)
+}
+
 fn build_node(
     index: usize,
-    root_name: &str,
-    parent_path: String,
     records: &[Option<Record>],
-    children: &[Vec<usize>],
+    offsets: &[u32],
+    child_indices: &[u32],
     totals: &mut Totals,
     depth: usize,
+    path: &mut String,
 ) -> Option<ScanNode> {
     let record = records.get(index)?.as_ref()?;
     if depth > MAX_DEPTH {
         return None;
     }
-    let name = if depth == 0 {
-        root_name.to_string()
-    } else {
-        record.name.clone()
-    };
-    let path = if parent_path.is_empty() {
-        name.clone()
-    } else {
-        format!("{parent_path}\\{name}")
-    };
+    // One path buffer for the whole subtree: push, recurse, truncate.
+    let base = path.len();
+    if !path.is_empty() {
+        path.push('\\');
+    }
+    path.push_str(&record.name);
     let mut node = ScanNode {
-        name,
+        name: record.name.clone(),
         path: path.clone(),
         size: 0,
         files: 0,
@@ -486,15 +561,17 @@ fn build_node(
     };
     if record.is_dir {
         totals.dirs += 1;
-        for child_index in children.get(index).into_iter().flatten() {
+        let start = offsets.get(index).copied().unwrap_or(0) as usize;
+        let end = offsets.get(index + 1).copied().unwrap_or(start as u32) as usize;
+        for child_index in &child_indices[start..end] {
             if let Some(child) = build_node(
-                *child_index,
-                root_name,
-                path.clone(),
+                *child_index as usize,
                 records,
-                children,
+                offsets,
+                child_indices,
                 totals,
                 depth + 1,
+                path,
             ) {
                 node.size = node.size.saturating_add(child.size);
                 node.files = node.files.saturating_add(child.files);
@@ -517,9 +594,10 @@ fn build_node(
         let stat = totals.extensions.entry(extension).or_insert((0, 0));
         stat.0 = stat.0.saturating_add(record.size);
         stat.1 += 1;
-        push_largest(&mut totals.largest, &record.name, &path, record.size, record.modified);
-        push_oldest(&mut totals.oldest, &record.name, &path, record.size, record.modified);
+        push_largest(&mut totals.largest, &record.name, path.as_str(), record.size, record.modified);
+        push_oldest(&mut totals.oldest, &record.name, path.as_str(), record.size, record.modified);
     }
+    path.truncate(base);
     Some(node)
 }
 

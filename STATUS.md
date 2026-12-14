@@ -38,9 +38,13 @@ Every item in the README claim is implemented, not stubbed:
 - `components/disk_usage.rs` keeps the quick modal: total size, stacked bar and the
   12 largest items.
 - `components/disk_analyzer.rs` is the full page: folder table, extension breakdown,
-  treemap, sunburst, largest files, junk presets, and snapshot save/diff.
-- Remaining: raw NTFS `$MFT` parsing for WizTree-class scan speed (needs an elevated
-  volume read; the recursive scan stays as the fallback).
+  treemap, sunburst, largest files, junk presets, snapshot save/diff, and an
+  admin-restart offer only when a drive cannot be read.
+- The `$MFT` fast path (`crates/vfs/src/mft.rs`) reads the whole table for drive
+  roots when the process is elevated, with the recursive walk as fallback.
+  Measured on `C:\`: 1.54M files, 329k folders, 215 GB in ~3.6 s - disk-bound, the
+  warm run costs the same because the table is several GB. Folder scans stay
+  sub-second, and results are cached, so revisits are instant.
 
 ### Deep uninstaller
 

@@ -11,17 +11,19 @@ fn main() {
 
     let started = std::time::Instant::now();
     let result = dfe_vfs::scan(&path);
+    let warm = dfe_vfs::scan(&path);
     let mut text = String::new();
     text.push_str(&format!("path: {path}\n"));
     text.push_str(&format!(
-        "source_mft: {}\nfiles: {}\ndirs: {}\ntotal: {}\ntruncated: {}\nskipped: {}\nelapsed: {:?}\n",
+        "source_mft: {}\nfiles: {}\ndirs: {}\ntotal: {}\ntruncated: {}\nskipped: {}\nelapsed: {:?}\nwarm: {:?}\n",
         result.source_mft,
         result.files,
         result.dirs,
         result.total,
         result.truncated,
         result.skipped.len(),
-        result.elapsed
+        result.elapsed,
+        warm.elapsed
     ));
     text.push_str(&format!("wall: {:?}\n", started.elapsed()));
     for file in result.largest_files.iter().take(3) {
