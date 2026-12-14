@@ -106,7 +106,10 @@ impl ExplorerApp {
             .as_ref()
             .map(|(age, total, _)| (age.as_str(), *total));
         // A drive root that fell back to the walk means no volume access.
-        let needs_admin = cfg!(windows) && !scan.source_mft && dfe_vfs::is_drive_root(&path);
+        let needs_admin = cfg!(windows)
+            && !scan.source_mft
+            && dfe_vfs::is_drive_root(&path)
+            && !dfe_vfs::has_volume_access(&path);
         div()
             .flex()
             .flex_col()
@@ -309,12 +312,13 @@ impl ExplorerApp {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.notice = Some(if launched {
-                    "Opened an administrator window - this one can be closed".to_string()
+                if launched {
+                    // The elevated instance is up; keep a single window.
+                    cx.quit();
                 } else {
-                    "Administrator restart was cancelled".to_string()
-                });
-                cx.notify();
+                    this.notice = Some("Administrator restart was cancelled".to_string());
+                    cx.notify();
+                }
             })
             .ok();
         }));
