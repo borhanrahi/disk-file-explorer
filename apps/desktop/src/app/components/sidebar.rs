@@ -294,7 +294,7 @@ impl ExplorerApp {
             );
         }
 
-        column.child(scroll).child(drives_panel)
+        column.child(scroll.child(drives_panel))
     }
 }
 
