@@ -35,6 +35,11 @@ struct PaletteItem {
     command: PaletteCommand,
 }
 
+// One source of truth for the file table columns, shared by header and rows.
+const COL_MODIFIED: f32 = 148.;
+const COL_TYPE: f32 = 118.;
+const COL_SIZE: f32 = 90.;
+
 pub struct ExplorerApp {
     focus: FocusHandle,
     tabs: Vec<Tab>,
@@ -1163,17 +1168,18 @@ impl ExplorerApp {
             .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .px_3()
+            .gap_2p5()
+            .px_4()
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
             .text_size(px(theme::FONT_LABEL))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(theme::FAINT))
+            .child(div().w(px(26.)).flex_none())
             .child(self.sort_header("NAME", SortKey::Name, None, true, cx))
-            .child(self.sort_header("MODIFIED", SortKey::Modified, Some(140.), false, cx))
-            .child(self.sort_header("TYPE", SortKey::Type, Some(110.), false, cx))
-            .child(self.sort_header("SIZE", SortKey::Size, Some(84.), false, cx))
+            .child(self.sort_header("MODIFIED", SortKey::Modified, Some(COL_MODIFIED), false, cx))
+            .child(self.sort_header("TYPE", SortKey::Type, Some(COL_TYPE), false, cx))
+            .child(self.sort_header("SIZE", SortKey::Size, Some(COL_SIZE), false, cx))
     }
 
     fn sort_header(
@@ -1808,18 +1814,20 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
     div()
         .id(("row", index))
         .h(px(theme::ROW_H))
-        .mx_1p5()
+        .mx_2()
         .px_2()
-        .rounded(px(6.))
+        .rounded(px(theme::RADIUS_SM))
         .flex_none()
         .flex()
         .items_center()
-        .gap_2()
-        .when(selected, |row| {
-            row.bg(rgba(theme::SELECTED))
-                .border_1()
-                .border_color(rgba(theme::accent_alpha(0x33)))
+        .gap_2p5()
+        .border_1()
+        .border_color(if selected {
+            rgba(theme::accent_alpha(0x33))
+        } else {
+            rgba(0x00000000)
         })
+        .when(selected, |row| row.bg(rgba(theme::SELECTED)))
         .when(!selected, |row| {
             row.hover(|style| style.bg(rgba(theme::HOVER)))
         })
@@ -1834,37 +1842,37 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
                 .text_color(if entry.hidden {
                     rgb(theme::DIM)
                 } else {
-                    rgb(theme::TEXT_SOFT)
+                    rgb(theme::TEXT)
                 })
                 .child(entry.name.clone()),
         )
         .child(
             div()
-                .w(px(140.))
+                .w(px(COL_MODIFIED))
                 .flex_none()
                 .text_size(px(theme::FONT_META))
                 .font_features(ui::tnum())
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::MUTED))
                 .child(format_date(entry.modified_ms)),
         )
         .child(
             div()
-                .w(px(110.))
+                .w(px(COL_TYPE))
                 .flex_none()
                 .truncate()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::MUTED))
                 .child(ui::type_label(entry)),
         )
         .child(
             div()
-                .w(px(84.))
+                .w(px(COL_SIZE))
                 .flex_none()
                 .flex()
                 .justify_end()
                 .text_size(px(theme::FONT_META))
                 .font_features(ui::tnum())
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::MUTED))
                 .child(if entry.kind == EntryKind::Directory {
                     "—".to_string()
                 } else {
