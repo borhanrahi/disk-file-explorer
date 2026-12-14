@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dfe_core::{DriveInfo, DriveKind, EntryInfo, EntryKind, Location};
@@ -28,6 +29,10 @@ enum PaletteCommand {
     Rename,
     NewFolder,
     Delete,
+    Copy,
+    Cut,
+    Paste,
+    QuickLook,
 }
 
 #[derive(Clone)]
@@ -42,6 +47,32 @@ struct PaletteItem {
 struct NameEdit {
     path: String,
     draft: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FileClipboardMode {
+    Copy,
+    Cut,
+}
+
+#[derive(Clone)]
+struct FileClipboard {
+    paths: Vec<String>,
+    mode: FileClipboardMode,
+}
+
+#[derive(Clone)]
+struct QuickLook {
+    entry: EntryInfo,
+    body: QuickLookBody,
+}
+
+#[derive(Clone)]
+enum QuickLookBody {
+    Text(String),
+    Folder,
+    Binary,
+    Error(String),
 }
 
 // One source of truth for the file table columns, shared by header and rows.
@@ -68,6 +99,8 @@ pub struct ExplorerApp {
     palette_active: usize,
     sort_menu_open: bool,
     name_edit: Option<NameEdit>,
+    file_clipboard: Option<FileClipboard>,
+    quick_look: Option<QuickLook>,
     path_editing: bool,
     path_draft: String,
     visible: Arc<Vec<EntryInfo>>,
@@ -106,6 +139,8 @@ impl ExplorerApp {
             palette_active: 0,
             sort_menu_open: false,
             name_edit: None,
+            file_clipboard: None,
+            quick_look: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
@@ -562,6 +597,217 @@ impl ExplorerApp {
         }
     }
 
+    fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            return;
+        };
+        let mode = if cut {
+            FileClipboardMode::Cut
+        } else {
+            FileClipboardMode::Copy
+        };
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(entry.path.clone()));
+        self.file_clipboard = Some(FileClipboard {
+            paths: vec![entry.path],
+            mode,
+        });
+        self.notice = Some(format!(
+            "{} {}",
+            if cut { "Cut" } else { "Copied" },
+            entry.name
+        ));
+        cx.notify();
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        let Some(clipboard) = self.file_clipboard.clone() else {
+            self.notice = Some("Nothing to paste".to_string());
+            cx.notify();
+            return;
+        };
+        let target_dir = PathBuf::from(self.current_path());
+        if clipboard.mode == FileClipboardMode::Cut
+            && clipboard.paths.len() == 1
+            && Path::new(&clipboard.paths[0]).parent() == Some(target_dir.as_path())
+        {
+            self.notice = Some("Already in this folder".to_string());
+            cx.notify();
+            return;
+        }
+        let mut done = 0;
+        let mut failed = 0;
+        for source in &clipboard.paths {
+            let source_path = Path::new(source);
+            let Some(name) = source_path.file_name().and_then(|name| name.to_str()) else {
+                failed += 1;
+                continue;
+            };
+            let target = unique_target(&target_dir, name, source_path.is_dir());
+            let result = match clipboard.mode {
+                FileClipboardMode::Copy => copy_path(source_path, &target),
+                FileClipboardMode::Cut => move_path(source_path, &target),
+            };
+            match result {
+                Ok(()) => done += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        if clipboard.mode == FileClipboardMode::Cut && failed == 0 {
+            self.file_clipboard = None;
+        }
+        let _ = self.tab_mut().load();
+        self.refresh_visible();
+        self.notice = Some(if failed == 0 {
+            format!("Pasted {done} item(s)")
+        } else {
+            format!("Pasted {done}, {failed} failed")
+        });
+        cx.notify();
+    }
+
+    fn open_quick_look(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            return;
+        };
+        let body = quick_look_body(&entry);
+        self.quick_look = Some(QuickLook { entry, body });
+        cx.notify();
+    }
+
+    fn quick_look_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(look) = self.quick_look.clone() else {
+            return div().id("quick-look-empty");
+        };
+        let entry = look.entry.clone();
+        let body: AnyElement = match &look.body {
+            QuickLookBody::Text(text) => div()
+                .id("quick-look-text")
+                .size_full()
+                .overflow_y_scroll()
+                .p_4()
+                .font_family(theme::MONO_FONT)
+                .text_size(px(theme::FONT_META))
+                .line_height(relative(1.55))
+                .text_color(rgb(theme::TEXT_SOFT))
+                .whitespace_normal()
+                .child(text.clone())
+                .into_any_element(),
+            QuickLookBody::Folder => quick_look_note(
+                icons::FOLDER_OPEN,
+                theme::AMBER,
+                "Folder",
+                "Open it to browse its contents.",
+            ),
+            QuickLookBody::Binary => quick_look_note(
+                ui::entry_icon(&entry),
+                ui::entry_color(&entry),
+                "No preview for this file type",
+                &format_bytes(entry.size),
+            ),
+            QuickLookBody::Error(error) => quick_look_note(
+                icons::SHIELD_ALERT,
+                theme::ROSE,
+                "Couldn't read this file",
+                error,
+            ),
+        };
+        div()
+            .id("quick-look-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.quick_look = None;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .id("quick-look-panel")
+                    .w(px(680.))
+                    .h(px(520.))
+                    .max_h(relative(0.82))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_lg()
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(
+                        div()
+                            .h(px(52.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_4()
+                            .border_b_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .child(ui::entry_badge(&entry, 30.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_BODY))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(theme::TEXT))
+                                            .truncate()
+                                            .child(entry.name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::FAINT))
+                                            .truncate()
+                                            .child(format!(
+                                                "{} · {}",
+                                                ui::type_label(&entry),
+                                                format_bytes(entry.size)
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                ui::icon_button("quick-look-close", icons::X, false).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.quick_look = None;
+                                        cx.notify();
+                                    }),
+                                ),
+                            ),
+                    )
+                    .child(div().flex_1().min_h_0().flex().child(body))
+                    .child(
+                        div()
+                            .h(px(30.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_4()
+                            .border_t_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(ui::kbd("space"))
+                            .child("close")
+                            .child(div().flex_1())
+                            .child("Quick look"),
+                    ),
+            )
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -654,6 +900,30 @@ impl ExplorerApp {
             command: PaletteCommand::Delete,
         });
         items.push(PaletteItem {
+            label: "Copy selected".into(),
+            hint: "Ctrl C".into(),
+            icon: icons::COPY,
+            command: PaletteCommand::Copy,
+        });
+        items.push(PaletteItem {
+            label: "Cut selected".into(),
+            hint: "Ctrl X".into(),
+            icon: icons::SCISSORS,
+            command: PaletteCommand::Cut,
+        });
+        items.push(PaletteItem {
+            label: "Paste here".into(),
+            hint: "Ctrl V".into(),
+            icon: icons::CORNER_DOWN_LEFT,
+            command: PaletteCommand::Paste,
+        });
+        items.push(PaletteItem {
+            label: "Quick look".into(),
+            hint: "Space".into(),
+            icon: icons::EYE,
+            command: PaletteCommand::QuickLook,
+        });
+        items.push(PaletteItem {
             label: if self.show_hidden {
                 "Hide hidden files".into()
             } else {
@@ -742,6 +1012,10 @@ impl ExplorerApp {
                 PaletteCommand::Rename => self.begin_rename(cx),
                 PaletteCommand::NewFolder => self.new_folder(cx),
                 PaletteCommand::Delete => self.delete_selected(cx),
+                PaletteCommand::Copy => self.copy_selection(false, cx),
+                PaletteCommand::Cut => self.copy_selection(true, cx),
+                PaletteCommand::Paste => self.paste(cx),
+                PaletteCommand::QuickLook => self.open_quick_look(cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -760,6 +1034,14 @@ impl ExplorerApp {
         let modifiers = keystroke.modifiers;
         let mod_key = modifiers.control || modifiers.platform;
         let typed = keystroke.key_char.clone();
+
+        if self.quick_look.is_some() {
+            if key == "escape" || key == "space" {
+                self.quick_look = None;
+                cx.notify();
+            }
+            return;
+        }
 
         if self.palette_open {
             match key {
@@ -880,6 +1162,9 @@ impl ExplorerApp {
         if mod_key {
             match key {
                 "n" if modifiers.shift => self.new_folder(cx),
+                "c" => self.copy_selection(false, cx),
+                "x" => self.copy_selection(true, cx),
+                "v" => self.paste(cx),
                 "k" => {
                     self.palette_open = true;
                     self.palette_query.clear();
@@ -908,6 +1193,7 @@ impl ExplorerApp {
             "home" => self.select_edge(true, cx),
             "end" => self.select_edge(false, cx),
             "backspace" => self.up(cx),
+            "space" => self.open_quick_look(cx),
             "enter" => self.open_selected(cx),
             "escape" => {
                 self.selected = None;
@@ -2318,6 +2604,9 @@ impl Render for ExplorerApp {
             .when(self.sort_menu_open, |root| {
                 root.child(deferred(self.sort_overlay(cx)))
             })
+            .when(self.quick_look.is_some(), |root| {
+                root.child(deferred(self.quick_look_view(cx)))
+            })
     }
 }
 
@@ -2529,6 +2818,145 @@ fn empty_details() -> Div {
                 .text_color(rgb(theme::FAINT))
                 .child("Select a file or folder to inspect it."),
         )
+}
+
+fn quick_look_body(entry: &EntryInfo) -> QuickLookBody {
+    if entry.kind == EntryKind::Directory {
+        return QuickLookBody::Folder;
+    }
+    const LIMIT: u64 = 64 * 1024;
+    let truncated = entry.size > LIMIT;
+    let bytes = if truncated {
+        match std::fs::File::open(&entry.path) {
+            Ok(file) => {
+                use std::io::Read;
+                let mut buffer = Vec::new();
+                match file.take(LIMIT).read_to_end(&mut buffer) {
+                    Ok(_) => buffer,
+                    Err(error) => return QuickLookBody::Error(error.to_string()),
+                }
+            }
+            Err(error) => return QuickLookBody::Error(error.to_string()),
+        }
+    } else {
+        match std::fs::read(&entry.path) {
+            Ok(bytes) => bytes,
+            Err(error) => return QuickLookBody::Error(error.to_string()),
+        }
+    };
+    if bytes.iter().take(8192).any(|byte| *byte == 0) {
+        return QuickLookBody::Binary;
+    }
+    match String::from_utf8(bytes) {
+        Ok(mut text) => {
+            if truncated {
+                text.push_str("\n\n… preview truncated …");
+            }
+            QuickLookBody::Text(text)
+        }
+        Err(_) => QuickLookBody::Binary,
+    }
+}
+
+fn quick_look_note(icon: &'static [u8], color: u32, title: &str, hint: &str) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .p_8()
+        .child(
+            div()
+                .size(px(64.))
+                .rounded(px(theme::RADIUS_LG))
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(rgba((color << 8) | 0x12))
+                .border_1()
+                .border_color(rgba((color << 8) | 0x20))
+                .child(icons::icon(icon, 30., color)),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(theme::TEXT_SOFT))
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(hint.to_string()),
+        )
+        .into_any_element()
+}
+
+fn unique_target(dir: &Path, name: &str, is_dir: bool) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let path = Path::new(name);
+    let (stem, ext) = if is_dir {
+        (name.to_string(), None)
+    } else {
+        (
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or(name)
+                .to_string(),
+            path.extension().and_then(|ext| ext.to_str()),
+        )
+    };
+    for index in 2.. {
+        let candidate = match ext {
+            Some(ext) => format!("{stem} ({index}).{ext}"),
+            None => format!("{stem} ({index})"),
+        };
+        let target = dir.join(candidate);
+        if !target.exists() {
+            return target;
+        }
+    }
+    unreachable!()
+}
+
+fn copy_path(from: &Path, to: &Path) -> std::io::Result<()> {
+    if from.is_dir() {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            copy_path(&entry.path(), &to.join(entry.file_name()))?;
+        }
+    } else {
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::copy(from, to)?;
+    }
+    Ok(())
+}
+
+fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
+    match std::fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            copy_path(from, to)?;
+            remove_path(from)
+        }
+    }
+}
+
+fn remove_path(path: &Path) -> std::io::Result<()> {
+    if path.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
+    }
 }
 
 fn same_path(a: &str, b: &str) -> bool {

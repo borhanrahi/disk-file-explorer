@@ -59,6 +59,8 @@ icon_set! {
     TYPE => "type.svg",
     TRASH_2 => "trash-2.svg",
     INFO => "info.svg",
+    SCISSORS => "scissors.svg",
+    CORNER_DOWN_LEFT => "corner-down-left.svg",
 }
 
 /// An icon sized in logical pixels and tinted with `color`.
