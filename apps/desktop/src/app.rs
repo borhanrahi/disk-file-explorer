@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use dfe_core::{DriveInfo, EntryInfo, EntryKind, Location};
+use dfe_core::{DriveInfo, DriveKind, EntryInfo, EntryKind, Location};
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
     KeyDownEvent, ParentElement, Render, ScrollStrategy, SharedString, SpringAnimation, Stateful,
@@ -1027,29 +1027,50 @@ impl ExplorerApp {
             let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
             let free = format_bytes(drive.free_bytes);
             let total = format_bytes(drive.total_bytes);
+            let drive_icon = match drive.kind {
+                DriveKind::Optical => icons::DISC_3,
+                DriveKind::Network => icons::EXTERNAL_LINK,
+                _ => icons::HARD_DRIVE,
+            };
 
             scroll = scroll.child(
                 div()
                     .id(("drive", index))
                     .w_full()
                     .px_2()
-                    .py_1p5()
-                    .rounded(px(7.))
+                    .py_2()
+                    .rounded(px(theme::RADIUS_MD))
+                    .border_1()
+                    .border_color(if active {
+                        rgba(0x5b8dff33)
+                    } else {
+                        rgba(0x00000000)
+                    })
                     .flex()
                     .gap_2()
-                    .when(active, |item| item.bg(rgba(theme::HOVER_STRONG)))
+                    .cursor_pointer()
+                    .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
                     .when(!active, |item| item.hover(|style| style.bg(rgba(theme::HOVER))))
+                    .active(|style| style.opacity(0.9))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate(mount.clone(), cx);
                     }))
-                    .child(icons::icon(icons::HARD_DRIVE, 15., theme::SLATE))
+                    .child(icons::icon(
+                        drive_icon,
+                        16.,
+                        if active {
+                            theme::ACCENT_SOFT
+                        } else {
+                            theme::SLATE
+                        },
+                    ))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap_1()
+                            .gap_1p5()
                             .child(
                                 div()
                                     .flex()
@@ -1065,6 +1086,10 @@ impl ExplorerApp {
                                     )
                                     .child(
                                         div()
+                                            .flex_none()
+                                            .px_1()
+                                            .rounded(px(theme::RADIUS_XS))
+                                            .bg(rgba(theme::BORDER_SOFT))
                                             .text_size(px(theme::FONT_TINY))
                                             .text_color(rgb(theme::FAINT))
                                             .child(drive.name.clone()),
@@ -1072,7 +1097,7 @@ impl ExplorerApp {
                             )
                             .child(
                                 div()
-                                    .h(px(3.))
+                                    .h(px(4.))
                                     .w_full()
                                     .rounded_full()
                                     .bg(rgba(0xffffff0f))
@@ -1815,28 +1840,43 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
 
 fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
     div()
-        .h(px(32.))
+        .h(px(34.))
         .w_full()
         .px_2()
-        .rounded(px(7.))
+        .rounded(px(theme::RADIUS_MD))
+        .border_1()
+        .border_color(if active {
+            rgba(0x5b8dff33)
+        } else {
+            rgba(0x00000000)
+        })
         .flex()
         .items_center()
         .gap_2()
+        .cursor_pointer()
         .text_size(px(theme::FONT_UI))
         .text_color(if active {
             rgb(theme::TEXT)
         } else {
             rgb(theme::MUTED)
         })
-        .when(active, |item| item.bg(rgba(theme::HOVER_STRONG)))
+        .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
         .when(!active, |item| {
-            item.hover(|style| style.bg(rgba(theme::HOVER)))
+            item.hover(|style| {
+                style
+                    .bg(rgba(theme::HOVER))
+                    .text_color(rgb(theme::TEXT_SOFT))
+            })
         })
         .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(icons::icon(
             icon,
             16.,
-            if active { theme::ACCENT } else { theme::SLATE },
+            if active {
+                theme::ACCENT_SOFT
+            } else {
+                theme::SLATE
+            },
         ))
         .child(label.to_string())
 }
