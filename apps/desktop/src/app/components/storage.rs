@@ -36,7 +36,7 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    fn clean_selected_junk(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn clean_selected_junk(&mut self, cx: &mut Context<Self>) {
         let selected: Vec<_> = self
             .junk_locations
             .iter()

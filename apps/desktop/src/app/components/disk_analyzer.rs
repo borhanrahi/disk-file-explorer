@@ -35,7 +35,8 @@ impl ExplorerApp {
     /// Once per session, offer the elevated restart when the analyzer lands on
     /// a drive root this process cannot read.
     fn maybe_offer_elevation(&mut self, cx: &mut Context<Self>) {
-        if self.elevate_asked || self.page != AppPage::DiskAnalyzer {
+        // Only Windows needs admin rights, for the raw NTFS volume read.
+        if !cfg!(windows) || self.elevate_asked || self.page != AppPage::DiskAnalyzer {
             return;
         }
         let path = self.current_path();
@@ -105,7 +106,7 @@ impl ExplorerApp {
             .as_ref()
             .map(|(age, total, _)| (age.as_str(), *total));
         // A drive root that fell back to the walk means no volume access.
-        let needs_admin = !scan.source_mft && dfe_vfs::is_drive_root(&path);
+        let needs_admin = cfg!(windows) && !scan.source_mft && dfe_vfs::is_drive_root(&path);
         div()
             .flex()
             .flex_col()

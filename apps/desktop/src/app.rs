@@ -211,6 +211,7 @@ pub struct ExplorerApp {
     junk_scanning: bool,
     junk_task: Option<Task<()>>,
     junk_selected: HashSet<String>,
+    junk_armed: Option<String>,
     duplicates: Option<Vec<DuplicateGroup>>,
     duplicates_scanning: bool,
     duplicate_task: Option<Task<()>>,
@@ -291,6 +292,7 @@ impl ExplorerApp {
             junk_scanning: false,
             junk_task: None,
             junk_selected: HashSet::new(),
+            junk_armed: None,
             duplicates: None,
             duplicates_scanning: false,
             duplicate_task: None,
@@ -879,6 +881,7 @@ impl ExplorerApp {
         self.scan_open = false;
         self.elevate_prompt = false;
         self.junk_selected.clear();
+        self.junk_armed = None;
         if page == AppPage::Uninstaller {
             self.ensure_apps();
         }
