@@ -1624,12 +1624,17 @@ impl ExplorerApp {
             .as_ref()
             .map(|listing| listing.entries.as_slice())
             .unwrap_or(&[]);
-        let folders = entries
+        let total = entries.len();
+        let shown = self.visible.len();
+        let filtered = !self.filter.is_empty();
+        let folders = self
+            .visible
             .iter()
             .filter(|entry| entry.kind == EntryKind::Directory)
             .count();
-        let files = entries.len().saturating_sub(folders);
-        let size: u64 = entries
+        let files = shown.saturating_sub(folders);
+        let size: u64 = self
+            .visible
             .iter()
             .filter(|entry| entry.kind == EntryKind::File)
             .map(|entry| entry.size)
@@ -1641,6 +1646,24 @@ impl ExplorerApp {
             .as_ref()
             .map(|listing| listing.path.clone())
             .unwrap_or_default();
+        let read_errors = self
+            .tab()
+            .listing
+            .as_ref()
+            .map(|listing| listing.read_errors)
+            .unwrap_or(0);
+        let file_system = self
+            .drives
+            .iter()
+            .filter(|drive| {
+                path.to_lowercase()
+                    .starts_with(&drive.mount_point.to_lowercase())
+            })
+            .max_by_key(|drive| drive.mount_point.len())
+            .and_then(|drive| drive.file_system.clone())
+            .unwrap_or_else(|| "LOCAL".to_string());
+
+        let dot = || div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER_STRONG));
 
         div()
             .h(px(theme::STATUS_BAR_H))
@@ -1656,25 +1679,36 @@ impl ExplorerApp {
             .child(
                 div()
                     .font_features(ui::tnum())
-                    .child(format!("{} items", entries.len())),
+                    .text_color(rgb(theme::MUTED))
+                    .child(if filtered {
+                        format!("{shown} of {total} items")
+                    } else {
+                        format!("{total} items")
+                    }),
             )
-            .child(div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER)))
+            .child(dot())
             .child(
                 div()
                     .font_features(ui::tnum())
                     .child(format!("{folders} folders · {files} files")),
             )
-            .child(div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER)))
+            .child(dot())
             .child(div().font_features(ui::tnum()).child(format_bytes(size)))
             .when_some(selected, |bar, entry| {
-                bar.child(div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER)))
-                    .child(
-                        div()
-                            .max_w(px(200.))
-                            .truncate()
-                            .text_color(rgb(theme::MUTED))
-                            .child(entry.name),
-                    )
+                bar.child(dot()).child(
+                    div()
+                        .max_w(px(220.))
+                        .truncate()
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(entry.name),
+                )
+            })
+            .when(read_errors > 0, |bar| {
+                bar.child(dot()).child(
+                    div()
+                        .text_color(rgb(theme::AMBER))
+                        .child(format!("{read_errors} unreadable")),
+                )
             })
             .child(div().flex_1())
             .child(
@@ -1686,7 +1720,7 @@ impl ExplorerApp {
                     .text_color(rgb(theme::FAINT))
                     .child(path),
             )
-            .child(ui::badge("NTFS"))
+            .child(ui::badge(file_system))
     }
 
     fn palette(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
