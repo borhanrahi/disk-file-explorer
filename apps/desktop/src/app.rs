@@ -208,7 +208,7 @@ impl ExplorerApp {
             locations,
             sort_key: SortKey::Name,
             sort_dir: 1,
-            view: ViewMode::List,
+            view: ViewMode::Grid,
             show_hidden: false,
             filter: String::new(),
             filter_editing: false,
@@ -2016,6 +2016,31 @@ impl ExplorerApp {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_tab(cx)))
                 .child(icons::icon(icons::PLUS, 14., theme::MUTED)),
         )
+        .child(div().flex_1())
+        .child(
+            div()
+                .id("palette-open")
+                .h(px(30.))
+                .px_3()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .gap_1()
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .bg(rgb(theme::RAISED))
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                .active(|style| style.opacity(0.8))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.palette_open = true;
+                    this.palette_query.clear();
+                    this.palette_active = 0;
+                    cx.notify();
+                }))
+                .child(icons::icon(icons::COMMAND, 13., theme::MUTED))
+                .child(ui::kbd("K")),
+        )
     }
 
     fn address_bar(&mut self, cx: &mut Context<Self>) -> Div {
@@ -2338,6 +2363,7 @@ impl ExplorerApp {
                         )),
                     ),
             )
+            .child(ui::divider())
             .child(
                 ui::icon_button("toggle-hidden", icons::EYE, self.show_hidden).on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -2350,31 +2376,6 @@ impl ExplorerApp {
             .child(
                 ui::icon_button("refresh", icons::ROTATE_CW, false)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
-            )
-            .child(ui::divider())
-            .child(
-                div()
-                    .id("palette-open")
-                    .h(px(30.))
-                    .px_3()
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .border_1()
-                    .border_color(rgba(theme::BORDER))
-                    .bg(rgb(theme::RAISED))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
-                    .active(|style| style.opacity(0.8))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.palette_open = true;
-                        this.palette_query.clear();
-                        this.palette_active = 0;
-                        cx.notify();
-                    }))
-                    .child(icons::icon(icons::COMMAND, 13., theme::MUTED))
-                    .child(ui::kbd("K")),
             )
             .child(div().flex_1())
             .child(
@@ -2444,7 +2445,13 @@ impl ExplorerApp {
             );
         }
 
-        scroll = scroll.child(ui::section_label("DRIVES"));
+        let mut drives_panel = div()
+            .flex_none()
+            .px_2()
+            .pb_2()
+            .flex()
+            .flex_col()
+            .child(ui::section_label("DRIVES"));
         for (index, drive) in self.drives.clone().into_iter().enumerate() {
             let mount = drive.mount_point.clone();
             let active = same_path(&current, &mount);
@@ -2470,7 +2477,7 @@ impl ExplorerApp {
                 _ => icons::HARD_DRIVE,
             };
 
-            scroll = scroll.child(
+            drives_panel = drives_panel.child(
                 div()
                     .id(("drive", index))
                     .w_full()
@@ -2558,7 +2565,7 @@ impl ExplorerApp {
             );
         }
 
-        column.child(scroll)
+        column.child(scroll).child(drives_panel)
     }
 
     fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
@@ -3062,7 +3069,7 @@ impl ExplorerApp {
                     .gap_1()
                     .child(
                         div()
-                            .id("details-open")
+                            .id("details-quick-look")
                             .h(px(30.))
                             .flex_1()
                             .rounded(px(theme::RADIUS_SM))
@@ -3079,16 +3086,17 @@ impl ExplorerApp {
                             .text_color(rgb(theme::ACCENT_SOFT))
                             .hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
                             .active(|style| style.opacity(0.8))
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.open_entry(open_entry.clone(), cx);
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.open_quick_look(cx);
                             }))
-                            .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::ACCENT_SOFT))
-                            .child("Open"),
+                            .child(icons::icon(icons::EYE, 13., theme::ACCENT_SOFT))
+                            .child("Quick look")
+                            .child(ui::kbd("space")),
                     )
                     .child(
-                        ui::icon_button("details-quick-look", icons::EYE, false).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.open_quick_look(cx);
+                        ui::icon_button("details-open", icons::EXTERNAL_LINK, false).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.open_entry(open_entry.clone(), cx);
                             }),
                         ),
                     )
