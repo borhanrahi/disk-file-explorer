@@ -24,6 +24,8 @@ use crate::state::{
 };
 use crate::{theme, ui};
 
+mod components;
+
 #[derive(Clone)]
 enum PaletteCommand {
     Navigate(String),
@@ -4337,143 +4339,6 @@ impl ExplorerApp {
             )
     }
 
-    fn dock(&mut self, cx: &mut Context<Self>) -> Div {
-        let shown = self.visible.len();
-        let size: u64 = self
-            .visible
-            .iter()
-            .filter(|entry| entry.kind == EntryKind::File)
-            .map(|entry| entry.size)
-            .sum();
-
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .px_3()
-            .pb_3()
-            .child(
-                div()
-                    .rounded_full()
-                    .bg(rgb(theme::POPOVER))
-                    .shadow_sm()
-                    .px_4()
-                    .py_2()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().size(px(8.)).rounded_full().bg(rgb(theme::ACCENT)))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_UI))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child("GPUI-CE"),
-                    )
-                    .child(
-                        div()
-                            .font_family(theme::MONO_FONT)
-                            .font_features(ui::tnum())
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
-                            .child(format!("{shown} items · {}", format_bytes(size))),
-                    ),
-            )
-            .child(
-                div()
-                    .rounded_full()
-                    .bg(rgb(theme::POPOVER))
-                    .shadow_sm()
-                    .p(px(4.))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        dock_button(
-                            "dock-explorer",
-                            icons::FOLDER,
-                            theme::FOLDER_PERIWINKLE,
-                            theme::ON_FOLDER_PERIWINKLE,
-                            true,
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.set_page(AppPage::Explorer, cx);
-                        })),
-                    )
-                    .child(
-                        dock_button(
-                            "dock-disk",
-                            icons::HARD_DRIVE,
-                            theme::FOLDER_AMBER,
-                            theme::ON_FOLDER_AMBER,
-                            false,
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_disk_usage(cx);
-                        })),
-                    )
-                    .child(
-                        dock_button(
-                            "dock-media",
-                            icons::VIDEO,
-                            theme::FOLDER_ROSE,
-                            theme::ON_FOLDER_ROSE,
-                            false,
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_quick_look(cx);
-                        })),
-                    )
-                    .child(
-                        dock_button(
-                            "dock-uninstall",
-                            icons::PACKAGE,
-                            theme::FOLDER_MINT,
-                            theme::ON_FOLDER_MINT,
-                            false,
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.set_page(AppPage::Uninstaller, cx);
-                        })),
-                    ),
-            )
-            .child(
-                div()
-                    .rounded_full()
-                    .bg(rgb(theme::POPOVER))
-                    .shadow_sm()
-                    .px_4()
-                    .py_2()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(icons::icon(icons::TERMINAL, 15., theme::ACCENT))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
-                            .child("IFileOperation"),
-                    )
-                    .child(
-                        div()
-                            .id("dock-paste")
-                            .rounded_full()
-                            .px_2()
-                            .py_1()
-                            .cursor_pointer()
-                            .text_size(px(theme::FONT_UI))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::ACCENT))
-                            .hover(|style| style.bg(rgba(theme::ACCENT_WASH)))
-                            .active(|style| style.opacity(0.8))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.paste(cx)))
-                            .child("Paste"),
-                    ),
-            )
-    }
-
     fn palette(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let items = self.filtered_palette();
         let active = self.palette_active.min(items.len().saturating_sub(1));
@@ -4931,34 +4796,6 @@ fn empty_state_inner(
         .when_some(action, |state, action| {
             state.child(div().mt_1().child(action))
         })
-}
-
-fn dock_button(
-    id: &'static str,
-    icon: &'static [u8],
-    background: u32,
-    foreground: u32,
-    active: bool,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .size(px(38.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(rgb(background))
-        .cursor_pointer()
-        .when(active, |button| {
-            button
-                .border_2()
-                .border_color(rgba(theme::accent_alpha(0x66)))
-        })
-        .when(!active, |button| {
-            button.hover(|style| style.opacity(0.9))
-        })
-        .active(|style| style.opacity(0.8))
-        .child(icons::icon(icon, 18., foreground))
 }
 
 fn app_meta(app: &InstalledApp) -> String {
