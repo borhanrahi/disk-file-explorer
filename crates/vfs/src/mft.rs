@@ -75,7 +75,7 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
 }
 
 /// "C:" for "C:\", "C:", "c:/..." and nothing for deeper paths.
-fn drive_root(path: &str) -> Option<String> {
+pub fn drive_root(path: &str) -> Option<String> {
     let bytes = path.as_bytes();
     if bytes.len() < 2 || bytes[1] != b':' || !bytes[0].is_ascii_alphabetic() {
         return None;

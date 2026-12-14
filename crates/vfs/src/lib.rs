@@ -7,6 +7,7 @@
 pub mod apps;
 pub mod cleanup;
 pub mod drives;
+pub mod elevate;
 pub mod leftovers;
 pub mod local;
 pub mod locations;
@@ -21,11 +22,17 @@ use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
 pub use cleanup::{DuplicateGroup, clean_junk, dir_size, find_duplicates, find_empty_folders, junk_sizes, remove_empty_folders};
+pub use elevate::relaunch_elevated;
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;
 pub use locations::{home_path, junk_locations, known_locations};
 pub use scan::{ExtensionStat, FileStat, ScanNode, ScanResult, scan};
+
+/// True for "C:", "C:\" and similar drive roots.
+pub fn is_drive_root(path: &str) -> bool {
+    mft::drive_root(path).is_some()
+}
 
 /// Anything that can be browsed like a folder.
 pub trait VfsProvider: Send + Sync {

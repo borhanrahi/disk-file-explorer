@@ -262,6 +262,12 @@ pub struct ExplorerApp {
 
 impl ExplorerApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let args: Vec<String> = std::env::args().collect();
+        let analyzer_target = args
+            .iter()
+            .position(|arg| arg == "--disk-analyzer")
+            .and_then(|index| args.get(index + 1))
+            .cloned();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let (drives, locations, _start, tab) = initial_state();
@@ -332,6 +338,11 @@ impl ExplorerApp {
             notice: None,
         };
         app.start_watcher(cx);
+        // Relaunched with elevation: land back in the analyzer.
+        if let Some(target) = analyzer_target {
+            app.navigate(target, cx);
+            app.open_disk_analyzer(cx);
+        }
         app
     }
 

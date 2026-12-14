@@ -89,11 +89,14 @@ impl ExplorerApp {
         let diff = changes
             .as_ref()
             .map(|(age, total, _)| (age.as_str(), *total));
+        // A drive root that fell back to the walk means no volume access.
+        let needs_admin = !scan.source_mft && dfe_vfs::is_drive_root(&path);
         div()
             .flex()
             .flex_col()
             .gap_4()
             .child(self.analyzer_header(scan, &path, diff, cx))
+            .when(needs_admin, |page| page.child(self.elevate_banner(cx)))
             .child(self.kpi_strip(scan, diff))
             .when(!scan.skipped.is_empty(), |page| {
                 page.child(skipped_card(scan))
@@ -134,6 +137,57 @@ impl ExplorerApp {
             target: Some(path),
         });
         cx.notify();
+    }
+
+    /// Offer an elevated restart; the app itself never requires admin.
+    fn elevate_banner(&mut self, cx: &mut Context<Self>) -> Div {
+        div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::FOLDER_AMBER))
+            .p_3()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(icons::icon(icons::SHIELD_ALERT, 16., theme::ON_FOLDER_AMBER))
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme::ON_FOLDER_AMBER))
+                            .child("Administrator rights unlock the $MFT scan"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::ON_FOLDER_AMBER))
+                            .opacity(0.8)
+                            .child("Without them this drive is walked folder by folder: slower, and protected system files are skipped."),
+                    ),
+            )
+            .child(
+                ui::pill_button(
+                    "elevate-restart",
+                    "Restart as administrator",
+                    icons::SHIELD_ALERT,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.restart_elevated(cx))),
+            )
+    }
+
+    fn restart_elevated(&mut self, cx: &mut Context<Self>) {
+        let target = format!("\"{}\"", self.current_path());
+        if dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target]) {
+            cx.quit();
+        } else {
+            self.notice = Some("Administrator restart was cancelled".to_string());
+            cx.notify();
+        }
     }
 
     fn save_snapshot(&mut self, cx: &mut Context<Self>) {
