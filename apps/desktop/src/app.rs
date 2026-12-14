@@ -4,9 +4,10 @@ use std::sync::Arc;
 use dfe_core::{DriveInfo, DriveKind, EntryInfo, EntryKind, Location};
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
-    KeyDownEvent, ParentElement, Render, ScrollStrategy, SharedString, SpringAnimation, Stateful,
-    StatefulInteractiveElement, Styled, UniformListScrollHandle, Window, deferred, div,
-    ease_out_quint, millis, prelude::*, px, relative, rgb, rgba, spring, uniform_list,
+    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, ScrollStrategy, SharedString,
+    SpringAnimation, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, Window,
+    deferred, div, ease_out_quint, millis, prelude::*, px, relative, rgb, rgba, spring,
+    uniform_list,
 };
 
 use crate::icons;
@@ -69,6 +70,29 @@ struct QuickLook {
 }
 
 #[derive(Clone)]
+struct ContextMenuState {
+    x: f32,
+    y: f32,
+    has_target: bool,
+}
+
+#[derive(Clone, Copy)]
+enum ContextAction {
+    Open,
+    QuickLook,
+    Rename,
+    Copy,
+    Cut,
+    Paste,
+    Delete,
+    CopyPath,
+    Reveal,
+    NewFolder,
+    Terminal,
+    Refresh,
+}
+
+#[derive(Clone)]
 enum QuickLookBody {
     Text(String),
     Folder,
@@ -102,6 +126,7 @@ pub struct ExplorerApp {
     name_edit: Option<NameEdit>,
     file_clipboard: Option<FileClipboard>,
     quick_look: Option<QuickLook>,
+    context_menu: Option<ContextMenuState>,
     path_editing: bool,
     path_draft: String,
     visible: Arc<Vec<EntryInfo>>,
@@ -142,6 +167,7 @@ impl ExplorerApp {
             name_edit: None,
             file_clipboard: None,
             quick_look: None,
+            context_menu: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
@@ -260,7 +286,9 @@ impl ExplorerApp {
             return;
         }
         let next = match self.selected_index() {
-            Some(index) => (index as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize,
+            Some(index) => {
+                (index as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize
+            }
             None => {
                 if delta >= 0 {
                     0
@@ -395,9 +423,10 @@ impl ExplorerApp {
         };
         div()
             .absolute()
-            .top(px(
-                theme::TAB_STRIP_H + theme::ADDRESS_BAR_H + theme::COMMAND_BAR_H - 8.
-            ))
+            .top(px(theme::TAB_STRIP_H
+                + theme::ADDRESS_BAR_H
+                + theme::COMMAND_BAR_H
+                - 8.))
             .left(px(12.))
             .w(px(220.))
             .p_1()
@@ -545,10 +574,7 @@ impl ExplorerApp {
                 self.refresh_visible();
                 let path = path.to_string_lossy().to_string();
                 self.selected = Some(path.clone());
-                self.name_edit = Some(NameEdit {
-                    path,
-                    draft: name,
-                });
+                self.name_edit = Some(NameEdit { path, draft: name });
                 self.notice = Some("Folder created".to_string());
             }
             Err(error) => {
@@ -816,6 +842,198 @@ impl ExplorerApp {
             )
     }
 
+    fn run_context_action(&mut self, action: ContextAction, cx: &mut Context<Self>) {
+        self.context_menu = None;
+        match action {
+            ContextAction::Open => self.open_selected(cx),
+            ContextAction::QuickLook => self.open_quick_look(cx),
+            ContextAction::Rename => self.begin_rename(cx),
+            ContextAction::Copy => self.copy_selection(false, cx),
+            ContextAction::Cut => self.copy_selection(true, cx),
+            ContextAction::Paste => self.paste(cx),
+            ContextAction::Delete => self.delete_selected(cx),
+            ContextAction::CopyPath => {
+                let path = self
+                    .selected_entry()
+                    .map(|entry| entry.path.clone())
+                    .unwrap_or_else(|| self.current_path());
+                self.copy_path(path, cx);
+            }
+            ContextAction::Reveal => {
+                if let Some(entry) = self.selected_entry() {
+                    reveal_path(&entry.path);
+                }
+            }
+            ContextAction::NewFolder => self.new_folder(cx),
+            ContextAction::Terminal => self.open_terminal(cx),
+            ContextAction::Refresh => self.refresh(cx),
+        }
+        cx.notify();
+    }
+
+    fn context_item(
+        &mut self,
+        label: &'static str,
+        icon: &'static [u8],
+        action: ContextAction,
+        shortcut: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(("ctx", action as usize))
+            .h(px(30.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::TEXT_SOFT))
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .active(|style| style.opacity(0.8))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.run_context_action(action, cx);
+            }))
+            .child(icons::icon(icon, 14., theme::MUTED))
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .when_some(shortcut, |item, shortcut| item.child(ui::kbd(shortcut)))
+    }
+
+    fn context_menu_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(menu) = self.context_menu.clone() else {
+            return div().id("context-empty");
+        };
+        let mut panel = div()
+            .id("context-panel")
+            .absolute()
+            .left(px(menu.x))
+            .top(px(menu.y))
+            .w(px(224.))
+            .p_1()
+            .rounded(px(theme::RADIUS_LG))
+            .border_1()
+            .border_color(rgba(theme::BORDER_STRONG))
+            .bg(rgb(theme::POPOVER))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+
+        if menu.has_target {
+            panel = panel
+                .child(self.context_item(
+                    "Open",
+                    icons::EXTERNAL_LINK,
+                    ContextAction::Open,
+                    Some("enter"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Quick look",
+                    icons::EYE,
+                    ContextAction::QuickLook,
+                    Some("space"),
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.context_item(
+                    "Rename",
+                    icons::PENCIL,
+                    ContextAction::Rename,
+                    Some("F2"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Copy",
+                    icons::COPY,
+                    ContextAction::Copy,
+                    Some("Ctrl C"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Cut",
+                    icons::SCISSORS,
+                    ContextAction::Cut,
+                    Some("Ctrl X"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Move to Recycle Bin",
+                    icons::TRASH_2,
+                    ContextAction::Delete,
+                    Some("Del"),
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.context_item(
+                    "Copy path",
+                    icons::COPY,
+                    ContextAction::CopyPath,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Reveal in Explorer",
+                    icons::FOLDER_SEARCH,
+                    ContextAction::Reveal,
+                    None,
+                    cx,
+                ));
+        } else {
+            panel = panel
+                .child(self.context_item(
+                    "New folder",
+                    icons::PLUS,
+                    ContextAction::NewFolder,
+                    Some("Ctrl Shift N"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Paste",
+                    icons::CORNER_DOWN_LEFT,
+                    ContextAction::Paste,
+                    Some("Ctrl V"),
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.context_item(
+                    "Open terminal here",
+                    icons::TERMINAL,
+                    ContextAction::Terminal,
+                    Some("Ctrl Shift T"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Refresh",
+                    icons::ROTATE_CW,
+                    ContextAction::Refresh,
+                    Some("F5"),
+                    cx,
+                ));
+        }
+
+        div()
+            .id("context-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.context_menu = None;
+                cx.notify();
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                    this.context_menu = None;
+                    cx.notify();
+                }),
+            )
+            .child(panel)
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -1053,6 +1271,14 @@ impl ExplorerApp {
         if self.quick_look.is_some() {
             if key == "escape" || key == "space" {
                 self.quick_look = None;
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.context_menu.is_some() {
+            if key == "escape" {
+                self.context_menu = None;
                 cx.notify();
             }
             return;
@@ -1349,9 +1575,10 @@ impl ExplorerApp {
             .bg(rgb(theme::WINDOW))
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
-            .child(ui::nav_button("nav-back", icons::ARROW_LEFT, can_back).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.back(cx)),
-            ))
+            .child(
+                ui::nav_button("nav-back", icons::ARROW_LEFT, can_back)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.back(cx))),
+            )
             .child(
                 ui::nav_button("nav-forward", icons::ARROW_RIGHT, can_forward)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.forward(cx))),
@@ -1415,7 +1642,11 @@ impl ExplorerApp {
                     crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT));
                 }
                 let leading_icon = if position == 0 {
-                    Some(if at_home { icons::HOUSE } else { icons::HARD_DRIVE })
+                    Some(if at_home {
+                        icons::HOUSE
+                    } else {
+                        icons::HARD_DRIVE
+                    })
                 } else {
                     None
                 };
@@ -1627,20 +1858,27 @@ impl ExplorerApp {
                             })),
                     )
                     .child(
-                        ui::icon_button("view-grid", icons::LAYOUT_GRID, self.view == ViewMode::Grid)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        ui::icon_button(
+                            "view-grid",
+                            icons::LAYOUT_GRID,
+                            self.view == ViewMode::Grid,
+                        )
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
                                 this.view = ViewMode::Grid;
                                 cx.notify();
-                            })),
+                            },
+                        )),
                     ),
             )
             .child(
-                ui::icon_button("toggle-hidden", icons::EYE, self.show_hidden)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                ui::icon_button("toggle-hidden", icons::EYE, self.show_hidden).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.show_hidden = !this.show_hidden;
                         this.refresh_visible();
                         cx.notify();
-                    })),
+                    }),
+                ),
             )
             .child(
                 ui::icon_button("refresh", icons::ROTATE_CW, false)
@@ -1673,11 +1911,12 @@ impl ExplorerApp {
             )
             .child(div().flex_1())
             .child(
-                ui::icon_button("details-toggle", icons::PANEL_RIGHT, self.details_open)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                ui::icon_button("details-toggle", icons::PANEL_RIGHT, self.details_open).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.details_open = !this.details_open;
                         cx.notify();
-                    })),
+                    }),
+                ),
             )
     }
 
@@ -1758,7 +1997,9 @@ impl ExplorerApp {
                     .gap_2()
                     .cursor_pointer()
                     .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
-                    .when(!active, |item| item.hover(|style| style.bg(rgba(theme::HOVER))))
+                    .when(!active, |item| {
+                        item.hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
                     .active(|style| style.opacity(0.9))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate(mount.clone(), cx);
@@ -1886,12 +2127,32 @@ impl ExplorerApp {
             .child(icons::icon(
                 arrow,
                 10.,
-                if active { theme::TEXT_SOFT } else { theme::FAINT },
+                if active {
+                    theme::TEXT_SOFT
+                } else {
+                    theme::FAINT
+                },
             ))
     }
 
     fn file_pane(&mut self, cx: &mut Context<Self>) -> Div {
-        let mut pane = div().flex_1().min_w_0().h_full().flex().flex_col();
+        let mut pane = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                    this.context_menu = Some(ContextMenuState {
+                        x: f32::from(event.position.x),
+                        y: f32::from(event.position.y),
+                        has_target: false,
+                    });
+                    cx.notify();
+                }),
+            );
 
         if self.palette_open {
             return pane.child(self.palette(cx));
@@ -1935,20 +2196,41 @@ impl ExplorerApp {
                             let entry = entries[index].clone();
                             let is_selected = selected == Some(index);
                             let weak = weak.clone();
-                            let path = entry.path.clone();
+                            let menu_weak = weak.clone();
+                            let clicked_path = entry.path.clone();
+                            let menu_path = entry.path.clone();
                             let opened = entry.clone();
-                            file_row(&entry, index, is_selected).on_click(
-                                move |event: &ClickEvent, _window, cx| {
+                            file_row(&entry, index, is_selected)
+                                .on_click(move |event: &ClickEvent, _window, cx| {
                                     weak.update(cx, |this, cx| {
-                                        this.selected = Some(path.clone());
+                                        this.selected = Some(clicked_path.clone());
                                         if event.click_count() == 2 {
                                             this.open_entry(opened.clone(), cx);
                                         }
                                         cx.notify();
                                     })
                                     .ok();
-                                },
-                            )
+                                })
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    move |event: &MouseDownEvent, _window, cx| {
+                                        let x = f32::from(event.position.x);
+                                        let y = f32::from(event.position.y);
+                                        let path = menu_path.clone();
+                                        menu_weak
+                                            .update(cx, |this, cx| {
+                                                this.selected = Some(path);
+                                                this.context_menu = Some(ContextMenuState {
+                                                    x,
+                                                    y,
+                                                    has_target: true,
+                                                });
+                                                cx.notify();
+                                            })
+                                            .ok();
+                                        cx.stop_propagation();
+                                    },
+                                )
                         })
                         .collect::<Vec<_>>()
                 })
@@ -1983,7 +2265,9 @@ impl ExplorerApp {
                     let entry = entry.clone();
                     let is_selected = selected.as_deref() == Some(entry.path.as_str());
                     let weak = weak.clone();
+                    let menu_weak = weak.clone();
                     let path = entry.path.clone();
+                    let menu_path = entry.path.clone();
                     let opened = entry.clone();
                     let meta = if entry.kind == EntryKind::Directory {
                         "Folder".to_string()
@@ -2029,6 +2313,26 @@ impl ExplorerApp {
                                 })
                                 .ok();
                             })
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                move |event: &MouseDownEvent, _window, cx| {
+                                    let x = f32::from(event.position.x);
+                                    let y = f32::from(event.position.y);
+                                    let path = menu_path.clone();
+                                    menu_weak
+                                        .update(cx, |this, cx| {
+                                            this.selected = Some(path);
+                                            this.context_menu = Some(ContextMenuState {
+                                                x,
+                                                y,
+                                                has_target: true,
+                                            });
+                                            cx.notify();
+                                        })
+                                        .ok();
+                                    cx.stop_propagation();
+                                },
+                            )
                             .child(ui::entry_badge(&entry, 40.))
                             .child(
                                 div()
@@ -2212,19 +2516,21 @@ impl ExplorerApp {
                             .child("Open"),
                     )
                     .child(
-                        ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false)
-                            .on_click(cx.listener({
+                        ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false).on_click(
+                            cx.listener({
                                 let target = reveal_target.clone();
                                 move |_this, _: &ClickEvent, _, _cx| {
                                     reveal_path(&target);
                                 }
-                            })),
+                            }),
+                        ),
                     )
                     .child(
-                        ui::icon_button("details-copy", icons::COPY, false)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        ui::icon_button("details-copy", icons::COPY, false).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
                                 this.copy_path(path.clone(), cx);
-                            })),
+                            },
+                        )),
                     ),
             )
             .when(entry.hidden || entry.readonly || entry.symlink, |panel| {
@@ -2234,7 +2540,9 @@ impl ExplorerApp {
                         .flex_wrap()
                         .gap_1()
                         .when(entry.hidden, |badges| badges.child(ui::badge("Hidden")))
-                        .when(entry.readonly, |badges| badges.child(ui::badge("Read-only")))
+                        .when(entry.readonly, |badges| {
+                            badges.child(ui::badge("Read-only"))
+                        })
                         .when(entry.symlink, |badges| badges.child(ui::badge("Symlink"))),
                 )
             })
@@ -2329,7 +2637,12 @@ impl ExplorerApp {
             .and_then(|drive| drive.file_system.clone())
             .unwrap_or_else(|| "LOCAL".to_string());
 
-        let dot = || div().size(px(3.)).rounded_full().bg(rgba(theme::BORDER_STRONG));
+        let dot = || {
+            div()
+                .size(px(3.))
+                .rounded_full()
+                .bg(rgba(theme::BORDER_STRONG))
+        };
 
         div()
             .h(px(theme::STATUS_BAR_H))
@@ -2620,6 +2933,9 @@ impl Render for ExplorerApp {
             .when(self.sort_menu_open, |root| {
                 root.child(deferred(self.sort_overlay(cx)))
             })
+            .when(self.context_menu.is_some(), |root| {
+                root.child(deferred(self.context_menu_view(cx)))
+            })
             .when(self.quick_look.is_some(), |root| {
                 root.child(deferred(self.quick_look_view(cx)))
             })
@@ -2744,12 +3060,7 @@ fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {
     empty_state_inner(icon, title, hint, None)
 }
 
-fn empty_state_with(
-    icon: &'static [u8],
-    title: &str,
-    hint: &str,
-    action: AnyElement,
-) -> Div {
+fn empty_state_with(icon: &'static [u8], title: &str, hint: &str, action: AnyElement) -> Div {
     empty_state_inner(icon, title, hint, Some(action))
 }
 
@@ -2795,6 +3106,10 @@ fn empty_state_inner(
         .when_some(action, |state, action| {
             state.child(div().mt_1().child(action))
         })
+}
+
+fn menu_divider() -> Div {
+    div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT))
 }
 
 fn group_label(label: &'static str) -> Div {
@@ -3036,7 +3351,10 @@ fn reveal_path(path: &str) {
     }
     #[cfg(target_os = "macos")]
     {
-        let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+        let _ = std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn();
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
