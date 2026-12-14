@@ -39,7 +39,7 @@ fonts are embedded). Tabular numerals on every count, date and byte size.
 
 Spacing follows a 4 px rhythm with 8/12/16/24 gutters. Radii: 8 controls, 12 rows and
 inputs, 16 cards, 20 canvas, full for pills, tabs, chips and dock buttons. The sidebar is
-224 px; rows 40 px; the chrome bands are 52/52/48 with a 32 px status line.
+224 px; rows 40 px; the chrome bands are 52/52/48, closed by a floating dock.
 
 ## Icons
 

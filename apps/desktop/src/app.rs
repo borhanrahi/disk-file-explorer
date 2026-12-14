@@ -3175,119 +3175,145 @@ impl ExplorerApp {
             )
     }
 
-    fn status_bar(&self) -> Div {
-        let entries = self
-            .tab()
-            .listing
-            .as_ref()
-            .map(|listing| listing.entries.as_slice())
-            .unwrap_or(&[]);
-        let total = entries.len();
+    fn dock(&mut self, cx: &mut Context<Self>) -> Div {
         let shown = self.visible.len();
-        let filtered = !self.filter.is_empty();
-        let folders = self
-            .visible
-            .iter()
-            .filter(|entry| entry.kind == EntryKind::Directory)
-            .count();
-        let files = shown.saturating_sub(folders);
         let size: u64 = self
             .visible
             .iter()
             .filter(|entry| entry.kind == EntryKind::File)
             .map(|entry| entry.size)
             .sum();
-        let selected_label = if self.selection.len() > 1 {
-            Some(format!("{} selected", self.selection.len()))
-        } else {
-            self.selected_entry().map(|entry| entry.name.clone())
-        };
-        let path = self
-            .tab()
-            .listing
-            .as_ref()
-            .map(|listing| listing.path.clone())
-            .unwrap_or_default();
-        let read_errors = self
-            .tab()
-            .listing
-            .as_ref()
-            .map(|listing| listing.read_errors)
-            .unwrap_or(0);
-        let file_system = self
-            .drives
-            .iter()
-            .filter(|drive| {
-                path.to_lowercase()
-                    .starts_with(&drive.mount_point.to_lowercase())
-            })
-            .max_by_key(|drive| drive.mount_point.len())
-            .and_then(|drive| drive.file_system.clone())
-            .unwrap_or_else(|| "LOCAL".to_string());
-
-        let dot = || {
-            div()
-                .size(px(3.))
-                .rounded_full()
-                .bg(rgba(theme::BORDER_STRONG))
-        };
 
         div()
-            .h(px(theme::STATUS_BAR_H))
             .flex_none()
             .flex()
             .items_center()
-            .gap_2()
+            .justify_between()
+            .gap_3()
             .px_3()
-            .border_t_1()
-            .border_color(rgba(theme::BORDER_SOFT))
-            .text_size(px(theme::FONT_LABEL))
-            .text_color(rgb(theme::FAINT))
+            .pb_3()
             .child(
                 div()
-                    .font_features(ui::tnum())
-                    .text_color(rgb(theme::MUTED))
-                    .child(if filtered {
-                        format!("{shown} of {total} items")
-                    } else {
-                        format!("{total} items")
-                    }),
+                    .rounded_full()
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_sm()
+                    .px_4()
+                    .py_2()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().size(px(8.)).rounded_full().bg(rgb(theme::ACCENT)))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child("GPUI-CE"),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::MONO_FONT)
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!("{shown} items · {}", format_bytes(size))),
+                    ),
             )
-            .child(dot())
             .child(
                 div()
-                    .font_features(ui::tnum())
-                    .child(format!("{folders} folders · {files} files")),
+                    .rounded_full()
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_sm()
+                    .p(px(4.))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        dock_button(
+                            "dock-explorer",
+                            icons::FOLDER,
+                            theme::FOLDER_PERIWINKLE,
+                            theme::ON_FOLDER_PERIWINKLE,
+                            true,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.palette_open = false;
+                            this.scan_open = false;
+                            this.quick_look = None;
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        dock_button(
+                            "dock-disk",
+                            icons::HARD_DRIVE,
+                            theme::FOLDER_AMBER,
+                            theme::ON_FOLDER_AMBER,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_disk_usage(cx);
+                        })),
+                    )
+                    .child(
+                        dock_button(
+                            "dock-media",
+                            icons::VIDEO,
+                            theme::FOLDER_ROSE,
+                            theme::ON_FOLDER_ROSE,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_quick_look(cx);
+                        })),
+                    )
+                    .child(
+                        dock_button(
+                            "dock-uninstall",
+                            icons::PACKAGE,
+                            theme::FOLDER_MINT,
+                            theme::ON_FOLDER_MINT,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.notice = Some("The uninstaller lands in a later phase".to_string());
+                            cx.notify();
+                        })),
+                    ),
             )
-            .child(dot())
-            .child(div().font_features(ui::tnum()).child(format_bytes(size)))
-            .when_some(selected_label, |bar, label| {
-                bar.child(dot()).child(
-                    div()
-                        .max_w(px(220.))
-                        .truncate()
-                        .text_color(rgb(theme::TEXT_SOFT))
-                        .child(label),
-                )
-            })
-            .when(read_errors > 0, |bar| {
-                bar.child(dot()).child(
-                    div()
-                        .text_color(rgb(theme::AMBER))
-                        .child(format!("{read_errors} unreadable")),
-                )
-            })
-            .child(div().flex_1())
             .child(
                 div()
-                    .max_w(px(340.))
-                    .truncate()
-                    .text_size(px(theme::FONT_TINY))
-                    .font_family(theme::MONO_FONT)
-                    .text_color(rgb(theme::FAINT))
-                    .child(path),
+                    .rounded_full()
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_sm()
+                    .px_4()
+                    .py_2()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(icons::icon(icons::TERMINAL, 15., theme::ACCENT))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::MUTED))
+                            .child("IFileOperation"),
+                    )
+                    .child(
+                        div()
+                            .id("dock-paste")
+                            .rounded_full()
+                            .px_2()
+                            .py_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::ACCENT))
+                            .hover(|style| style.bg(rgba(theme::ACCENT_WASH)))
+                            .active(|style| style.opacity(0.8))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.paste(cx)))
+                            .child("Paste"),
+                    ),
             )
-            .child(ui::badge(file_system))
     }
 
     fn palette(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -3540,7 +3566,7 @@ impl Render for ExplorerApp {
                         ),
                 )
             })
-            .child(self.status_bar())
+            .child(self.dock(cx))
             .when(self.sort_menu_open, |root| {
                 root.child(deferred(self.sort_overlay(cx)))
             })
@@ -3732,6 +3758,34 @@ fn empty_state_inner(
         .when_some(action, |state, action| {
             state.child(div().mt_1().child(action))
         })
+}
+
+fn dock_button(
+    id: &'static str,
+    icon: &'static [u8],
+    background: u32,
+    foreground: u32,
+    active: bool,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size(px(38.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(rgb(background))
+        .cursor_pointer()
+        .when(active, |button| {
+            button
+                .border_2()
+                .border_color(rgba(theme::accent_alpha(0x66)))
+        })
+        .when(!active, |button| {
+            button.hover(|style| style.opacity(0.9))
+        })
+        .active(|style| style.opacity(0.8))
+        .child(icons::icon(icon, 18., foreground))
 }
 
 fn menu_divider() -> Div {

@@ -63,6 +63,19 @@ pub const SLATE: u32 = 0x5b6478;
 pub const YELLOW: u32 = 0x8a6d00;
 
 // ---------------------------------------------------------------------------
+// Pastel category surfaces (folder cards, module dock)
+// ---------------------------------------------------------------------------
+
+pub const FOLDER_AMBER: u32 = 0xfce7a2;
+pub const ON_FOLDER_AMBER: u32 = 0x3a2e05;
+pub const FOLDER_PERIWINKLE: u32 = 0xe1e6fc;
+pub const ON_FOLDER_PERIWINKLE: u32 = 0x1b2763;
+pub const FOLDER_ROSE: u32 = 0xfce2e6;
+pub const ON_FOLDER_ROSE: u32 = 0x4a1824;
+pub const FOLDER_MINT: u32 = 0xd5f4da;
+pub const ON_FOLDER_MINT: u32 = 0x12381c;
+
+// ---------------------------------------------------------------------------
 // Overlays (0xRRGGBBAA)
 // ---------------------------------------------------------------------------
 
@@ -104,7 +117,6 @@ pub const TAB_H: f32 = 32.;
 pub const ADDRESS_BAR_H: f32 = 52.;
 pub const ADDRESS_FIELD_H: f32 = 36.;
 pub const COMMAND_BAR_H: f32 = 48.;
-pub const STATUS_BAR_H: f32 = 32.;
 pub const SIDEBAR_W: f32 = 224.;
 pub const DETAILS_W: f32 = 320.;
 pub const ROW_H: f32 = 40.;
