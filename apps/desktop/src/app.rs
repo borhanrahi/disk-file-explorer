@@ -55,6 +55,50 @@ struct NameEdit {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum QuickFilter {
+    All,
+    Folders,
+    Files,
+    Archives,
+    Media,
+}
+
+impl QuickFilter {
+    fn label(self) -> &'static str {
+        match self {
+            QuickFilter::All => "All",
+            QuickFilter::Folders => "Folders",
+            QuickFilter::Files => "Files",
+            QuickFilter::Archives => "Archives",
+            QuickFilter::Media => "Media",
+        }
+    }
+
+    fn matches(self, entry: &EntryInfo) -> bool {
+        const ARCHIVES: [&str; 8] = ["zip", "rar", "7z", "tar", "gz", "xz", "zst", "iso"];
+        const MEDIA: [&str; 23] = [
+            "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico", "mp4", "mkv", "mov",
+            "webm", "avi", "wmv", "mp3", "flac", "wav", "ogg", "opus", "m4a", "aac", "webp",
+        ];
+        match self {
+            QuickFilter::All => true,
+            QuickFilter::Folders => entry.kind == EntryKind::Directory,
+            QuickFilter::Files => entry.kind == EntryKind::File,
+            QuickFilter::Archives => entry
+                .extension
+                .as_deref()
+                .map(|extension| ARCHIVES.contains(&extension))
+                .unwrap_or(false),
+            QuickFilter::Media => entry
+                .extension
+                .as_deref()
+                .map(|extension| MEDIA.contains(&extension))
+                .unwrap_or(false),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum FileClipboardMode {
     Copy,
     Cut,
@@ -120,6 +164,7 @@ pub struct ExplorerApp {
     show_hidden: bool,
     filter: String,
     filter_editing: bool,
+    quick_filter: QuickFilter,
     selection: Vec<String>,
     anchor: Option<usize>,
     details_open: bool,
@@ -166,6 +211,7 @@ impl ExplorerApp {
             show_hidden: false,
             filter: String::new(),
             filter_editing: false,
+            quick_filter: QuickFilter::All,
             selection: Vec::new(),
             anchor: None,
             details_open: true,
@@ -202,13 +248,23 @@ impl ExplorerApp {
     }
 
     fn refresh_visible(&mut self) {
-        let entries = visible_entries(
+        let mut entries = visible_entries(
             self.tab().listing.as_ref(),
             self.show_hidden,
             &self.filter,
             self.sort_key,
             self.sort_dir,
         );
+        entries.retain(|entry| self.quick_filter.matches(entry));
+        if !self.selection.is_empty()
+            && !self
+                .selection
+                .iter()
+                .any(|path| entries.iter().any(|entry| &entry.path == path))
+        {
+            self.selection.clear();
+            self.anchor = None;
+        }
         self.visible = Arc::new(entries);
     }
 
@@ -271,6 +327,7 @@ impl ExplorerApp {
         self.clear_selection();
         self.filter.clear();
         self.filter_editing = false;
+        self.quick_filter = QuickFilter::All;
         self.path_editing = false;
         self.sort_menu_open = false;
         self.notice = None;
@@ -1290,6 +1347,62 @@ impl ExplorerApp {
             )
     }
 
+    fn filter_chips(&mut self, cx: &mut Context<Self>) -> Div {
+        let mut row = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .pt_2()
+            .pb_1();
+        for (index, chip) in [
+            QuickFilter::All,
+            QuickFilter::Folders,
+            QuickFilter::Files,
+            QuickFilter::Archives,
+            QuickFilter::Media,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let active = self.quick_filter == chip;
+            row = row.child(
+                div()
+                    .id(("filter-chip", index))
+                    .h(px(26.))
+                    .px_2()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if active {
+                        rgba(theme::accent_alpha(0x40))
+                    } else {
+                        rgba(theme::BORDER)
+                    })
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(if active {
+                        rgb(theme::ACCENT_SOFT)
+                    } else {
+                        rgb(theme::MUTED)
+                    })
+                    .when(active, |chip| chip.bg(rgba(theme::ACCENT_WASH)))
+                    .when(!active, |chip| {
+                        chip.hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.quick_filter = chip;
+                        this.refresh_visible();
+                        cx.notify();
+                    }))
+                    .child(chip.label()),
+            );
+        }
+        row
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -2244,6 +2357,29 @@ impl ExplorerApp {
             .px_2()
             .pb_2();
 
+        scroll = scroll.child(
+            div().pt_2().child(
+                div()
+                    .id("sidebar-new-folder")
+                    .h(px(34.))
+                    .w_full()
+                    .rounded_full()
+                    .bg(rgb(theme::ACCENT))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::ON_ACCENT))
+                    .hover(|style| style.opacity(0.9))
+                    .active(|style| style.opacity(0.8))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
+                    .child(icons::icon(icons::PLUS, 14., theme::ON_ACCENT))
+                    .child("New folder"),
+            ),
+        );
         scroll = scroll.child(ui::section_label("QUICK ACCESS"));
         for (index, location) in self.locations.clone().into_iter().enumerate() {
             let path = location.path.clone();
@@ -2473,6 +2609,7 @@ impl ExplorerApp {
         if self.name_edit.is_some() {
             pane = pane.child(self.name_edit_row());
         }
+        pane = pane.child(self.filter_chips(cx));
 
         match self.view {
             ViewMode::List => {
