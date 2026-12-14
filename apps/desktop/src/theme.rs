@@ -89,6 +89,8 @@ pub const FONT_UI: f32 = 12.5;
 pub const FONT_BODY: f32 = 13.5;
 /// Inspector titles and empty-state headings.
 pub const FONT_TITLE: f32 = 15.5;
+/// Big numbers and hero moments.
+pub const FONT_DISPLAY: f32 = 22.;
 
 // ---------------------------------------------------------------------------
 // Geometry

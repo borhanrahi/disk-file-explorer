@@ -5,10 +5,12 @@ use dfe_core::{DriveInfo, DriveKind, EntryInfo, EntryKind, Location};
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
     KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, ScrollStrategy, SharedString,
-    SpringAnimation, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, Window,
-    deferred, div, ease_out_quint, millis, prelude::*, px, relative, rgb, rgba, spring,
+    SpringAnimation, Stateful, StatefulInteractiveElement, Styled, Task, UniformListScrollHandle,
+    Window, deferred, div, ease_out_quint, millis, prelude::*, px, relative, rgb, rgba, spring,
     uniform_list,
 };
+
+use dfe_vfs::{ScanNode, ScanResult, scan};
 
 use crate::icons;
 use crate::state::{
@@ -35,6 +37,7 @@ enum PaletteCommand {
     Paste,
     QuickLook,
     Terminal,
+    DiskUsage,
 }
 
 #[derive(Clone)]
@@ -128,6 +131,10 @@ pub struct ExplorerApp {
     file_clipboard: Option<FileClipboard>,
     quick_look: Option<QuickLook>,
     context_menu: Option<ContextMenuState>,
+    scan_open: bool,
+    scan_running: bool,
+    scan: Option<ScanResult>,
+    scan_task: Option<Task<()>>,
     path_editing: bool,
     path_draft: String,
     visible: Arc<Vec<EntryInfo>>,
@@ -170,6 +177,10 @@ impl ExplorerApp {
             file_clipboard: None,
             quick_look: None,
             context_menu: None,
+            scan_open: false,
+            scan_running: false,
+            scan: None,
+            scan_task: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
@@ -1114,6 +1125,171 @@ impl ExplorerApp {
             .child(panel)
     }
 
+    fn open_disk_usage(&mut self, cx: &mut Context<Self>) {
+        let path = self.current_path();
+        self.scan_open = true;
+        self.scan_running = true;
+        self.scan = None;
+        self.scan_task = Some(cx.spawn(async move |this, cx| {
+            let target = path.clone();
+            let result = cx.background_spawn(async move { scan(&target) }).await;
+            this.update(cx, |this, cx| {
+                this.scan = Some(result);
+                this.scan_running = false;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn close_disk_usage(&mut self, cx: &mut Context<Self>) {
+        self.scan_open = false;
+        self.scan_running = false;
+        self.scan_task = None;
+        cx.notify();
+    }
+
+    fn disk_usage_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let path = self.current_path();
+        let body: AnyElement = if self.scan_running {
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .child(icons::icon(icons::HARD_DRIVE, 34., theme::ACCENT_SOFT))
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::MUTED))
+                        .child("Scanning folder…"),
+                )
+                .child(
+                    div()
+                        .max_w(px(420.))
+                        .truncate()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(path.clone()),
+                )
+                .into_any_element()
+        } else if let Some(scan) = &self.scan {
+            disk_usage_body(scan)
+        } else {
+            div().size_full().into_any_element()
+        };
+
+        div()
+            .id("disk-usage-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_disk_usage(cx)))
+            .child(
+                div()
+                    .id("disk-usage-panel")
+                    .w(px(760.))
+                    .h(px(560.))
+                    .max_h(relative(0.86))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_lg()
+                    .overflow_hidden()
+                    .flex()
+                    .flex_col()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(
+                        div()
+                            .h(px(52.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_4()
+                            .border_b_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .child(
+                                div()
+                                    .size(px(30.))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(rgba(theme::ACCENT_WASH))
+                                    .child(icons::icon(
+                                        icons::HARD_DRIVE,
+                                        16.,
+                                        theme::ACCENT_SOFT,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_BODY))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(theme::TEXT))
+                                            .child("Disk usage"),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::FAINT))
+                                            .child(path),
+                                    ),
+                            )
+                            .child(
+                                ui::pill_button("disk-rescan", "Rescan", icons::ROTATE_CW).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.open_disk_usage(cx);
+                                    }),
+                                ),
+                            )
+                            .child(
+                                ui::icon_button("disk-close", icons::X, false).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.close_disk_usage(cx);
+                                    }),
+                                ),
+                            ),
+                    )
+                    .child(div().flex_1().min_h_0().flex().child(body))
+                    .child(
+                        div()
+                            .h(px(30.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_4()
+                            .border_t_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(ui::kbd("esc"))
+                            .child("close")
+                            .child(div().flex_1())
+                            .child("Recursive scan · local disk"),
+                    ),
+            )
+    }
+
     fn name_edit_row(&mut self) -> Div {
         let draft = self
             .name_edit
@@ -1236,6 +1412,12 @@ impl ExplorerApp {
             command: PaletteCommand::Terminal,
         });
         items.push(PaletteItem {
+            label: "Analyze disk usage".into(),
+            hint: "Ctrl Shift D".into(),
+            icon: icons::HARD_DRIVE,
+            command: PaletteCommand::DiskUsage,
+        });
+        items.push(PaletteItem {
             label: if self.show_hidden {
                 "Hide hidden files".into()
             } else {
@@ -1329,6 +1511,7 @@ impl ExplorerApp {
                 PaletteCommand::Paste => self.paste(cx),
                 PaletteCommand::QuickLook => self.open_quick_look(cx),
                 PaletteCommand::Terminal => self.open_terminal(cx),
+                PaletteCommand::DiskUsage => self.open_disk_usage(cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -1347,6 +1530,13 @@ impl ExplorerApp {
         let modifiers = keystroke.modifiers;
         let mod_key = modifiers.control || modifiers.platform;
         let typed = keystroke.key_char.clone();
+
+        if self.scan_open {
+            if key == "escape" {
+                self.close_disk_usage(cx);
+            }
+            return;
+        }
 
         if self.quick_look.is_some() {
             if key == "escape" || key == "space" {
@@ -1484,6 +1674,7 @@ impl ExplorerApp {
             match key {
                 "n" if modifiers.shift => self.new_folder(cx),
                 "t" if modifiers.shift => self.open_terminal(cx),
+                "d" if modifiers.shift => self.open_disk_usage(cx),
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),
                 "v" => self.paste(cx),
@@ -3047,6 +3238,9 @@ impl Render for ExplorerApp {
             .when(self.sort_menu_open, |root| {
                 root.child(deferred(self.sort_overlay(cx)))
             })
+            .when(self.scan_open, |root| {
+                root.child(deferred(self.disk_usage_view(cx)))
+            })
             .when(self.context_menu.is_some(), |root| {
                 root.child(deferred(self.context_menu_view(cx)))
             })
@@ -3295,6 +3489,149 @@ fn open_terminal_at(path: &str) {
             .current_dir(path)
             .spawn();
     }
+}
+
+fn collect_largest<'a>(node: &'a ScanNode, out: &mut Vec<&'a ScanNode>) {
+    for child in &node.children {
+        out.push(child);
+        if child.is_dir {
+            collect_largest(child, out);
+        }
+    }
+}
+
+fn disk_usage_body(scan: &ScanResult) -> AnyElement {
+    let mut items = Vec::new();
+    collect_largest(&scan.root, &mut items);
+    items.sort_by(|a, b| b.size.cmp(&a.size));
+    items.truncate(12);
+    let max = items.first().map(|item| item.size).unwrap_or(1).max(1);
+
+    div()
+        .id("disk-usage-scroll")
+        .size_full()
+        .overflow_y_scroll()
+        .p_5()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .child(
+            div()
+                .flex()
+                .items_end()
+                .gap_3()
+                .child(
+                    div()
+                        .font_family(theme::DISPLAY_FONT)
+                        .text_size(px(theme::FONT_DISPLAY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(format_bytes(scan.total)),
+                )
+                .child(
+                    div()
+                        .pb_1()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format!(
+                            "{} files · {} folders · {} ms",
+                            scan.files,
+                            scan.dirs,
+                            scan.elapsed.as_millis()
+                        )),
+                ),
+        )
+        .when(scan.truncated, |body| {
+            body.child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::AMBER))
+                    .child("Scan hit the entry limit; sizes below that point are partial."),
+            )
+        })
+        .when(scan.errors > 0, |body| {
+            body.child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::ROSE))
+                    .child(format!("{} items could not be read", scan.errors)),
+            )
+        })
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .child(group_label("LARGEST ITEMS"))
+                .children(items.iter().map(|item| {
+                    let ratio = item.size as f32 / max as f32;
+                    div()
+                        .h(px(34.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .child(icons::icon(
+                            if item.is_dir { icons::FOLDER } else { icons::FILE },
+                            14.,
+                            if item.is_dir { theme::AMBER } else { theme::SLATE },
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_UI))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child(item.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(item.path.clone()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .w(px(120.))
+                                .flex_none()
+                                .flex()
+                                .flex_col()
+                                .items_end()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .font_features(ui::tnum())
+                                        .text_size(px(theme::FONT_META))
+                                        .text_color(rgb(theme::MUTED))
+                                        .child(format_bytes(item.size)),
+                                )
+                                .child(
+                                    div()
+                                        .h(px(3.))
+                                        .w_full()
+                                        .rounded_full()
+                                        .bg(rgba(0xffffff0f))
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .rounded_full()
+                                                .bg(rgb(theme::ACCENT))
+                                                .w(relative(ratio)),
+                                        ),
+                                ),
+                        )
+                })),
+        )
+        .into_any_element()
 }
 
 fn quick_look_body(entry: &EntryInfo) -> QuickLookBody {
