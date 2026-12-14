@@ -1347,6 +1347,55 @@ impl ExplorerApp {
             )
     }
 
+    fn folder_heading(&self) -> Div {
+        let title = self.tab().title.clone();
+        let (count, size) = self
+            .tab()
+            .listing
+            .as_ref()
+            .map(|listing| {
+                let size: u64 = listing
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.kind == EntryKind::File)
+                    .map(|entry| entry.size)
+                    .sum();
+                (listing.entries.len(), size)
+            })
+            .unwrap_or((0, 0));
+        div()
+            .flex_none()
+            .flex()
+            .items_end()
+            .gap_3()
+            .px_3()
+            .pt_3()
+            .pb_1()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .font_family(theme::DISPLAY_FONT)
+                            .text_size(px(theme::FONT_HEADLINE))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .truncate()
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!("{count} items · {}", format_bytes(size))),
+                    ),
+            )
+    }
+
     fn filter_chips(&mut self, cx: &mut Context<Self>) -> Div {
         let mut row = div()
             .flex_none()
@@ -2609,6 +2658,7 @@ impl ExplorerApp {
         if self.name_edit.is_some() {
             pane = pane.child(self.name_edit_row());
         }
+        pane = pane.child(self.folder_heading());
         pane = pane.child(self.filter_chips(cx));
 
         match self.view {

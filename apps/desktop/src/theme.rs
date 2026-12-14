@@ -90,6 +90,8 @@ pub const FONT_UI: f32 = 13.;
 pub const FONT_BODY: f32 = 14.;
 /// Inspector titles and empty-state headings.
 pub const FONT_TITLE: f32 = 16.;
+/// Folder headlines above a view.
+pub const FONT_HEADLINE: f32 = 24.;
 /// Big numbers and hero moments.
 pub const FONT_DISPLAY: f32 = 32.;
 
