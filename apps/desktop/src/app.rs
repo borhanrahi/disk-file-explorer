@@ -224,6 +224,16 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn select_edge(&mut self, first: bool, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let index = if first { 0 } else { self.visible.len() - 1 };
+        self.selected = Some(self.visible[index].path.clone());
+        self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        cx.notify();
+    }
+
     fn open_entry(&mut self, entry: EntryInfo, cx: &mut Context<Self>) {
         if entry.kind == EntryKind::Directory {
             self.navigate(entry.path, cx);
@@ -544,6 +554,11 @@ impl ExplorerApp {
             "right" if modifiers.alt => self.forward(cx),
             "up" => self.move_selection(-1, cx),
             "down" => self.move_selection(1, cx),
+            "pageup" => self.move_selection(-10, cx),
+            "pagedown" => self.move_selection(10, cx),
+            "home" => self.select_edge(true, cx),
+            "end" => self.select_edge(false, cx),
+            "backspace" => self.up(cx),
             "enter" => self.open_selected(cx),
             "escape" => {
                 self.selected = None;
