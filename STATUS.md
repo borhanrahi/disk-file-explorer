@@ -3,7 +3,6 @@
 What actually exists in the tree today, what is half-built, and what still needs code.
 
 Last verified: `cargo check --workspace` passes on the whole workspace.
-
 ## Shipping
 
 ### Explorer shell (native GPUI)
@@ -35,22 +34,25 @@ Every item in the README claim is implemented, not stubbed:
 ### Disk analyzer
 
 - `crates/vfs/src/scan.rs` walks a folder tree without following links and
-  parallelizes the top-level folders; there is no entry cap - each folder's child
-  list is trimmed incrementally so huge folders stay bounded.
+  parallelizes child folders at every level; there is no entry cap - each folder's
+  child list is trimmed incrementally so huge folders stay bounded.
 - `components/disk_usage.rs` keeps the quick modal: total size, stacked bar and the
   12 largest items.
-- `components/disk_analyzer.rs` is the full page: folder table, extension breakdown,
-  treemap, sunburst, largest files, junk presets, snapshot save/diff, and an
-  admin-restart offer only when a drive cannot be read.
+- `components/disk_analyzer.rs` is the full page: drive pills with free space,
+  folder table, extension breakdown, treemap, sunburst, largest files, junk presets,
+  snapshot save/diff, and an admin offer only when a drive really cannot be read.
 - The `$MFT` fast path (`crates/vfs/src/mft.rs`) reads the whole table for drive
-  roots when the process is elevated, with the recursive walk as fallback.
-  Measured on `C:\`: 1.54M files, 329k folders, 215 GB in ~3.6 s - disk-bound, the
-  warm run costs the same because the table is several GB. Folder scans stay
-  sub-second, and results are cached, so revisits are instant.
+  roots when the process is elevated, with the recursive walk as fallback. Measured
+  on this machine: `C:\` (SSD, 1.54M files, 329k folders, 215.5 GB) in ~1.3-3 s
+  depending on cache state; `F:\` (HDD, 2M files, 206 GB) in 33 s - WizTree needs
+  39 s on the same drive. Disk-bound on HDDs by nature.
+- Folder walks are fully parallel: `C:\Users\...` with 1.15M files went from 4.67 s
+  to 1.93 s.
 - The scan index (`crates/vfs/src/cache.rs`) keeps the last `$MFT` tree on disk with
-  the NTFS USN journal position. It is reused only when the journal proves the
-  volume is unchanged, and dropped otherwise - applying journal deltas to the
-  stored tree, instead of requiring a completely quiet volume, is the next step.
+  the NTFS USN journal position. It is reused when the journal is unchanged, or for
+  up to 5 minutes when it moved. **Needs more testing**: journal deltas are not
+  applied to the stored tree yet, so a busy drive still falls back to a full scan
+  after the grace period, and a reused index can be minutes stale.
 
 ### Storage & cleanup
 
@@ -75,11 +77,24 @@ Every item in the README claim is implemented, not stubbed:
 
 - **Archive VFS** - browse `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting also create suppoort for extrat them.
 - **Media engine** - hardware-decoded playback, waveform scrubber, PiP.
-- **WizTree-class $MFT parsing** - raw NTFS `$MFT`, USN journal watcher, snapshots.
-- **GPU visualizations** - treemap and sunburst over the real scan.
+- **Incremental scan index** - apply USN journal deltas to the stored tree instead of
+  rescanning once the 5-minute grace expires (the `$MFT` read and snapshots exist).
+- **Richer visualizations** - treemap drill-down and an animated sunburst (the first
+  treemap and canvas sunburst exist).
 - **Windows shell integration** - native context menus, drag & drop, `IFileOperation`,
   undo history, properties dialog.
 - **Bulk rename / "set as default file manager"**.
+
+## Needs testing
+
+- Scan index reuse: a cached drive reopens instantly, and rescans after edits (both
+  the journal-match and the TTL path).
+- Admin restart: UAC approve and cancel on debug and release; the old window closes
+  itself once the elevated one starts.
+- Right-click target menu from the analyzer and storage pages (Open, new tab,
+  rename, delete, properties).
+- Junk cleanup: selection totals, Proceed, locked files skipped.
+- Duplicate delete: the first copy is kept, the rest go to the Recycle Bin.
 
 ## Architecture
 
