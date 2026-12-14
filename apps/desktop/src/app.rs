@@ -1771,6 +1771,7 @@ impl ExplorerApp {
                 .items_center()
                 .gap_2()
                 .cursor_pointer()
+                .font_weight(FontWeight::MEDIUM)
                 .text_size(px(theme::FONT_UI))
                 .text_color(if is_active {
                     rgb(theme::TEXT)
@@ -3279,6 +3280,7 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
                 .min_w_0()
                 .truncate()
                 .text_size(px(theme::FONT_BODY))
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(if entry.hidden {
                     rgb(theme::DIM)
                 } else {
@@ -3337,6 +3339,7 @@ fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
         .items_center()
         .gap_2()
         .cursor_pointer()
+        .font_weight(FontWeight::MEDIUM)
         .text_size(px(theme::FONT_UI))
         .text_color(if active {
             rgb(theme::TEXT)
