@@ -2546,7 +2546,7 @@ impl ExplorerApp {
                                     .h(px(4.))
                                     .w_full()
                                     .rounded_full()
-                                    .bg(rgba(0xffffff0f))
+                                    .bg(rgba(theme::TRACK))
                                     .child(
                                         div()
                                             .h_full()
@@ -3889,7 +3889,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                         .w_full()
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(rgba(0xffffff0f))
+                        .bg(rgba(theme::TRACK))
                         .flex()
                         .children(segments.iter().map(|(_, size, color)| {
                             div()
@@ -4008,7 +4008,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                                         .h(px(3.))
                                         .w_full()
                                         .rounded_full()
-                                        .bg(rgba(0xffffff0f))
+                                        .bg(rgba(theme::TRACK))
                                         .child(
                                             div()
                                                 .h_full()

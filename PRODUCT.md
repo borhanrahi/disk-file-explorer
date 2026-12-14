@@ -32,7 +32,7 @@ precise details: one accent, honest icons, calm surfaces.
 
 ## Assumptions
 
-- Dark theme first; light theme later.
+- Light workspace first (Kestrel v3); dark theme later.
 - English UI first.
 - The reference the owner shared (a modern Windows file manager) is a quality bar, not a layout
   to copy.

@@ -1,53 +1,61 @@
 # DESIGN
 
-## World: Graphite Workspace
+## World: Kestrel v3
 
-A precision desktop tool, not a marketing page. Neutral graphite surfaces, hairline borders,
-one signal-blue accent, and color only where it carries meaning (file types, drive health).
-Density like a code editor, hierarchy like an OS file manager.
+A 100% Rust, cross-platform desktop suite on GPUI-CE: file manager, `$MFT` disk
+analyzer, archive VFS, media engine, quick look and deep uninstaller. The v3 shell is
+an uncluttered two-column workspace - a soft lavender sidebar and a wide white canvas -
+finished with a floating bottom dock.
 
-## Tokens
+## Surfaces
 
-Surfaces: `#08080a` app backdrop, `#0a0a0d` sidebar/details rail, `#0d0d10` window chrome,
-`#141418` raised controls, `#17171c` floating surfaces. Borders are white at 4-9% opacity.
-Text: `#f4f4f6` primary, `#d2d2d8` secondary, `#9b9ba5` muted, `#71717b` dim, `#4e4e57` faint.
+Whisper-soft lavender neutrals carry the hierarchy; heavy borders do not.
 
-Accent: `#5b8dff` (signal blue), soft `#a8c7ff`. Semantic file tints: amber folders, pink
-images, violet video, cyan audio, orange archives, emerald code/data, rose PDF, slate
-binaries - always as an icon tint on a 7% wash, never as a brand gradient.
+- Backdrop `#F1EEF9`, window/sidebar `#F5F4FB`, main canvas `#FFFFFF`.
+- Controls `#FFFFFF`, hover `#E8E7F2`, recessed tracks at 8% ink.
+- Text `#1E1F26` primary, `#2F3038` secondary, `#505262` muted, `#6B6D7A` dim,
+  `#8B8D9B` faint.
+- Accent `#4251B8` (periwinkle-indigo), on-accent white, container `#E4E8FF`.
+- Category pastels: folder amber `#FCE7A2`, periwinkle `#E1E6FC`, rose `#FCE2E6`,
+  mint `#D5F4DA`, each with a dark on-color for text and glyphs.
 
-Type scale (px): 9.5 micro (key caps, badges, status), 10.5 label (section headers, metadata
-keys), 11.5 meta (dates, kinds, hints), 12.5 UI (tabs, breadcrumbs, controls), 13.5 body
-(file names, palette rows), 15.5 title (inspector and empty-state headings).
-Segoe UI Variable Text on Windows, SF Pro Text on macOS, Inter elsewhere; the Display cut is
-used for titles. Cascadia Mono / SF Mono / JetBrains Mono for paths and numbers. Weights:
-regular body, medium controls, semibold headings and active items. Tabular numerals (`tnum`)
-on every date, size and count.
+## Type
 
-Geometry: 8px rhythm. Rails 248 (sidebar) and 320 (details). Rows 38, header 32, tabs 40/30,
-address bar 48, command bar 44, status bar 30. Radii 12 (floating), 10 (cards), 8 (inputs,
-tabs), 6 (buttons, rows), 4 (keys), full (badges). No concentric violation: inner radius =
-outer − padding.
+| Token | px | Use |
+| --- | --- | --- |
+| display | 34 | Directory title |
+| headline | 18 | Section headings |
+| title | 15 | Card and inspector titles |
+| body | 14 | File names, palette rows |
+| ui | 13 | Tabs, breadcrumbs, controls |
+| meta | 12 | Dates, kinds, hints |
+| tiny | 11 | Badges, key caps, status |
 
-Icons: Solar (Linear), embedded as SVG, 13-18px in chrome, 26px in list badges, 38px on grid
-cards, 56px in the details preview.
+Instrument Sans for interface text, Mulish for display headings, Source Code Pro for
+paths, sizes and `$MFT` values (falling back to Segoe UI Variable on Windows until the
+fonts are embedded). Tabular numerals on every count, date and byte size.
 
-## Layout
+## Geometry
 
-Native OS titlebar, then three bands: tab strip (40), address bar (48: history, breadcrumbs,
-search), command bar (44: sort, view, hidden, refresh, palette, details). Body is sidebar
-(248) + file pane + details (320, collapsible with a spring). Status bar (30).
+Spacing follows a 4 px rhythm with 8/12/16/24 gutters. Radii: 8 controls, 12 rows and
+inputs, 16 cards, 20 canvas, full for pills, tabs, chips and dock buttons. The sidebar is
+224 px; rows 40 px; the chrome bands are 52/52/48 with a 32 px status line.
+
+## Icons
+
+Solar Icon Set (Linear), embedded as SVG masks and tinted by text color. 13-18 px in
+chrome, 26 px in list badges, 38 px on cards. Never unicode glyphs as icons.
 
 ## Motion
 
-Micro-transitions 120ms on color only; the details pane opens with a spring (`320, 24`);
-the palette fades and lifts 8px over 180ms. Nothing bounces without a reason. Respect
-reduced motion.
+100 ms ease-out for hover and press, 180 ms cubic-bezier(0.2, 0, 0, 1) for surfaces.
+The inspector springs open; the palette lifts 8 px and fades. Respect reduced motion.
 
 ## Rules
 
 - No gradients as brand, no glow, no glassmorphism.
-- No unicode glyphs as icons.
-- No nested cards, no one-sided accent bars on rounded boxes.
-- Hover and selection are full-width tints with a complete border, not a side stripe.
-- Every number is tabular; every control has hover, active and focus states.
+- No nested cards and no one-sided accent bars on rounded boxes.
+- Hover and selection are full-width tints with a complete border, never a side stripe.
+- Every control has hover, active and focus states; every number is tabular.
+- Pastel colors are category signals (folder amber, disk amber, media rose, builds
+  mint), not decoration.
