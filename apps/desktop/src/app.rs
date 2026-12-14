@@ -2806,6 +2806,20 @@ impl ExplorerApp {
                     let path = entry.path.clone();
                     let opened = entry.clone();
                     let color = ui::entry_color(&entry);
+                    let is_dir = entry.kind == EntryKind::Directory;
+                    let (folder_bg, ink) = if is_dir {
+                        const PASTELS: [(u32, u32); 4] = [
+                            (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
+                            (theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE),
+                            (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE),
+                            (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
+                        ];
+                        let slot =
+                            entry.name.bytes().map(usize::from).sum::<usize>() % PASTELS.len();
+                        PASTELS[slot]
+                    } else {
+                        (0, color)
+                    };
                     let meta = if entry.kind == EntryKind::Directory {
                         "Folder".to_string()
                     } else {
@@ -2827,15 +2841,25 @@ impl ExplorerApp {
                             .border_color(if is_selected {
                                 rgba(theme::accent_alpha(0x66))
                             } else {
-                                rgba((color << 8) | 0x24)
+                                rgba((ink << 8) | 0x24)
                             })
-                            .bg(rgba((color << 8) | 0x10))
-                            .when(is_selected, |tile| tile.bg(rgba(theme::SELECTED)))
+                            .bg(if is_dir {
+                                rgb(folder_bg)
+                            } else {
+                                rgba((color << 8) | 0x10)
+                            })
+                            .when(is_selected && !is_dir, |tile| {
+                                tile.bg(rgba(theme::SELECTED))
+                            })
                             .when(!is_selected, |tile| {
-                                tile.hover(|style| {
+                                tile.hover(move |style| {
                                     style
-                                        .bg(rgba((color << 8) | 0x1c))
-                                        .border_color(rgba((color << 8) | 0x40))
+                                        .bg(if is_dir {
+                                            rgb(folder_bg)
+                                        } else {
+                                            rgba((color << 8) | 0x1c)
+                                        })
+                                        .border_color(rgba((ink << 8) | 0x40))
                                 })
                             })
                             .cursor_pointer()
@@ -2885,8 +2909,8 @@ impl ExplorerApp {
                                             .flex()
                                             .items_center()
                                             .justify_center()
-                                            .bg(rgba((color << 8) | 0x24))
-                                            .child(icons::icon(ui::entry_icon(&entry), 18., color)),
+                                            .bg(rgba((ink << 8) | 0x24))
+                                            .child(icons::icon(ui::entry_icon(&entry), 18., ink)),
                                     )
                                     .child(
                                         div()
@@ -2899,7 +2923,7 @@ impl ExplorerApp {
                                             .child(icons::icon(
                                                 icons::CHEVRON_RIGHT,
                                                 13.,
-                                                theme::FAINT,
+                                                if is_dir { ink } else { theme::FAINT },
                                             )),
                                     ),
                             )
@@ -2913,7 +2937,11 @@ impl ExplorerApp {
                                         div()
                                             .text_size(px(theme::FONT_BODY))
                                             .font_weight(FontWeight::MEDIUM)
-                                            .text_color(rgb(theme::TEXT))
+                                            .text_color(if is_dir {
+                                                rgb(ink)
+                                            } else {
+                                                rgb(theme::TEXT)
+                                            })
                                             .truncate()
                                             .child(entry.name.clone()),
                                     )
@@ -2921,7 +2949,12 @@ impl ExplorerApp {
                                         div()
                                             .truncate()
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(if is_dir {
+                                                rgb(ink)
+                                            } else {
+                                                rgb(theme::FAINT)
+                                            })
+                                            .when(is_dir, |text| text.opacity(0.8))
                                             .child(meta),
                                     ),
                             ),
