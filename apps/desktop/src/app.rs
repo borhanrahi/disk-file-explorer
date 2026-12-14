@@ -33,6 +33,7 @@ enum PaletteCommand {
     Cut,
     Paste,
     QuickLook,
+    Terminal,
 }
 
 #[derive(Clone)]
@@ -665,6 +666,13 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn open_terminal(&mut self, cx: &mut Context<Self>) {
+        let path = self.current_path();
+        open_terminal_at(&path);
+        self.notice = Some(format!("Opened a terminal in {path}"));
+        cx.notify();
+    }
+
     fn open_quick_look(&mut self, cx: &mut Context<Self>) {
         let Some(entry) = self.selected_entry().cloned() else {
             return;
@@ -924,6 +932,12 @@ impl ExplorerApp {
             command: PaletteCommand::QuickLook,
         });
         items.push(PaletteItem {
+            label: "Open terminal here".into(),
+            hint: "Ctrl Shift T".into(),
+            icon: icons::TERMINAL,
+            command: PaletteCommand::Terminal,
+        });
+        items.push(PaletteItem {
             label: if self.show_hidden {
                 "Hide hidden files".into()
             } else {
@@ -1016,6 +1030,7 @@ impl ExplorerApp {
                 PaletteCommand::Cut => self.copy_selection(true, cx),
                 PaletteCommand::Paste => self.paste(cx),
                 PaletteCommand::QuickLook => self.open_quick_look(cx),
+                PaletteCommand::Terminal => self.open_terminal(cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -1162,6 +1177,7 @@ impl ExplorerApp {
         if mod_key {
             match key {
                 "n" if modifiers.shift => self.new_folder(cx),
+                "t" if modifiers.shift => self.open_terminal(cx),
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),
                 "v" => self.paste(cx),
@@ -2818,6 +2834,38 @@ fn empty_details() -> Div {
                 .text_color(rgb(theme::FAINT))
                 .child("Select a file or folder to inspect it."),
         )
+}
+
+fn open_terminal_at(path: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let mut command = std::process::Command::new("wt");
+        command.arg("-d").arg(path);
+        if command.spawn().is_err() {
+            let _ = std::process::Command::new("powershell")
+                .arg("-NoExit")
+                .arg("-Command")
+                .arg(format!(
+                    "Set-Location -LiteralPath '{}'",
+                    path.replace('\'', "''")
+                ))
+                .spawn();
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open")
+            .arg("-a")
+            .arg("Terminal")
+            .arg(path)
+            .spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("x-terminal-emulator")
+            .current_dir(path)
+            .spawn();
+    }
 }
 
 fn quick_look_body(entry: &EntryInfo) -> QuickLookBody {
