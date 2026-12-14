@@ -2687,10 +2687,6 @@ impl ExplorerApp {
                 }),
             );
 
-        if self.palette_open {
-            return pane.child(self.palette(cx));
-        }
-
         if let Some(error) = self.tab().error.clone() {
             return pane.child(empty_state(
                 icons::SHIELD_ALERT,
@@ -3548,11 +3544,13 @@ impl ExplorerApp {
 
         div()
             .id("palette-screen")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
             .size_full()
             .flex()
             .justify_center()
-            .items_start()
-            .pt(px(64.))
+            .items_center()
             .bg(rgba(theme::SCRIM))
             .child(panel)
     }
@@ -3653,6 +3651,9 @@ impl Render for ExplorerApp {
             })
             .when(self.quick_look.is_some(), |root| {
                 root.child(deferred(self.quick_look_view(cx)))
+            })
+            .when(self.palette_open, |root| {
+                root.child(deferred(self.palette(cx)))
             })
     }
 }
