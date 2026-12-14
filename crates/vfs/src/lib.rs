@@ -7,6 +7,7 @@
 pub mod drives;
 pub mod local;
 pub mod locations;
+pub mod scan;
 
 use std::io::Read;
 use std::path::Path;
@@ -16,6 +17,7 @@ use dfe_core::{DirListing, EntryInfo};
 pub use drives::list_drives;
 pub use local::LocalVfs;
 pub use locations::{home_path, known_locations};
+pub use scan::{ScanNode, ScanResult, scan};
 
 /// Anything that can be browsed like a folder.
 pub trait VfsProvider: Send + Sync {
