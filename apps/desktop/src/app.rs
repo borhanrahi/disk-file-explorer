@@ -2753,7 +2753,7 @@ impl ExplorerApp {
                     .p_4()
                     .flex()
                     .flex_wrap()
-                    .gap_1p5();
+                    .gap_3();
                 for (index, entry) in entries.iter().enumerate() {
                     let entry = entry.clone();
                     let is_selected = selection.iter().any(|path| path == &entry.path);
@@ -2761,6 +2761,7 @@ impl ExplorerApp {
                     let menu_weak = weak.clone();
                     let path = entry.path.clone();
                     let opened = entry.clone();
+                    let color = ui::entry_color(&entry);
                     let meta = if entry.kind == EntryKind::Directory {
                         "Folder".to_string()
                     } else {
@@ -2774,27 +2775,31 @@ impl ExplorerApp {
                     grid = grid.child(
                         div()
                             .id(("tile", index))
-                            .w(px(128.))
-                            .h(px(116.))
-                            .p_2()
+                            .w(px(176.))
+                            .h(px(136.))
+                            .p_3()
                             .rounded(px(theme::RADIUS_LG))
                             .border_1()
                             .border_color(if is_selected {
-                                rgba(theme::accent_alpha(0x4d))
+                                rgba(theme::accent_alpha(0x66))
                             } else {
-                                rgba(0x00000000)
+                                rgba((color << 8) | 0x24)
                             })
+                            .bg(rgba((color << 8) | 0x10))
                             .when(is_selected, |tile| tile.bg(rgba(theme::SELECTED)))
                             .when(!is_selected, |tile| {
-                                tile.hover(|style| style.bg(rgba(theme::HOVER)))
+                                tile.hover(|style| {
+                                    style
+                                        .bg(rgba((color << 8) | 0x1c))
+                                        .border_color(rgba((color << 8) | 0x40))
+                                })
                             })
                             .cursor_pointer()
                             .active(|style| style.opacity(0.85))
                             .flex()
                             .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap_1p5()
+                            .justify_between()
+                            .gap_2()
                             .on_click(move |event: &ClickEvent, _window, cx| {
                                 weak.update(cx, |this, cx| {
                                     this.select_click(index, path.clone(), event.modifiers());
@@ -2824,24 +2829,57 @@ impl ExplorerApp {
                                     cx.stop_propagation();
                                 },
                             )
-                            .child(ui::entry_badge(&entry, 40.))
                             .child(
                                 div()
-                                    .w_full()
-                                    .text_center()
-                                    .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::TEXT))
-                                    .truncate()
-                                    .child(entry.name.clone()),
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .child(
+                                        div()
+                                            .size(px(38.))
+                                            .rounded_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .bg(rgba((color << 8) | 0x24))
+                                            .child(icons::icon(ui::entry_icon(&entry), 18., color)),
+                                    )
+                                    .child(
+                                        div()
+                                            .size(px(24.))
+                                            .rounded_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .opacity(0.6)
+                                            .child(icons::icon(
+                                                icons::CHEVRON_RIGHT,
+                                                13.,
+                                                theme::FAINT,
+                                            )),
+                                    ),
                             )
                             .child(
                                 div()
-                                    .w_full()
-                                    .text_center()
-                                    .truncate()
-                                    .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
-                                    .child(meta),
+                                    .flex()
+                                    .flex_col()
+                                    .gap_0p5()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .text_size(px(theme::FONT_BODY))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(theme::TEXT))
+                                            .truncate()
+                                            .child(entry.name.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::FAINT))
+                                            .child(meta),
+                                    ),
                             ),
                     );
                 }
