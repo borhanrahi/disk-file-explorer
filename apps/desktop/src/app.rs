@@ -251,6 +251,8 @@ pub struct ExplorerApp {
     scan: Option<ScanResult>,
     scan_task: Option<Task<()>>,
     scan_cache: HashMap<String, ScanResult>,
+    elevate_prompt: bool,
+    elevate_asked: bool,
     watch_task: Option<Task<()>>,
     snapshot: Option<Snapshot>,
     path_editing: bool,
@@ -329,6 +331,8 @@ impl ExplorerApp {
             scan: None,
             scan_task: None,
             scan_cache: HashMap::new(),
+            elevate_prompt: false,
+            elevate_asked: false,
             watch_task: None,
             snapshot: None,
             path_editing: false,
@@ -873,6 +877,7 @@ impl ExplorerApp {
         self.context_menu = None;
         self.quick_look = None;
         self.scan_open = false;
+        self.elevate_prompt = false;
         self.junk_selected.clear();
         if page == AppPage::Uninstaller {
             self.ensure_apps();
@@ -1102,6 +1107,9 @@ impl Render for ExplorerApp {
             })
             .when(self.scan_open, |root| {
                 root.child(deferred(self.disk_usage_view(cx)))
+            })
+            .when(self.elevate_prompt, |root| {
+                root.child(deferred(self.elevate_modal(cx)))
             })
             .when(self.context_menu.is_some(), |root| {
                 root.child(deferred(self.context_menu_view(cx)))

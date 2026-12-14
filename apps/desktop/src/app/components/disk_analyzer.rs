@@ -29,6 +29,21 @@ impl ExplorerApp {
         self.set_page(AppPage::DiskAnalyzer, cx);
         self.start_scan(cx);
         self.start_junk_scan(cx);
+        self.maybe_offer_elevation(cx);
+    }
+
+    /// Once per session, offer the elevated restart when the analyzer lands on
+    /// a drive root this process cannot read.
+    fn maybe_offer_elevation(&mut self, cx: &mut Context<Self>) {
+        if self.elevate_asked || self.page != AppPage::DiskAnalyzer {
+            return;
+        }
+        let path = self.current_path();
+        if dfe_vfs::is_drive_root(&path) && !dfe_vfs::has_volume_access(&path) {
+            self.elevate_asked = true;
+            self.elevate_prompt = true;
+            cx.notify();
+        }
     }
 
     pub(crate) fn disk_analyzer_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -172,7 +187,7 @@ impl ExplorerApp {
             )
             .child(
                 ui::pill_button(
-                    "elevate-restart",
+                    "elevate-banner",
                     "Restart as administrator",
                     icons::SHIELD_ALERT,
                 )
@@ -180,11 +195,113 @@ impl ExplorerApp {
             )
     }
 
+    /// The modal version of the offer, shown once when the analyzer opens on a
+    /// drive without admin rights.
+    pub(crate) fn elevate_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("elevate-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.elevate_prompt = false;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .id("elevate-panel")
+                    .w(px(470.))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_lg()
+                    .p_5()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .size(px(32.))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .bg(rgb(theme::FOLDER_AMBER))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(icons::icon(
+                                        icons::SHIELD_ALERT,
+                                        16.,
+                                        theme::ON_FOLDER_AMBER,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_HEADLINE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child("Read this drive with $MFT?"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::MUTED))
+                            .child("The analyzer can read the NTFS Master File Table directly: every file, hidden and system ones included, in seconds. That needs administrator rights."),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child("Without them the drive is walked folder by folder - slower, and protected system files are skipped."),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .pt_2()
+                            .child(div().flex_1())
+                            .child(
+                                ui::pill_button("elevate-continue", "Continue without", icons::X)
+                                    .on_click(cx.listener(
+                                        |this, _: &ClickEvent, _, cx| {
+                                            this.elevate_prompt = false;
+                                            cx.notify();
+                                        },
+                                    )),
+                            )
+                            .child(
+                                ui::pill_button(
+                                    "elevate-restart",
+                                    "Restart as administrator",
+                                    icons::SHIELD_ALERT,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _: &ClickEvent, _, cx| this.restart_elevated(cx),
+                                )),
+                            ),
+                    ),
+            )
+    }
+
     fn restart_elevated(&mut self, cx: &mut Context<Self>) {
         let target = format!("\"{}\"", self.current_path());
         if dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target]) {
+            // One window only: the elevated instance replaces this one.
             cx.quit();
         } else {
+            self.elevate_prompt = false;
             self.notice = Some("Administrator restart was cancelled".to_string());
             cx.notify();
         }
@@ -337,6 +454,7 @@ impl ExplorerApp {
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate(mount.clone(), cx);
+                        this.maybe_offer_elevation(cx);
                         this.start_scan(cx);
                     }))
                     .child(letter)

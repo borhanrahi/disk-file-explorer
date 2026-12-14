@@ -12,6 +12,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use rayon::prelude::*;
+
 use crate::scan::{FileStat, ScanNode, ScanResult};
 
 const MFT_RECORD_SIZE: usize = 1024;
@@ -87,6 +89,23 @@ pub fn drive_root(path: &str) -> Option<String> {
     Some(path[..2].to_ascii_uppercase())
 }
 
+/// True when a raw volume handle can be opened for this drive root. Opening
+/// one needs administrator rights on Windows.
+pub fn has_volume_access(path: &str) -> bool {
+    #[cfg(windows)]
+    {
+        let Some(drive) = drive_root(path) else {
+            return false;
+        };
+        std::fs::File::open(format!("\\\\.\\{drive}")).is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn parse_boot_sector(bytes: &[u8]) -> Option<BootInfo> {
     if bytes.len() < 0x38 || &bytes[3..11] != b"NTFS    " {
         return None;
@@ -105,17 +124,19 @@ fn parse_boot_sector(bytes: &[u8]) -> Option<BootInfo> {
 }
 
 /// Undo the update sequence array: the check value at the end of every sector
-/// is replaced by the original bytes.
+/// is replaced by the original bytes. Works in place, no allocation.
 fn apply_fixups(bytes: &mut [u8], sector_size: usize) -> bool {
     if bytes.len() < 8 || sector_size == 0 {
         return false;
     }
     let usa_offset = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
     let usa_count = usize::from(u16::from_le_bytes([bytes[6], bytes[7]]));
-    if usa_count == 0 || usa_offset + usa_count * 2 > bytes.len() {
+    if usa_count == 0 || usa_count > 8 || usa_offset + usa_count * 2 > bytes.len() {
         return false;
     }
-    let usa: Vec<u8> = bytes[usa_offset..usa_offset + usa_count * 2].to_vec();
+    let mut usa = [0u8; 16];
+    usa[..usa_count * 2]
+        .copy_from_slice(&bytes[usa_offset..usa_offset + usa_count * 2]);
     let check = u16::from_le_bytes([usa[0], usa[1]]);
     for index in 1..usa_count {
         let end = index * sector_size;
@@ -224,18 +245,21 @@ fn parse_extents(
             volume.read_exact(&mut chunk).ok()?;
             read_total += want as u64;
             remaining -= want as u64;
-            for record in chunk.chunks_exact(MFT_RECORD_SIZE) {
-                if &record[0..4] != b"FILE" {
-                    records.push(None);
-                    continue;
-                }
-                let mut bytes = record.to_vec();
-                if !apply_fixups(&mut bytes, sector_size) {
-                    records.push(None);
-                    continue;
-                }
-                records.push(parse_record(&bytes));
-            }
+            // Records are independent, so a chunk is parsed in parallel and
+            // collected back in order.
+            let parsed: Vec<Option<Record>> = chunk
+                .par_chunks_mut(MFT_RECORD_SIZE)
+                .map(|record| {
+                    if &record[0..4] != b"FILE" {
+                        return None;
+                    }
+                    if !apply_fixups(record, sector_size) {
+                        return None;
+                    }
+                    parse_record(record)
+                })
+                .collect();
+            records.extend(parsed);
         }
     }
     Some(records)
@@ -278,12 +302,6 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
                 let size = u64::from_le_bytes(value[0x30..0x38].try_into().ok()?);
                 let name_len = usize::from(value[0x40]);
                 let namespace = value[0x41];
-                let units: Vec<u16> = (0..name_len)
-                    .map(|index| {
-                        u16::from_le_bytes([value[0x42 + index * 2], value[0x43 + index * 2]])
-                    })
-                    .collect();
-                let name = String::from_utf16_lossy(&units);
                 let rank = match namespace {
                     1 | 3 => 0,
                     0 => 1,
@@ -293,17 +311,29 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
                     .as_ref()
                     .map(|(best_rank, _)| rank < *best_rank)
                     .unwrap_or(true);
-                if better && !name.is_empty() {
-                    best = Some((
-                        rank,
-                        Record {
-                            parent,
-                            name,
-                            size,
-                            modified,
-                            is_dir,
-                        },
-                    ));
+                // Only build the string when this name actually wins.
+                if better && name_len > 0 {
+                    let units: Vec<u16> = (0..name_len)
+                        .map(|index| {
+                            u16::from_le_bytes([
+                                value[0x42 + index * 2],
+                                value[0x43 + index * 2],
+                            ])
+                        })
+                        .collect();
+                    let name = String::from_utf16_lossy(&units);
+                    if !name.is_empty() {
+                        best = Some((
+                            rank,
+                            Record {
+                                parent,
+                                name,
+                                size,
+                                modified,
+                                is_dir,
+                            },
+                        ));
+                    }
                 }
             }
         }

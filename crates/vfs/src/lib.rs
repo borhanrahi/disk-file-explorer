@@ -34,6 +34,12 @@ pub fn is_drive_root(path: &str) -> bool {
     mft::drive_root(path).is_some()
 }
 
+/// True when this process can read the raw volume for `path`, i.e. it runs
+/// with administrator rights (or the volume is otherwise accessible).
+pub fn has_volume_access(path: &str) -> bool {
+    mft::has_volume_access(path)
+}
+
 /// Anything that can be browsed like a folder.
 pub trait VfsProvider: Send + Sync {
     fn list(&self, path: &str) -> Result<DirListing, VfsError>;
