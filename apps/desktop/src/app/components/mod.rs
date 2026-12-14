@@ -15,3 +15,5 @@ mod command_bar;
 mod sort_menu;
 mod file_heading;
 mod file_list;
+mod palette_items;
+mod keys;

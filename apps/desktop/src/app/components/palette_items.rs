@@ -1,0 +1,218 @@
+//! The commands the palette can run.
+
+use gpui::Context;
+
+use crate::app::{AppPage, ExplorerApp, PaletteCommand, PaletteItem};
+use crate::icons;
+use crate::state::ViewMode;
+use crate::ui;
+
+impl ExplorerApp {
+    pub(crate) fn palette_items(&self) -> Vec<PaletteItem> {
+        let mut items = Vec::new();
+        for location in &self.locations {
+            items.push(PaletteItem {
+                label: location.label.clone(),
+                hint: location.path.clone(),
+                icon: ui::location_icon(&location.id),
+                command: PaletteCommand::Navigate(location.path.clone()),
+            });
+        }
+        for drive in &self.drives {
+            let label = match &drive.label {
+                Some(label) => format!("{} · {}", drive.name, label),
+                None => drive.name.clone(),
+            };
+            items.push(PaletteItem {
+                label,
+                hint: drive.mount_point.clone(),
+                icon: icons::HARD_DRIVE,
+                command: PaletteCommand::Navigate(drive.mount_point.clone()),
+            });
+        }
+        items.push(PaletteItem {
+            label: "New tab".into(),
+            hint: "Ctrl T".into(),
+            icon: icons::PLUS,
+            command: PaletteCommand::NewTab,
+        });
+        items.push(PaletteItem {
+            label: "Close tab".into(),
+            hint: "Ctrl W".into(),
+            icon: icons::X,
+            command: PaletteCommand::CloseTab,
+        });
+        items.push(PaletteItem {
+            label: "Refresh folder".into(),
+            hint: "F5".into(),
+            icon: icons::ROTATE_CW,
+            command: PaletteCommand::Refresh,
+        });
+        items.push(PaletteItem {
+            label: "Rename selected".into(),
+            hint: "F2".into(),
+            icon: icons::PENCIL,
+            command: PaletteCommand::Rename,
+        });
+        items.push(PaletteItem {
+            label: "New folder".into(),
+            hint: "Ctrl Shift N".into(),
+            icon: icons::PLUS,
+            command: PaletteCommand::NewFolder,
+        });
+        items.push(PaletteItem {
+            label: "Move to Recycle Bin".into(),
+            hint: "Del".into(),
+            icon: icons::TRASH_2,
+            command: PaletteCommand::Delete,
+        });
+        items.push(PaletteItem {
+            label: "Copy selected".into(),
+            hint: "Ctrl C".into(),
+            icon: icons::COPY,
+            command: PaletteCommand::Copy,
+        });
+        items.push(PaletteItem {
+            label: "Cut selected".into(),
+            hint: "Ctrl X".into(),
+            icon: icons::SCISSORS,
+            command: PaletteCommand::Cut,
+        });
+        items.push(PaletteItem {
+            label: "Paste here".into(),
+            hint: "Ctrl V".into(),
+            icon: icons::CORNER_DOWN_LEFT,
+            command: PaletteCommand::Paste,
+        });
+        items.push(PaletteItem {
+            label: "Quick look".into(),
+            hint: "Space".into(),
+            icon: icons::EYE,
+            command: PaletteCommand::QuickLook,
+        });
+        items.push(PaletteItem {
+            label: "Open terminal here".into(),
+            hint: "Ctrl Shift T".into(),
+            icon: icons::TERMINAL,
+            command: PaletteCommand::Terminal,
+        });
+        items.push(PaletteItem {
+            label: "Analyze disk usage".into(),
+            hint: "Ctrl Shift D".into(),
+            icon: icons::HARD_DRIVE,
+            command: PaletteCommand::DiskUsage,
+        });
+        items.push(PaletteItem {
+            label: "Open uninstaller".into(),
+            hint: "Ctrl Shift U".into(),
+            icon: icons::PACKAGE,
+            command: PaletteCommand::Uninstaller,
+        });
+        items.push(PaletteItem {
+            label: if self.show_hidden {
+                "Hide hidden files".into()
+            } else {
+                "Show hidden files".into()
+            },
+            hint: String::new(),
+            icon: if self.show_hidden {
+                icons::EYE
+            } else {
+                icons::EYE_OFF
+            },
+            command: PaletteCommand::ToggleHidden,
+        });
+        items.push(PaletteItem {
+            label: if self.view == ViewMode::List {
+                "Switch to grid view".into()
+            } else {
+                "Switch to list view".into()
+            },
+            hint: String::new(),
+            icon: if self.view == ViewMode::List {
+                icons::LAYOUT_GRID
+            } else {
+                icons::LIST
+            },
+            command: PaletteCommand::ToggleView,
+        });
+        items.push(PaletteItem {
+            label: if self.details_open {
+                "Hide details panel".into()
+            } else {
+                "Show details panel".into()
+            },
+            hint: String::new(),
+            icon: icons::PANEL_RIGHT,
+            command: PaletteCommand::ToggleDetails,
+        });
+        items.push(PaletteItem {
+            label: "Edit path".into(),
+            hint: "Ctrl L".into(),
+            icon: icons::PENCIL,
+            command: PaletteCommand::EditPath,
+        });
+        items.push(PaletteItem {
+            label: "Copy current path".into(),
+            hint: self.current_path(),
+            icon: icons::COPY,
+            command: PaletteCommand::CopyPath,
+        });
+        items
+    }
+
+    pub(crate) fn filtered_palette(&self) -> Vec<PaletteItem> {
+        let query = self.palette_query.trim().to_lowercase();
+        self.palette_items()
+            .into_iter()
+            .filter(|item| {
+                query.is_empty()
+                    || format!("{} {}", item.label, item.hint)
+                        .to_lowercase()
+                        .contains(&query)
+            })
+            .collect()
+    }
+
+    pub(crate) fn run_palette(&mut self, cx: &mut Context<Self>) {
+        let items = self.filtered_palette();
+        if let Some(item) = items.get(self.palette_active).cloned() {
+            match item.command {
+                PaletteCommand::Navigate(path) => self.navigate(path, cx),
+                PaletteCommand::NewTab => self.new_tab(cx),
+                PaletteCommand::CloseTab => self.close_tab(self.active, cx),
+                PaletteCommand::Refresh => self.refresh(cx),
+                PaletteCommand::ToggleHidden => {
+                    self.show_hidden = !self.show_hidden;
+                    self.refresh_visible();
+                }
+                PaletteCommand::ToggleView => {
+                    self.view = match self.view {
+                        ViewMode::List => ViewMode::Grid,
+                        ViewMode::Grid => ViewMode::List,
+                    };
+                }
+                PaletteCommand::ToggleDetails => self.details_open = !self.details_open,
+                PaletteCommand::EditPath => self.begin_path_edit(cx),
+                PaletteCommand::Rename => self.begin_rename(cx),
+                PaletteCommand::NewFolder => self.new_folder(cx),
+                PaletteCommand::Delete => self.delete_selected(cx),
+                PaletteCommand::Copy => self.copy_selection(false, cx),
+                PaletteCommand::Cut => self.copy_selection(true, cx),
+                PaletteCommand::Paste => self.paste(cx),
+                PaletteCommand::QuickLook => self.open_quick_look(cx),
+                PaletteCommand::Terminal => self.open_terminal(cx),
+                PaletteCommand::DiskUsage => self.open_disk_usage(cx),
+                PaletteCommand::Uninstaller => self.set_page(AppPage::Uninstaller, cx),
+                PaletteCommand::CopyPath => {
+                    let path = self.current_path();
+                    self.copy_path(path, cx);
+                }
+            }
+        }
+        self.palette_open = false;
+        self.palette_query.clear();
+        self.palette_active = 0;
+        cx.notify();
+    }
+}

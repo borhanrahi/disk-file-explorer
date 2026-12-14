@@ -1,0 +1,268 @@
+//! Keyboard routing for the shell, edit fields, palette and uninstaller.
+
+use gpui::{Context, KeyDownEvent, Window};
+
+use crate::app::{AppChip, AppPage, ExplorerApp};
+
+impl ExplorerApp {
+    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let key = keystroke.key.as_str();
+        let modifiers = keystroke.modifiers;
+        let mod_key = modifiers.control || modifiers.platform;
+        let typed = keystroke.key_char.clone();
+
+        if self.scan_open {
+            if key == "escape" {
+                self.close_disk_usage(cx);
+            }
+            return;
+        }
+
+        if self.quick_look.is_some() {
+            if key == "escape" || key == "space" {
+                self.quick_look = None;
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.context_menu.is_some() {
+            if key == "escape" {
+                self.context_menu = None;
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.palette_open {
+            match key {
+                "escape" => {
+                    self.palette_open = false;
+                    self.palette_query.clear();
+                }
+                "up" => self.palette_active = self.palette_active.saturating_sub(1),
+                "down" => {
+                    let count = self.filtered_palette().len();
+                    self.palette_active = (self.palette_active + 1).min(count.saturating_sub(1));
+                }
+                "enter" => {
+                    self.run_palette(cx);
+                    return;
+                }
+                "backspace" => {
+                    self.palette_query.pop();
+                    self.palette_active = 0;
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.palette_query.push_str(&ch);
+                            self.palette_active = 0;
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.sort_menu_open {
+            if key == "escape" {
+                self.sort_menu_open = false;
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.name_edit.is_some() {
+            match key {
+                "escape" => self.name_edit = None,
+                "enter" => {
+                    self.commit_name_edit(cx);
+                    return;
+                }
+                "backspace" => {
+                    if let Some(edit) = &mut self.name_edit {
+                        edit.draft.pop();
+                    }
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            if let Some(edit) = &mut self.name_edit {
+                                edit.draft.push_str(&ch);
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.apps_filter_editing {
+            match key {
+                "escape" => {
+                    if self.apps_filter.is_empty() {
+                        self.apps_filter_editing = false;
+                    } else {
+                        self.apps_filter.clear();
+                    }
+                }
+                "enter" => self.apps_filter_editing = false,
+                "backspace" => {
+                    self.apps_filter.pop();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.apps_filter.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.path_editing {
+            match key {
+                "escape" => self.path_editing = false,
+                "enter" => {
+                    self.commit_path(cx);
+                    return;
+                }
+                "backspace" => {
+                    self.path_draft.pop();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.path_draft.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.filter_editing {
+            match key {
+                "escape" => {
+                    if self.filter.is_empty() {
+                        self.filter_editing = false;
+                    } else {
+                        self.filter.clear();
+                        self.refresh_visible();
+                    }
+                }
+                "enter" => self.filter_editing = false,
+                "backspace" => {
+                    self.filter.pop();
+                    self.refresh_visible();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.filter.push_str(&ch);
+                            self.refresh_visible();
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if mod_key {
+            match key {
+                "n" if modifiers.shift => self.new_folder(cx),
+                "t" if modifiers.shift => self.open_terminal(cx),
+                "d" if modifiers.shift => self.open_disk_usage(cx),
+                "u" if modifiers.shift => self.set_page(AppPage::Uninstaller, cx),
+                "c" => self.copy_selection(false, cx),
+                "x" => self.copy_selection(true, cx),
+                "v" => self.paste(cx),
+                "k" => {
+                    self.palette_open = true;
+                    self.palette_query.clear();
+                    self.palette_active = 0;
+                }
+                "t" => self.new_tab(cx),
+                "tab" => self.cycle_tab(if modifiers.shift { -1 } else { 1 }, cx),
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
+                    if let Ok(number) = key.parse::<usize>() {
+                        let index = if number == 9 {
+                            self.tabs.len().saturating_sub(1)
+                        } else {
+                            number - 1
+                        };
+                        self.activate_tab(index, cx);
+                    }
+                }
+                "w" => self.close_tab(self.active, cx),
+                "l" => self.begin_path_edit(cx),
+                "f" => {
+                    self.filter_editing = true;
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
+
+        if self.page == AppPage::Uninstaller {
+            match key {
+                "up" => self.move_app_selection(-1, cx),
+                "down" => self.move_app_selection(1, cx),
+                "escape" => {
+                    self.apps_filter.clear();
+                    self.apps_filter_editing = false;
+                    self.apps_chip = AppChip::All;
+                    cx.notify();
+                }
+                _ => {}
+            }
+            return;
+        }
+
+        match key {
+            "up" if modifiers.alt => self.up(cx),
+            "left" if modifiers.alt => self.back(cx),
+            "right" if modifiers.alt => self.forward(cx),
+            "up" => self.move_selection(-1, cx),
+            "down" => self.move_selection(1, cx),
+            "pageup" => self.move_selection(-10, cx),
+            "pagedown" => self.move_selection(10, cx),
+            "home" => self.select_edge(true, cx),
+            "end" => self.select_edge(false, cx),
+            "backspace" => self.up(cx),
+            "space" => self.open_quick_look(cx),
+            "enter" => self.open_selected(cx),
+            "escape" => {
+                self.clear_selection();
+                cx.notify();
+            }
+            "f2" => self.begin_rename(cx),
+            "f5" => self.refresh(cx),
+            "delete" => self.delete_selected(cx),
+            _ => {
+                if !mod_key {
+                    if let Some(ch) = typed {
+                        if ch
+                            .chars()
+                            .next()
+                            .map(|c| c.is_alphanumeric())
+                            .unwrap_or(false)
+                        {
+                            self.jump_to_letter(&ch, cx);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
