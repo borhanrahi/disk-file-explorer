@@ -166,6 +166,34 @@ fn registry_candidates(tokens: &[String], items: &mut Vec<Leftover>, seen: &mut 
 #[cfg(not(windows))]
 fn registry_candidates(_tokens: &[String], _items: &mut Vec<Leftover>, _seen: &mut HashSet<String>) {}
 
+/// Remove one registry key tree. Only accepts keys this scanner produced
+/// (`HKCU\...` or `HKLM\...`).
+#[cfg(windows)]
+pub fn delete_registry_key(path: &str) -> Result<(), String> {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS};
+
+    let (hive, rest) = if let Some(rest) = path.strip_prefix("HKCU\\") {
+        (RegKey::predef(HKEY_CURRENT_USER), rest)
+    } else if let Some(rest) = path.strip_prefix("HKLM\\") {
+        (RegKey::predef(HKEY_LOCAL_MACHINE), rest)
+    } else {
+        return Err(format!("Unknown registry hive in {path}"));
+    };
+    let (parent, name) = rest
+        .rsplit_once('\\')
+        .ok_or_else(|| format!("Invalid registry key {path}"))?;
+    let key = hive
+        .open_subkey_with_flags(parent, KEY_ALL_ACCESS)
+        .map_err(|error| error.to_string())?;
+    key.delete_subkey_all(name).map_err(|error| error.to_string())
+}
+
+#[cfg(not(windows))]
+pub fn delete_registry_key(_path: &str) -> Result<(), String> {
+    Err("Registry cleanup is Windows-only".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

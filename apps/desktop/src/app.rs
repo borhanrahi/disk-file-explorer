@@ -14,7 +14,9 @@ use gpui::{
     uniform_list,
 };
 
-use dfe_vfs::{ScanNode, ScanResult, installed_apps, scan, scan_leftovers};
+use dfe_vfs::{
+    ScanNode, ScanResult, delete_registry_key, installed_apps, scan, scan_leftovers,
+};
 
 use crate::icons;
 use crate::state::{
@@ -215,6 +217,7 @@ pub struct ExplorerApp {
     leftover: Option<LeftoverReport>,
     leftover_scanning: bool,
     leftover_task: Option<Task<()>>,
+    confirm_registry: bool,
     scan_open: bool,
     scan_running: bool,
     scan: Option<ScanResult>,
@@ -274,6 +277,7 @@ impl ExplorerApp {
             leftover: None,
             leftover_scanning: false,
             leftover_task: None,
+            confirm_registry: false,
             scan_open: false,
             scan_running: false,
             scan: None,
@@ -1048,6 +1052,7 @@ impl ExplorerApp {
         self.app_active = Some(id);
         self.leftover = None;
         self.leftover_scanning = true;
+        self.confirm_registry = false;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
             let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
             this.update(cx, |this, cx| {
@@ -1413,6 +1418,41 @@ impl ExplorerApp {
             .child(format!("Batch Remove ({count})"))
     }
 
+    fn clean_registry(&mut self, cx: &mut Context<Self>) {
+        let Some(report) = self.leftover.clone() else {
+            return;
+        };
+        if !self.confirm_registry {
+            self.confirm_registry = true;
+            cx.notify();
+            return;
+        }
+        let keys: Vec<String> = report
+            .items
+            .iter()
+            .filter(|item| item.kind == LeftoverKind::Registry)
+            .map(|item| item.path.clone())
+            .collect();
+        let mut removed = 0;
+        let mut failed = 0;
+        for key in &keys {
+            match delete_registry_key(key) {
+                Ok(()) => removed += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        self.confirm_registry = false;
+        self.notice = Some(if failed == 0 {
+            format!("Removed {removed} registry key(s)")
+        } else {
+            format!("Removed {removed} registry key(s), {failed} failed (try running as administrator)")
+        });
+        if let Some(id) = self.app_active.clone() {
+            self.inspect_app(id, cx);
+        }
+        cx.notify();
+    }
+
     fn active_app_details(&mut self, cx: &mut Context<Self>) -> Div {
         let Some(app) = self
             .app_active
@@ -1426,6 +1466,7 @@ impl ExplorerApp {
             .uninstall_command(false)
             .unwrap_or_else(|| "No uninstaller registered".to_string());
         let active_id = self.app_active.clone();
+        let confirm_registry = self.confirm_registry;
         let report = self
             .leftover
             .clone()
@@ -1583,18 +1624,55 @@ impl ExplorerApp {
                                 .flex()
                                 .items_center()
                                 .gap_2()
+                                .child(div().flex_1())
                                 .when(registry > 0, |row| {
                                     row.child(
                                         div()
-                                            .flex_1()
-                                            .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
-                                            .child(format!(
-                                                "{registry} registry key(s) listed, not removed"
-                                            )),
+                                            .id("clean-registry")
+                                            .h(px(28.))
+                                            .px_3()
+                                            .rounded_full()
+                                            .flex()
+                                            .items_center()
+                                            .gap_1()
+                                            .cursor_pointer()
+                                            .text_size(px(theme::FONT_UI))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(if confirm_registry {
+                                                theme::ROSE
+                                            } else {
+                                                theme::ACCENT
+                                            }))
+                                            .bg(rgba(if confirm_registry {
+                                                theme::accent_alpha(0x24)
+                                            } else {
+                                                theme::ACCENT_WASH
+                                            }))
+                                            .hover(|style| {
+                                                style.bg(rgba(theme::accent_alpha(0x24)))
+                                            })
+                                            .active(|style| style.opacity(0.8))
+                                            .on_click(cx.listener(
+                                                |this, _: &ClickEvent, _, cx| {
+                                                    this.clean_registry(cx);
+                                                },
+                                            ))
+                                            .child(icons::icon(
+                                                icons::DATABASE,
+                                                13.,
+                                                if confirm_registry {
+                                                    theme::ROSE
+                                                } else {
+                                                    theme::ACCENT
+                                                },
+                                            ))
+                                            .child(if confirm_registry {
+                                                format!("Confirm {registry} key(s)")
+                                            } else {
+                                                "Remove registry keys".to_string()
+                                            }),
                                     )
                                 })
-                                .when(registry == 0, |row| row.child(div().flex_1()))
                                 .child(
                                     ui::pill_button(
                                         "clean-leftovers",
