@@ -1300,21 +1300,32 @@ impl ExplorerApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .p_3()
+                    .p_4()
                     .flex()
                     .flex_wrap()
-                    .gap_1();
+                    .gap_1p5();
                 for (index, entry) in entries.iter().enumerate() {
                     let entry = entry.clone();
                     let is_selected = selected.as_deref() == Some(entry.path.as_str());
                     let weak = weak.clone();
                     let path = entry.path.clone();
                     let opened = entry.clone();
+                    let meta = if entry.kind == EntryKind::Directory {
+                        "Folder".to_string()
+                    } else {
+                        match &entry.extension {
+                            Some(ext) => {
+                                format!("{} · {}", ext.to_uppercase(), format_bytes(entry.size))
+                            }
+                            None => format_bytes(entry.size),
+                        }
+                    };
                     grid = grid.child(
                         div()
                             .id(("tile", index))
-                            .w(px(116.))
-                            .h(px(96.))
+                            .w(px(128.))
+                            .h(px(116.))
+                            .p_2()
                             .rounded(px(theme::RADIUS_LG))
                             .border_1()
                             .border_color(if is_selected {
@@ -1326,12 +1337,13 @@ impl ExplorerApp {
                             .when(!is_selected, |tile| {
                                 tile.hover(|style| style.bg(rgba(theme::HOVER)))
                             })
+                            .cursor_pointer()
+                            .active(|style| style.opacity(0.85))
                             .flex()
                             .flex_col()
                             .items_center()
                             .justify_center()
-                            .gap_1()
-                            .px_2()
+                            .gap_1p5()
                             .on_click(move |event: &ClickEvent, _window, cx| {
                                 weak.update(cx, |this, cx| {
                                     this.selected = Some(path.clone());
@@ -1342,24 +1354,24 @@ impl ExplorerApp {
                                 })
                                 .ok();
                             })
-                            .child(ui::entry_badge(&entry, 34.))
+                            .child(ui::entry_badge(&entry, 40.))
                             .child(
                                 div()
                                     .w_full()
-                                    .text_size(px(theme::FONT_LABEL))
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .text_center()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(theme::TEXT))
                                     .truncate()
                                     .child(entry.name.clone()),
                             )
                             .child(
                                 div()
+                                    .w_full()
+                                    .text_center()
+                                    .truncate()
                                     .text_size(px(theme::FONT_TINY))
                                     .text_color(rgb(theme::FAINT))
-                                    .child(if entry.kind == EntryKind::Directory {
-                                        "Folder".to_string()
-                                    } else {
-                                        format_bytes(entry.size)
-                                    }),
+                                    .child(meta),
                             ),
                     );
                 }
