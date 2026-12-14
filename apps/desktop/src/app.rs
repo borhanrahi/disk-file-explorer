@@ -25,6 +25,7 @@ enum PaletteCommand {
     ToggleDetails,
     EditPath,
     CopyPath,
+    Rename,
 }
 
 #[derive(Clone)]
@@ -33,6 +34,12 @@ struct PaletteItem {
     hint: String,
     icon: &'static [u8],
     command: PaletteCommand,
+}
+
+#[derive(Clone)]
+struct NameEdit {
+    path: String,
+    draft: String,
 }
 
 // One source of truth for the file table columns, shared by header and rows.
@@ -58,6 +65,7 @@ pub struct ExplorerApp {
     palette_query: String,
     palette_active: usize,
     sort_menu_open: bool,
+    name_edit: Option<NameEdit>,
     path_editing: bool,
     path_draft: String,
     visible: Arc<Vec<EntryInfo>>,
@@ -95,6 +103,7 @@ impl ExplorerApp {
             palette_query: String::new(),
             palette_active: 0,
             sort_menu_open: false,
+            name_edit: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
@@ -436,6 +445,85 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn begin_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            return;
+        };
+        self.name_edit = Some(NameEdit {
+            path: entry.path,
+            draft: entry.name,
+        });
+        self.sort_menu_open = false;
+        self.path_editing = false;
+        self.filter_editing = false;
+        cx.notify();
+    }
+
+    fn commit_name_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(edit) = self.name_edit.take() else {
+            return;
+        };
+        let draft = edit.draft.trim().to_string();
+        if draft.is_empty() || draft.contains(['\\', '/']) {
+            self.notice = Some("That name can't be used".to_string());
+            cx.notify();
+            return;
+        }
+        let old = std::path::Path::new(&edit.path);
+        let Some(parent) = old.parent() else {
+            cx.notify();
+            return;
+        };
+        let target = parent.join(&draft);
+        if target != old {
+            match std::fs::rename(old, &target) {
+                Ok(()) => {
+                    self.selected = Some(target.to_string_lossy().to_string());
+                    self.notice = Some(format!("Renamed to {draft}"));
+                }
+                Err(error) => {
+                    self.notice = Some(format!("Rename failed: {error}"));
+                }
+            }
+        }
+        let _ = self.tab_mut().load();
+        self.refresh_visible();
+        cx.notify();
+    }
+
+    fn name_edit_row(&mut self) -> Div {
+        let draft = self
+            .name_edit
+            .as_ref()
+            .map(|edit| edit.draft.clone())
+            .unwrap_or_default();
+        div()
+            .mx_2()
+            .mb_1()
+            .h(px(theme::ROW_H))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .border_1()
+            .border_color(rgba(theme::accent_alpha(0x66)))
+            .bg(rgba(theme::accent_alpha(0x10)))
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(icons::icon(icons::PENCIL, 14., theme::ACCENT_SOFT))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(rgb(theme::TEXT))
+                    .child(draft),
+            )
+            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+            .child(div().flex_1())
+            .child(ui::kbd("esc"))
+            .child(ui::kbd("enter"))
+    }
+
     fn palette_items(&self) -> Vec<PaletteItem> {
         let mut items = Vec::new();
         for location in &self.locations {
@@ -475,6 +563,12 @@ impl ExplorerApp {
             hint: "F5".into(),
             icon: icons::ROTATE_CW,
             command: PaletteCommand::Refresh,
+        });
+        items.push(PaletteItem {
+            label: "Rename selected".into(),
+            hint: "F2".into(),
+            icon: icons::PENCIL,
+            command: PaletteCommand::Rename,
         });
         items.push(PaletteItem {
             label: if self.show_hidden {
@@ -562,6 +656,7 @@ impl ExplorerApp {
                 }
                 PaletteCommand::ToggleDetails => self.details_open = !self.details_open,
                 PaletteCommand::EditPath => self.begin_path_edit(cx),
+                PaletteCommand::Rename => self.begin_rename(cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
@@ -618,6 +713,32 @@ impl ExplorerApp {
                 self.sort_menu_open = false;
                 cx.notify();
             }
+            return;
+        }
+
+        if self.name_edit.is_some() {
+            match key {
+                "escape" => self.name_edit = None,
+                "enter" => {
+                    self.commit_name_edit(cx);
+                    return;
+                }
+                "backspace" => {
+                    if let Some(edit) = &mut self.name_edit {
+                        edit.draft.pop();
+                    }
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            if let Some(edit) = &mut self.name_edit {
+                                edit.draft.push_str(&ch);
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
             return;
         }
 
@@ -706,6 +827,7 @@ impl ExplorerApp {
                 self.selected = None;
                 cx.notify();
             }
+            "f2" => self.begin_rename(cx),
             "f5" => self.refresh(cx),
             _ => {}
         }
@@ -1392,6 +1514,10 @@ impl ExplorerApp {
                 "Couldn't open this folder",
                 &error,
             ));
+        }
+
+        if self.name_edit.is_some() {
+            pane = pane.child(self.name_edit_row());
         }
 
         match self.view {
