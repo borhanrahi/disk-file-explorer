@@ -19,7 +19,7 @@ use std::path::Path;
 use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
-pub use cleanup::{DuplicateGroup, clean_junk, dir_size, find_duplicates, junk_sizes};
+pub use cleanup::{DuplicateGroup, clean_junk, dir_size, find_duplicates, find_empty_folders, junk_sizes, remove_empty_folders};
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;

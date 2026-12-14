@@ -144,9 +144,84 @@ impl ExplorerApp {
         );
 
         if let Some(scan) = scan.as_ref() {
-            page = page.child(large_files_card(scan, cx));
+            page = page.child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .items_start()
+                    .child(div().flex_1().min_w_0().child(large_files_card(scan, cx)))
+                    .child(div().w(px(320.)).flex_none().child(self.empty_folders_card(scan, cx))),
+            );
+            page = page.child(old_files_card(scan, cx));
         }
         page
+    }
+
+    fn empty_folders_card(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> Div {
+        let folders = dfe_vfs::find_empty_folders(&scan.root);
+        let count = folders.len();
+        let to_remove = folders.clone();
+        let mut card = div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(ui::section_label("EMPTY FOLDERS"));
+        if count == 0 {
+            card = card.child(
+                div()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::FAINT))
+                    .child("No empty folders."),
+            );
+        } else {
+            card = card
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format!("{count} folders hold nothing")),
+                )
+                .children(folders.iter().take(5).map(|folder| {
+                    div()
+                        .truncate()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::MUTED))
+                        .child(folder.clone())
+                }))
+                .child(
+                    div().pt_1().child(
+                        ui::pill_button("empty-remove", "Remove", icons::TRASH_2).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.remove_empty_folders_now(to_remove.clone(), cx);
+                            }),
+                        ),
+                    ),
+                );
+        }
+        card
+    }
+
+    fn remove_empty_folders_now(&mut self, folders: Vec<String>, cx: &mut Context<Self>) {
+        if folders.is_empty() {
+            return;
+        }
+        let count = folders.len();
+        self.junk_task = Some(cx.spawn(async move |this, cx| {
+            let removed = cx
+                .background_spawn(async move { dfe_vfs::remove_empty_folders(&folders) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(format!("Removed {removed} of {count} empty folder(s)"));
+                this.scan_cache.clear();
+                this.rescan(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     fn storage_header(&mut self, path: &str, cx: &mut Context<Self>) -> Div {
@@ -865,6 +940,80 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                                 .bg(rgb(theme::ACCENT))
                                 .w(relative(file.size as f32 / max as f32)),
                         ),
+                )
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_bytes(file.size)),
+                ),
+        );
+    }
+    card
+}
+
+fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
+    let mut card = div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(ui::section_label("OLD FILES"));
+    if scan.oldest_files.is_empty() {
+        card = card.child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child("No files scanned."),
+        );
+    }
+    for (index, file) in scan.oldest_files.iter().take(8).enumerate() {
+        let path = file.path.clone();
+        card = card.child(
+            div()
+                .id(("storage-old", index))
+                .h(px(32.))
+                .px_2()
+                .rounded(px(theme::RADIUS_SM))
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    let parent = std::path::Path::new(&path)
+                        .parent()
+                        .map(|parent| parent.to_string_lossy().to_string())
+                        .unwrap_or_else(|| path.clone());
+                    this.navigate(parent, cx);
+                    this.selection = vec![path.clone()];
+                    this.anchor = None;
+                    this.set_page(AppPage::Explorer, cx);
+                }))
+                .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(file.path.clone()),
+                )
+                .child(
+                    div()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_full()
+                        .bg(rgba(theme::BORDER_SOFT))
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::MUTED))
+                        .child(dfe_vfs::snapshot::format_age(file.modified)),
                 )
                 .child(
                     div()

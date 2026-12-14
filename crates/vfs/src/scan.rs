@@ -39,6 +39,8 @@ pub struct FileStat {
     pub name: String,
     pub path: String,
     pub size: u64,
+    /// Unix seconds of the last modification, 0 when unknown.
+    pub modified: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -54,6 +56,8 @@ pub struct ScanResult {
     pub extensions: Vec<ExtensionStat>,
     /// Largest files in the tree, largest first.
     pub largest_files: Vec<FileStat>,
+    /// Oldest files in the tree, oldest first.
+    pub oldest_files: Vec<FileStat>,
 }
 
 const MAX_ENTRIES: usize = 200_000;
@@ -74,6 +78,7 @@ pub fn scan(path: &str) -> ScanResult {
         elapsed: started.elapsed(),
         extensions: scanner.extensions(),
         largest_files: scanner.largest_files(),
+        oldest_files: scanner.oldest_files(),
     }
 }
 
@@ -84,7 +89,9 @@ struct Scanner {
     errors: u64,
     truncated: bool,
     extensions: BTreeMap<String, (u64, u64)>,
-    largest: BinaryHeap<Reverse<(u64, String, String)>>,
+    largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
+    /// Max-heap by age so the newest entries are evicted first.
+    oldest: BinaryHeap<(u64, String, String, u64)>,
 }
 
 /// One top-level subtree walked on its own thread.
@@ -95,7 +102,8 @@ struct ScanPart {
     errors: u64,
     truncated: bool,
     extensions: BTreeMap<String, (u64, u64)>,
-    largest: BinaryHeap<Reverse<(u64, String, String)>>,
+    largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
+    oldest: BinaryHeap<(u64, String, String, u64)>,
 }
 
 impl Scanner {
@@ -108,6 +116,7 @@ impl Scanner {
             truncated: false,
             extensions: BTreeMap::new(),
             largest: BinaryHeap::new(),
+            oldest: BinaryHeap::new(),
         }
     }
 
@@ -169,13 +178,15 @@ impl Scanner {
                 child_dirs.push(child_path);
             } else {
                 let size = metadata.len();
+                let modified = modified_seconds(&metadata);
                 let file_name = entry.file_name().to_string_lossy().to_string();
                 let file_path = child_path.to_string_lossy().to_string();
                 self.files += 1;
                 node.size = node.size.saturating_add(size);
                 node.files += 1;
                 self.record_extension(&child_path, size);
-                self.record_largest(size, file_name.clone(), file_path.clone());
+                self.record_largest(size, file_name.clone(), file_path.clone(), modified);
+                self.record_oldest(modified, file_name.clone(), file_path.clone(), size);
                 children.push(ScanNode {
                     name: file_name,
                     path: file_path,
@@ -232,6 +243,7 @@ impl Scanner {
                     truncated: scanner.truncated,
                     extensions: scanner.extensions,
                     largest: scanner.largest,
+                    oldest: scanner.oldest,
                 }
             })
             .collect();
@@ -252,9 +264,15 @@ impl Scanner {
             for item in part.largest {
                 self.largest.push(item);
             }
+            for item in part.oldest {
+                self.oldest.push(item);
+            }
         }
         while self.largest.len() > MAX_LARGEST_FILES {
             self.largest.pop();
+        }
+        while self.oldest.len() > MAX_LARGEST_FILES {
+            self.oldest.pop();
         }
     }
 
@@ -269,16 +287,34 @@ impl Scanner {
     }
 
     /// Keep a bounded min-heap so memory stays flat on huge trees.
-    fn record_largest(&mut self, size: u64, name: String, path: String) {
+    fn record_largest(&mut self, size: u64, name: String, path: String, modified: u64) {
         let qualifies = self.largest.len() < MAX_LARGEST_FILES
             || self
                 .largest
                 .peek()
                 .is_some_and(|smallest| smallest.0.0 < size);
         if qualifies {
-            self.largest.push(Reverse((size, name, path)));
+            self.largest.push(Reverse((size, name, path, modified)));
             if self.largest.len() > MAX_LARGEST_FILES {
                 self.largest.pop();
+            }
+        }
+    }
+
+    /// Max-heap by age: the newest entry is evicted when the list is full.
+    fn record_oldest(&mut self, modified: u64, name: String, path: String, size: u64) {
+        if modified == 0 {
+            return;
+        }
+        let qualifies = self.oldest.len() < MAX_LARGEST_FILES
+            || self
+                .oldest
+                .peek()
+                .is_some_and(|newest| newest.0 > modified);
+        if qualifies {
+            self.oldest.push((modified, name, path, size));
+            if self.oldest.len() > MAX_LARGEST_FILES {
+                self.oldest.pop();
             }
         }
     }
@@ -301,15 +337,41 @@ impl Scanner {
         let mut files: Vec<FileStat> = self
             .largest
             .iter()
-            .map(|Reverse((size, name, path))| FileStat {
+            .map(|Reverse((size, name, path, modified))| FileStat {
                 name: name.clone(),
                 path: path.clone(),
                 size: *size,
+                modified: *modified,
             })
             .collect();
         files.sort_by(|a, b| b.size.cmp(&a.size));
         files
     }
+
+    fn oldest_files(&self) -> Vec<FileStat> {
+        let mut files: Vec<FileStat> = self
+            .oldest
+            .iter()
+            .map(|(modified, name, path, size)| FileStat {
+                name: name.clone(),
+                path: path.clone(),
+                size: *size,
+                modified: *modified,
+            })
+            .collect();
+        files.sort_by(|a, b| a.modified.cmp(&b.modified));
+        files
+    }
+}
+
+/// Unix seconds of the last modification, 0 when unavailable.
+fn modified_seconds(metadata: &std::fs::Metadata) -> u64 {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
 }
 
 /// True for symlinks and Windows reparse points (junctions, mount points).
@@ -386,6 +448,7 @@ mod tests {
         assert_eq!(result.largest_files[0].name, "big.txt");
         assert_eq!(result.largest_files[0].size, 10);
         assert_eq!(result.largest_files.len(), 4);
+        assert_eq!(result.oldest_files.len(), 4);
 
         std::fs::remove_dir_all(&root).unwrap();
     }

@@ -134,6 +134,44 @@ pub fn find_duplicates(node: &ScanNode) -> Vec<DuplicateGroup> {
     groups
 }
 
+/// Folders with no files anywhere beneath them, deepest first so they can be
+/// removed in order.
+pub fn find_empty_folders(node: &ScanNode) -> Vec<String> {
+    let mut out = Vec::new();
+    for child in &node.children {
+        if child.is_dir {
+            collect_empty(child, &mut out);
+        }
+    }
+    out.sort_by(|a, b| b.len().cmp(&a.len()));
+    out
+}
+
+/// True when the subtree holds no files at all.
+fn collect_empty(node: &ScanNode, out: &mut Vec<String>) -> bool {
+    let mut empty = true;
+    for child in &node.children {
+        if child.is_dir {
+            let child_empty = collect_empty(child, out);
+            empty &= child_empty;
+        } else {
+            empty = false;
+        }
+    }
+    if empty {
+        out.push(node.path.clone());
+    }
+    empty
+}
+
+/// Remove folders that hold nothing. Returns how many went away.
+pub fn remove_empty_folders(folders: &[String]) -> usize {
+    folders
+        .iter()
+        .filter(|path| std::fs::remove_dir(Path::new(path)).is_ok())
+        .count()
+}
+
 fn collect_files<'a>(node: &'a ScanNode, out: &mut Vec<(u64, &'a str)>) {
     for child in &node.children {
         if child.is_dir {
@@ -190,6 +228,27 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].paths.len(), 3);
         assert_eq!(groups[0].size, 12);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn empty_folders_are_found_and_removed_deepest_first() {
+        let root = scratch("empty");
+        let empty_nested = root.join("empty").join("nested");
+        std::fs::create_dir_all(&empty_nested).unwrap();
+        let full = root.join("full");
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::write(full.join("a.txt"), b"data").unwrap();
+
+        let scan = crate::scan(root.to_str().unwrap());
+        let folders = find_empty_folders(&scan.root);
+
+        assert_eq!(folders.len(), 2);
+        assert!(folders[0].ends_with("nested"));
+        let removed = remove_empty_folders(&folders);
+        assert_eq!(removed, 2);
+        assert!(!root.join("empty").exists());
+        assert!(full.is_dir());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
