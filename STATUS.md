@@ -28,13 +28,15 @@ Every item in the README claim is implemented, not stubbed:
 | Quick look (basic) | `components/quick_look.rs` |
 | Right-click menu | `components/context_menu.rs` |
 | Terminal here | `app.rs::open_terminal_at` (Windows Terminal, PowerShell fallback) |
+| Realtime refresh + scan cache | `app.rs` (`start_watcher`, `scan_cache`) |
 
 ## In progress
 
 ### Disk analyzer
 
-- `crates/vfs/src/scan.rs` walks a folder tree with an entry budget, no symlink loops,
-  and keeps the largest children per folder.
+- `crates/vfs/src/scan.rs` walks a folder tree without following links and
+  parallelizes the top-level folders; there is no entry cap - each folder's child
+  list is trimmed incrementally so huge folders stay bounded.
 - `components/disk_usage.rs` keeps the quick modal: total size, stacked bar and the
   12 largest items.
 - `components/disk_analyzer.rs` is the full page: folder table, extension breakdown,
@@ -45,6 +47,17 @@ Every item in the README claim is implemented, not stubbed:
   Measured on `C:\`: 1.54M files, 329k folders, 215 GB in ~3.6 s - disk-bound, the
   warm run costs the same because the table is several GB. Folder scans stay
   sub-second, and results are cached, so revisits are instant.
+- The scan index (`crates/vfs/src/cache.rs`) keeps the last `$MFT` tree on disk with
+  the NTFS USN journal position. It is reused only when the journal proves the
+  volume is unchanged, and dropped otherwise - applying journal deltas to the
+  stored tree, instead of requiring a completely quiet volume, is the next step.
+
+### Storage & cleanup
+
+- `components/storage.rs`: drive cards (click opens the drive in the file manager),
+  space breakdown by category, junk cleanup with checkbox selection, a duplicate
+  finder with Recycle-Bin delete, large and old file lists, and empty-folder
+  removal.
 
 ### Deep uninstaller
 

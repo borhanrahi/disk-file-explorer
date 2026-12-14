@@ -43,6 +43,14 @@ pub struct FileStat {
     pub modified: u64,
 }
 
+/// Where the NTFS change journal stood when a scan was taken. If the journal
+/// still reports the same values, nothing on the volume changed since.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JournalMark {
+    pub id: u64,
+    pub next_usn: i64,
+}
+
 #[derive(Clone, Debug)]
 pub struct ScanResult {
     pub root: ScanNode,
@@ -62,6 +70,8 @@ pub struct ScanResult {
     pub largest_files: Vec<FileStat>,
     /// Oldest files in the tree, oldest first.
     pub oldest_files: Vec<FileStat>,
+    /// NTFS change journal position at scan time, when known.
+    pub journal: Option<JournalMark>,
 }
 
 const MAX_CHILDREN: usize = 128;
@@ -69,8 +79,15 @@ const MAX_LARGEST_FILES: usize = 64;
 
 pub fn scan(path: &str) -> ScanResult {
     #[cfg(windows)]
-    if let Some(result) = crate::mft::scan_mft(path) {
-        return result;
+    {
+        // Reuse the stored tree when the NTFS journal proves nothing changed.
+        if let Some(cached) = crate::cache::load_if_fresh(path) {
+            return cached;
+        }
+        if let Some(result) = crate::mft::scan_mft(path) {
+            crate::cache::save(&result);
+            return result;
+        }
     }
     scan_tree(path)
 }
@@ -93,6 +110,7 @@ fn scan_tree(path: &str) -> ScanResult {
         extensions: scanner.extensions(),
         largest_files: scanner.largest_files(),
         oldest_files: scanner.oldest_files(),
+        journal: None,
     }
 }
 

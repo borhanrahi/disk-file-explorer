@@ -1,0 +1,351 @@
+//! Persistent scan index.
+//!
+//! The last `$MFT` scan of a drive is kept on disk together with the NTFS
+//! change journal position. On the next open, the journal is re-read: if it
+//! still reports the same id and next USN, nothing on the volume changed and
+//! the stored tree is reused instantly. Any change (or any doubt) falls back
+//! to a full scan.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use crate::scan::{ExtensionStat, FileStat, JournalMark, ScanNode, ScanResult};
+
+/// Reuse the stored scan when the journal proves the volume is unchanged.
+pub fn load_if_fresh(path: &str) -> Option<ScanResult> {
+    let started = Instant::now();
+    if crate::mft::drive_root(path).is_none() {
+        return None;
+    }
+    let cached = load(path)?;
+    let stored = cached.journal?;
+    let current = crate::mft::journal_mark(path)?;
+    if stored != current {
+        return None;
+    }
+    let mut result = cached;
+    result.elapsed = started.elapsed();
+    Some(result)
+}
+
+/// Store a completed `$MFT` scan. Scans without a journal mark are not saved.
+pub fn save(result: &ScanResult) {
+    if result.journal.is_none() || !result.source_mft {
+        return;
+    }
+    let Some(file) = cache_file(&result.root.path) else {
+        return;
+    };
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(file, encode(result));
+}
+
+pub fn load(path: &str) -> Option<ScanResult> {
+    let file = cache_file(path)?;
+    let text = std::fs::read_to_string(file).ok()?;
+    let result = decode(&text)?;
+    let key = path.trim_end_matches(['\\', '/']);
+    result
+        .root
+        .path
+        .eq_ignore_ascii_case(key)
+        .then_some(result)
+}
+
+fn cache_file(path: &str) -> Option<PathBuf> {
+    let key = path.trim_end_matches(['\\', '/']).to_ascii_lowercase();
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in key.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut name: String = key
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    name.truncate(48);
+    Some(
+        dirs::data_local_dir()?
+            .join("disk-file-explorer")
+            .join("scan-cache")
+            .join(format!("{name}-{hash:016x}.scan")),
+    )
+}
+
+fn encode(result: &ScanResult) -> String {
+    let mut text = String::from("dfe-scan-cache\t1\n");
+    text.push_str(&format!("root\t{}\n", escape(&result.root.path)));
+    text.push_str(&format!("total\t{}\n", result.total));
+    text.push_str(&format!("files\t{}\n", result.files));
+    text.push_str(&format!("dirs\t{}\n", result.dirs));
+    text.push_str(&format!("truncated\t{}\n", u8::from(result.truncated)));
+    if let Some(journal) = result.journal {
+        text.push_str(&format!("journal\t{}\t{}\n", journal.id, journal.next_usn));
+    }
+    let mut index = 0;
+    encode_node(&mut text, &result.root, 0, &mut index);
+    for stat in &result.extensions {
+        text.push_str(&format!(
+            "ext\t{}\t{}\t{}\n",
+            escape(&stat.extension),
+            stat.size,
+            stat.files
+        ));
+    }
+    for file in &result.largest_files {
+        text.push_str(&format!(
+            "largest\t{}\t{}\t{}\n",
+            file.size,
+            file.modified,
+            escape(&file.path)
+        ));
+    }
+    for file in &result.oldest_files {
+        text.push_str(&format!(
+            "oldest\t{}\t{}\t{}\n",
+            file.size,
+            file.modified,
+            escape(&file.path)
+        ));
+    }
+    text
+}
+
+/// Pre-order, so every parent is written before its children.
+fn encode_node(text: &mut String, node: &ScanNode, parent: usize, index: &mut usize) {
+    let me = *index;
+    *index += 1;
+    text.push_str(&format!(
+        "node\t{parent}\t{}\t{}\t{}\t{}\n",
+        node.size,
+        node.files,
+        u8::from(node.is_dir),
+        escape(&node.name)
+    ));
+    for child in &node.children {
+        encode_node(text, child, me, index);
+    }
+}
+
+struct RawNode {
+    parent: usize,
+    size: u64,
+    files: u64,
+    is_dir: bool,
+    name: String,
+}
+
+fn decode(text: &str) -> Option<ScanResult> {
+    let mut lines = text.lines();
+    if lines.next()? != "dfe-scan-cache\t1" {
+        return None;
+    }
+    let mut root_path = String::new();
+    let mut total = 0u64;
+    let mut files = 0u64;
+    let mut dirs = 0u64;
+    let mut truncated = false;
+    let mut journal = None;
+    let mut raws: Vec<RawNode> = Vec::new();
+    let mut extensions = Vec::new();
+    let mut largest = Vec::new();
+    let mut oldest = Vec::new();
+
+    for line in lines {
+        let mut parts = line.split('\t');
+        match parts.next()? {
+            "root" => root_path = unescape(parts.next()?),
+            "total" => total = parts.next()?.parse().ok()?,
+            "files" => files = parts.next()?.parse().ok()?,
+            "dirs" => dirs = parts.next()?.parse().ok()?,
+            "truncated" => truncated = parts.next()? == "1",
+            "journal" => {
+                journal = Some(JournalMark {
+                    id: parts.next()?.parse().ok()?,
+                    next_usn: parts.next()?.parse().ok()?,
+                })
+            }
+            "node" => raws.push(RawNode {
+                parent: parts.next()?.parse().ok()?,
+                size: parts.next()?.parse().ok()?,
+                files: parts.next()?.parse().ok()?,
+                is_dir: parts.next()? == "1",
+                name: unescape(parts.next()?),
+            }),
+            "ext" => extensions.push(ExtensionStat {
+                extension: unescape(parts.next()?),
+                size: parts.next()?.parse().ok()?,
+                files: parts.next()?.parse().ok()?,
+            }),
+            "largest" => largest.push(file_stat(
+                parts.next()?.parse().ok()?,
+                parts.next()?.parse().ok()?,
+                unescape(parts.next()?),
+            )),
+            "oldest" => oldest.push(file_stat(
+                parts.next()?.parse().ok()?,
+                parts.next()?.parse().ok()?,
+                unescape(parts.next()?),
+            )),
+            _ => {}
+        }
+    }
+    if raws.is_empty() || root_path.is_empty() {
+        return None;
+    }
+
+    // Rebuild the tree from the pre-order stream using a parent stack.
+    let mut stack: Vec<(usize, ScanNode)> = Vec::new();
+    let mut next_index = 0usize;
+    for raw in raws {
+        while let Some((index, _)) = stack.last() {
+            if *index == raw.parent {
+                break;
+            }
+            let (_, node) = stack.pop()?;
+            stack.last_mut()?.1.children.push(node);
+        }
+        stack.push((
+            next_index,
+            ScanNode {
+                name: raw.name,
+                path: String::new(),
+                size: raw.size,
+                files: raw.files,
+                is_dir: raw.is_dir,
+                children: Vec::new(),
+                omitted: 0,
+            },
+        ));
+        next_index += 1;
+    }
+    while stack.len() > 1 {
+        let (_, node) = stack.pop()?;
+        stack.last_mut()?.1.children.push(node);
+    }
+    let mut root = stack.pop()?.1;
+    root.name = root_path;
+    assign_paths(&mut root, "");
+
+    Some(ScanResult {
+        total,
+        root,
+        files,
+        dirs,
+        errors: 0,
+        truncated,
+        skipped: Vec::new(),
+        source_mft: true,
+        elapsed: Duration::ZERO,
+        extensions,
+        largest_files: largest,
+        oldest_files: oldest,
+        journal,
+    })
+}
+
+fn assign_paths(node: &mut ScanNode, parent: &str) {
+    node.path = if parent.is_empty() {
+        node.name.clone()
+    } else {
+        format!("{parent}\\{}", node.name)
+    };
+    let path = node.path.clone();
+    for child in &mut node.children {
+        assign_paths(child, &path);
+    }
+}
+
+fn file_stat(size: u64, modified: u64, path: String) -> FileStat {
+    let name = std::path::Path::new(&path)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.clone());
+    FileStat {
+        name,
+        path,
+        size,
+        modified,
+    }
+}
+
+fn escape(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('\t', "\\t")
+        .replace('\n', "\\n")
+}
+
+fn unescape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match chars.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scan_survives_a_round_trip() {
+        let root = std::env::temp_dir().join(format!("dfe-cache-{}", std::process::id()));
+        let nested = root.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(root.join("a.txt"), b"12345").unwrap();
+        std::fs::write(nested.join("b.bin"), b"123").unwrap();
+
+        let result = crate::scan(root.to_str().unwrap());
+        let decoded = decode(&encode(&result)).unwrap();
+
+        assert_eq!(decoded.total, result.total);
+        assert_eq!(decoded.files, result.files);
+        assert_eq!(decoded.root.children.len(), result.root.children.len());
+        let nested_node = decoded
+            .root
+            .children
+            .iter()
+            .find(|child| child.name == "nested")
+            .unwrap();
+        assert_eq!(nested_node.path, nested.to_string_lossy().to_string());
+        assert_eq!(nested_node.children[0].path, nested.join("b.bin").to_string_lossy().to_string());
+        assert_eq!(decoded.extensions.len(), result.extensions.len());
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn names_with_separators_round_trip() {
+        let value = "tab\there and \\ backslash";
+        assert_eq!(unescape(&escape(value)), value);
+    }
+
+    #[test]
+    fn garbage_is_rejected() {
+        assert!(decode("not a cache").is_none());
+        assert!(decode("dfe-scan-cache\t1\nroot\tC:\nnode\t0\t1\t1\t0\ta\n").is_some());
+    }
+}

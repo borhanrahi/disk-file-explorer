@@ -5,6 +5,7 @@
 //! lets `C:\backup.rar\docs\` behave like an ordinary folder in the UI.
 
 pub mod apps;
+pub mod cache;
 pub mod cleanup;
 pub mod drives;
 pub mod elevate;

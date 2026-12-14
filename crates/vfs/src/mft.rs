@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
-use crate::scan::{FileStat, ScanNode, ScanResult};
+use crate::scan::{FileStat, JournalMark, ScanNode, ScanResult};
 
 const MFT_RECORD_SIZE: usize = 1024;
 const MAX_DEPTH: usize = 256;
@@ -53,6 +53,7 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
     let drive = drive_root(path)?;
     let started = Instant::now();
     let mut volume = File::open(format!("\\\\.\\{drive}")).ok()?;
+    let journal = query_journal(&volume);
 
     let mut boot = [0u8; 512];
     volume.read_exact(&mut boot).ok()?;
@@ -73,7 +74,9 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
         info.bytes_per_sector as usize,
     )?;
 
-    build_result(&records, started.elapsed(), &drive)
+    let mut result = build_result(&records, started.elapsed(), &drive)?;
+    result.journal = journal;
+    Some(result)
 }
 
 /// "C:" for "C:\", "C:", "c:/..." and nothing for deeper paths.
@@ -104,6 +107,53 @@ pub fn has_volume_access(path: &str) -> bool {
         let _ = path;
         false
     }
+}
+
+/// The change journal position, read from the volume handle.
+#[cfg(windows)]
+fn query_journal(volume: &File) -> Option<JournalMark> {
+    use std::os::windows::io::AsRawHandle;
+
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::IO::DeviceIoControl;
+
+    // FSCTL_QUERY_USN_JOURNAL
+    const FSCTL_QUERY_USN_JOURNAL: u32 = 0x0009_00f4;
+    let mut output = [0u8; 128];
+    let mut returned = 0u32;
+    unsafe {
+        DeviceIoControl(
+            HANDLE(volume.as_raw_handle() as _),
+            FSCTL_QUERY_USN_JOURNAL,
+            None,
+            0,
+            Some(output.as_mut_ptr() as *mut _),
+            output.len() as u32,
+            Some(&mut returned),
+            None,
+        )
+        .ok()?;
+    }
+    // USN_JOURNAL_DATA_V0: journal id at 0, first USN at 8, next USN at 16.
+    if returned < 24 {
+        return None;
+    }
+    Some(JournalMark {
+        id: u64::from_le_bytes(output[0..8].try_into().ok()?),
+        next_usn: i64::from_le_bytes(output[16..24].try_into().ok()?),
+    })
+}
+
+#[cfg(not(windows))]
+fn query_journal(_volume: &File) -> Option<JournalMark> {
+    None
+}
+
+/// The journal position right now for a drive root, used to validate a cache.
+pub fn journal_mark(path: &str) -> Option<JournalMark> {
+    let drive = drive_root(path)?;
+    let volume = File::open(format!("\\\\.\\{drive}")).ok()?;
+    query_journal(&volume)
 }
 
 fn parse_boot_sector(bytes: &[u8]) -> Option<BootInfo> {
@@ -463,6 +513,7 @@ fn build_result(
             .collect(),
         largest_files: largest,
         oldest_files: oldest,
+        journal: None,
         source_mft: true,
     })
 }
