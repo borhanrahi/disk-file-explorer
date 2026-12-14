@@ -43,7 +43,7 @@ impl ExplorerApp {
             .child(self.nav_pill(
                 2,
                 "Storage",
-                icons::TRASH_2,
+                icons::DATABASE,
                 storage_active,
                 None,
                 NavAction::Storage,

@@ -6,7 +6,7 @@ use gpui::{
     Stateful, Styled, div, prelude::*, px, rgb, rgba, spring,
 };
 
-use crate::app::{ExplorerApp, group_label, reveal_path};
+use crate::app::{ExplorerApp, group_label};
 use crate::icons;
 use crate::state::{format_bytes, format_date};
 use crate::{theme, ui};
@@ -224,8 +224,8 @@ impl ExplorerApp {
                         ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false).on_click(
                             cx.listener({
                                 let target = reveal_target.clone();
-                                move |_this, _: &ClickEvent, _, _cx| {
-                                    reveal_path(&target);
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.reveal_in_new_tab(target.clone(), cx);
                                 }
                             }),
                         ),

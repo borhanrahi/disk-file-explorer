@@ -162,6 +162,9 @@ struct ContextMenuState {
     x: f32,
     y: f32,
     has_target: bool,
+    /// Set when the menu acts on an item outside the current listing
+    /// (for example a row in the disk analyzer).
+    target: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -1228,28 +1231,6 @@ fn open_path(path: &str) {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
-    }
-}
-
-fn reveal_path(path: &str) {
-    #[cfg(target_os = "windows")]
-    {
-        let _ = std::process::Command::new("explorer")
-            .arg(format!("/select,{path}"))
-            .spawn();
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open")
-            .arg("-R")
-            .arg(path)
-            .spawn();
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if let Some(parent) = std::path::Path::new(path).parent() {
-            let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
-        }
     }
 }
 

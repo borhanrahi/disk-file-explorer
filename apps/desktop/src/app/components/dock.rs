@@ -92,7 +92,7 @@ impl ExplorerApp {
                     .child(
                         dock_button(
                             "dock-storage",
-                            icons::TRASH_2,
+                            icons::DATABASE,
                             theme::FOLDER_PERIWINKLE,
                             theme::ON_FOLDER_PERIWINKLE,
                             false,

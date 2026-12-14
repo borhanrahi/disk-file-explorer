@@ -91,6 +91,7 @@ impl ExplorerApp {
                         x: f32::from(event.position.x),
                         y: f32::from(event.position.y),
                         has_target: false,
+                                                target: None,
                     });
                     cx.notify();
                 }),
@@ -166,6 +167,7 @@ impl ExplorerApp {
                                                     x,
                                                     y,
                                                     has_target: true,
+                                                target: None,
                                                 });
                                                 cx.notify();
                                             })
@@ -295,6 +297,7 @@ impl ExplorerApp {
                                                 x,
                                                 y,
                                                 has_target: true,
+                                                target: None,
                                             });
                                             cx.notify();
                                         })

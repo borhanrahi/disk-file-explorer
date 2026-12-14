@@ -122,22 +122,13 @@ impl ExplorerApp {
             .into_any_element()
     }
 
-    /// Jump to the item's folder in Explorer with it selected and the
-    /// right-click menu open.
-    fn reveal_with_menu(&mut self, path: String, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        let parent = std::path::Path::new(&path)
-            .parent()
-            .map(|parent| parent.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.current_path());
-        self.scan_open = false;
-        self.navigate(parent, cx);
-        self.selection = vec![path];
-        self.anchor = None;
-        self.set_page(AppPage::Explorer, cx);
+    /// Right-click menu for an analyzer row, without leaving the page.
+    fn show_menu_for(&mut self, path: String, event: &MouseDownEvent, cx: &mut Context<Self>) {
         self.context_menu = Some(ContextMenuState {
             x: f32::from(event.position.x),
             y: f32::from(event.position.y),
             has_target: true,
+            target: Some(path),
         });
         cx.notify();
     }
@@ -479,7 +470,7 @@ impl ExplorerApp {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
-                            this.reveal_with_menu(menu_path.clone(), event, cx);
+                            this.show_menu_for(menu_path.clone(), event, cx);
                             cx.stop_propagation();
                         }),
                     )
@@ -808,7 +799,7 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
-                        this.reveal_with_menu(menu_path.clone(), event, cx);
+                        this.show_menu_for(menu_path.clone(), event, cx);
                         cx.stop_propagation();
                     }),
                 )

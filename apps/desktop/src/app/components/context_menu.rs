@@ -5,13 +5,25 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 
-use crate::app::{ContextAction, ExplorerApp, menu_divider, reveal_path};
+use crate::app::{
+    AppPage, ContextAction, ExplorerApp, FileClipboard, FileClipboardMode, menu_divider,
+    open_path,
+};
 use crate::icons;
 use crate::{theme, ui};
 
 impl ExplorerApp {
     fn run_context_action(&mut self, action: ContextAction, cx: &mut Context<Self>) {
+        let target = self
+            .context_menu
+            .as_ref()
+            .and_then(|menu| menu.target.clone());
         self.context_menu = None;
+        if let Some(target) = target {
+            self.run_target_action(action, target, cx);
+            cx.notify();
+            return;
+        }
         match action {
             ContextAction::Open => self.open_selected(cx),
             ContextAction::NewTab => {
@@ -58,13 +70,111 @@ impl ExplorerApp {
             }
             ContextAction::Reveal => {
                 if let Some(entry) = self.selected_entry() {
-                    reveal_path(&entry.path);
+                    let path = entry.path.clone();
+                    self.reveal_in_new_tab(path, cx);
                 }
             }
             ContextAction::NewFolder => self.new_folder(cx),
             ContextAction::Terminal => self.open_terminal(cx),
             ContextAction::Refresh => self.refresh(cx),
         }
+        cx.notify();
+    }
+
+    /// Actions for a menu opened on a row outside the current listing (the
+    /// analyzer or storage pages). Nothing navigates unless the action says so.
+    fn run_target_action(&mut self, action: ContextAction, target: String, cx: &mut Context<Self>) {
+        let parent = std::path::Path::new(&target)
+            .parent()
+            .map(|parent| parent.to_string_lossy().to_string())
+            .unwrap_or_else(|| self.current_path());
+        let is_dir = std::path::Path::new(&target).is_dir();
+        match action {
+            ContextAction::Open => {
+                if is_dir {
+                    self.navigate(target, cx);
+                } else {
+                    open_path(&target);
+                }
+            }
+            ContextAction::NewTab => {
+                self.new_tab(cx);
+                self.navigate(if is_dir { target } else { parent }, cx);
+            }
+            ContextAction::ContainingFolder => self.navigate(parent, cx),
+            ContextAction::OpenWith => open_with(&target),
+            ContextAction::Properties => {
+                self.navigate(parent, cx);
+                self.selection = vec![target];
+                self.anchor = None;
+                self.details_open = true;
+            }
+            ContextAction::QuickLook => {
+                self.navigate(parent, cx);
+                self.selection = vec![target];
+                self.anchor = None;
+                self.open_quick_look(cx);
+            }
+            ContextAction::Rename => {
+                self.navigate(parent, cx);
+                self.selection = vec![target];
+                self.anchor = None;
+                self.set_page(AppPage::Explorer, cx);
+                self.begin_rename(cx);
+            }
+            ContextAction::Copy | ContextAction::Cut => {
+                let mode = if matches!(action, ContextAction::Cut) {
+                    FileClipboardMode::Cut
+                } else {
+                    FileClipboardMode::Copy
+                };
+                self.file_clipboard = Some(FileClipboard {
+                    paths: vec![target.clone()],
+                    mode,
+                });
+                self.notice = Some(format!(
+                    "{} {}",
+                    if mode == FileClipboardMode::Cut {
+                        "Cut"
+                    } else {
+                        "Copied"
+                    },
+                    target
+                ));
+            }
+            ContextAction::Delete => {
+                let removed = trash::delete(&target).is_ok();
+                self.notice = Some(if removed {
+                    format!("Moved {target} to the Recycle Bin")
+                } else {
+                    format!("Could not delete {target}")
+                });
+                self.scan_cache.clear();
+                let _ = self.tab_mut().load();
+                self.refresh_visible();
+                if matches!(self.page, AppPage::DiskAnalyzer | AppPage::Storage) {
+                    self.rescan(cx);
+                }
+            }
+            ContextAction::CopyPath => self.copy_path(target, cx),
+            ContextAction::Reveal => self.reveal_in_new_tab(target, cx),
+            ContextAction::Paste
+            | ContextAction::NewFolder
+            | ContextAction::Terminal
+            | ContextAction::Refresh => {}
+        }
+    }
+
+    /// Show an item inside its folder, in a new tab of this app.
+    pub(crate) fn reveal_in_new_tab(&mut self, path: String, cx: &mut Context<Self>) {
+        let parent = std::path::Path::new(&path)
+            .parent()
+            .map(|parent| parent.to_string_lossy().to_string())
+            .unwrap_or_else(|| self.current_path());
+        self.new_tab(cx);
+        self.navigate(parent, cx);
+        self.selection = vec![path];
+        self.anchor = None;
         cx.notify();
     }
 
@@ -200,7 +310,7 @@ impl ExplorerApp {
                     cx,
                 ))
                 .child(self.context_item(
-                    "Reveal in Explorer",
+                    "Reveal in new tab",
                     icons::FOLDER_SEARCH,
                     ContextAction::Reveal,
                     None,
