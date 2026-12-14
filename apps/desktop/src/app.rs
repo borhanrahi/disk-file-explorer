@@ -248,6 +248,7 @@ pub struct ExplorerApp {
     scan: Option<ScanResult>,
     scan_task: Option<Task<()>>,
     scan_cache: HashMap<String, ScanResult>,
+    watch_task: Option<Task<()>>,
     snapshot: Option<Snapshot>,
     path_editing: bool,
     path_draft: String,
@@ -268,7 +269,7 @@ impl ExplorerApp {
             SortKey::Name,
             1,
         ));
-        Self {
+        let mut app = Self {
             focus,
             tabs: vec![tab],
             active: 0,
@@ -319,13 +320,54 @@ impl ExplorerApp {
             scan: None,
             scan_task: None,
             scan_cache: HashMap::new(),
+            watch_task: None,
             snapshot: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
             scroll: UniformListScrollHandle::new(),
             notice: None,
-        }
+        };
+        app.start_watcher(cx);
+        app
+    }
+
+    /// Poll the open folder every couple of seconds so external changes show up
+    /// without a manual refresh, and drop cached scans that went stale.
+    fn start_watcher(&mut self, cx: &mut Context<Self>) {
+        self.watch_task = Some(cx.spawn(async move |this, cx| {
+            let mut last: Option<(String, std::time::SystemTime)> = None;
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(2))
+                    .await;
+                let Ok(path) = this.read_with(cx, |this, _| this.current_path()) else {
+                    break;
+                };
+                let Ok(stamp) = std::fs::metadata(&path).and_then(|metadata| metadata.modified())
+                else {
+                    continue;
+                };
+                let changed = last.as_ref().is_some_and(|(last_path, last_stamp)| {
+                    last_path == &path && *last_stamp != stamp
+                });
+                last = Some((path.clone(), stamp));
+                if !changed {
+                    continue;
+                }
+                this.update(cx, |this, cx| {
+                    if let Some(tab) = this.tabs.get_mut(this.active) {
+                        let _ = tab.load();
+                    }
+                    this.refresh_visible();
+                    let prefix = path.to_ascii_lowercase();
+                    this.scan_cache
+                        .retain(|key, _| !key.to_ascii_lowercase().starts_with(&prefix));
+                    cx.notify();
+                })
+                .ok();
+            }
+        }));
     }
 
     fn tab(&self) -> &Tab {
