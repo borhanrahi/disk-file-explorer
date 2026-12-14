@@ -296,7 +296,7 @@ impl ExplorerApp {
     }
 
     fn restart_elevated(&mut self, cx: &mut Context<Self>) {
-        let target = format!("\"{}\"", self.current_path());
+        let target = shell_argument(&self.current_path());
         if dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target]) {
             // One window only: the elevated instance replaces this one.
             cx.quit();
@@ -1194,6 +1194,17 @@ fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
     card
 }
 
+/// Quote a path for a Windows command line. A trailing separator must go:
+/// `"C:\"` would escape the closing quote and arrive as `C:"`.
+fn shell_argument(path: &str) -> String {
+    let cleaned = path.trim_end_matches(['\\', '/']);
+    if cleaned.contains(' ') {
+        format!("\"{cleaned}\"")
+    } else {
+        cleaned.to_string()
+    }
+}
+
 fn signed_bytes(delta: i64) -> String {
     if delta >= 0 {
         format!("+{}", format_bytes(delta as u64))
@@ -1310,4 +1321,16 @@ fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> 
                 .child(detail.to_string()),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_argument;
+
+    #[test]
+    fn paths_are_quoted_for_the_relaunch() {
+        assert_eq!(shell_argument("C:\\"), "C:");
+        assert_eq!(shell_argument("C:\\Program Files"), "\"C:\\Program Files\"");
+        assert_eq!(shell_argument("E:\\Work\\repo"), "E:\\Work\\repo");
+    }
 }
