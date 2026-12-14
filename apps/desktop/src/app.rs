@@ -1443,6 +1443,16 @@ impl ExplorerApp {
                 }
                 "t" => self.new_tab(cx),
                 "tab" => self.cycle_tab(if modifiers.shift { -1 } else { 1 }, cx),
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
+                    if let Ok(number) = key.parse::<usize>() {
+                        let index = if number == 9 {
+                            self.tabs.len().saturating_sub(1)
+                        } else {
+                            number - 1
+                        };
+                        self.activate_tab(index, cx);
+                    }
+                }
                 "w" => self.close_tab(self.active, cx),
                 "l" => self.begin_path_edit(cx),
                 "f" => {
