@@ -268,8 +268,9 @@ fn parse_runs(runs: &[u8]) -> Vec<(u64, u64)> {
     extents
 }
 
-/// Stream the `$MFT` extents and parse records as they arrive, so a large MFT
-/// never sits in memory as one buffer. Reads the whole table - no size cap.
+/// Stream the `$MFT` extents and parse records as they arrive. The volume is
+/// read on its own thread so disk IO and record parsing overlap instead of
+/// taking turns. Reads the whole table - no size cap.
 fn parse_extents(
     volume: &mut File,
     cluster_size: u64,
@@ -277,26 +278,40 @@ fn parse_extents(
     data_size: u64,
     sector_size: usize,
 ) -> Option<Vec<Option<Record>>> {
-    let mut read_total = 0u64;
-    let mut records = Vec::new();
-    for (lcn, count) in extents {
-        if read_total >= data_size {
-            break;
-        }
-        volume
-            .seek(SeekFrom::Start(lcn.saturating_mul(cluster_size)))
-            .ok()?;
-        let mut remaining = count.saturating_mul(cluster_size);
-        while remaining > 0 && read_total < data_size {
-            let want = remaining
-                .min(8 * 1024 * 1024)
-                .min(data_size - read_total) as usize;
-            let mut chunk = vec![0u8; want];
-            volume.read_exact(&mut chunk).ok()?;
-            read_total += want as u64;
-            remaining -= want as u64;
-            // Records are independent, so a chunk is parsed in parallel and
-            // collected back in order.
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<u8>>(4);
+    let mut records: Vec<Option<Record>> = Vec::new();
+    let mut failed = false;
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let mut read_total = 0u64;
+            for (lcn, count) in extents {
+                if read_total >= data_size {
+                    break;
+                }
+                if volume
+                    .seek(SeekFrom::Start(lcn.saturating_mul(cluster_size)))
+                    .is_err()
+                {
+                    return;
+                }
+                let mut remaining = count.saturating_mul(cluster_size);
+                while remaining > 0 && read_total < data_size {
+                    let want = remaining
+                        .min(32 * 1024 * 1024)
+                        .min(data_size - read_total) as usize;
+                    let mut chunk = vec![0u8; want];
+                    if volume.read_exact(&mut chunk).is_err() {
+                        return;
+                    }
+                    read_total += want as u64;
+                    remaining -= want as u64;
+                    if sender.send(chunk).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        for mut chunk in receiver {
             let parsed: Vec<Option<Record>> = chunk
                 .par_chunks_mut(MFT_RECORD_SIZE)
                 .map(|record| {
@@ -311,6 +326,10 @@ fn parse_extents(
                 .collect();
             records.extend(parsed);
         }
+        failed = records.is_empty();
+    });
+    if failed {
+        return None;
     }
     Some(records)
 }
