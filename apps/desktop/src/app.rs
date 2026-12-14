@@ -1743,16 +1743,25 @@ impl ExplorerApp {
             list = list.child(
                 div()
                     .id(("palette-item", index))
-                    .h(px(34.))
+                    .h(px(38.))
                     .px_2()
-                    .rounded(px(6.))
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(if is_active {
+                        rgba(theme::accent_alpha(0x33))
+                    } else {
+                        rgba(0x00000000)
+                    })
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(is_active, |row| row.bg(rgba(theme::HOVER_STRONG)))
+                    .cursor_pointer()
+                    .when(is_active, |row| row.bg(rgba(theme::SELECTED)))
                     .when(!is_active, |row| {
                         row.hover(|style| style.bg(rgba(theme::HOVER)))
                     })
+                    .active(|style| style.opacity(0.85))
+                    .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.palette_active = index;
                         this.run_palette(cx);
@@ -1786,9 +1795,24 @@ impl ExplorerApp {
             );
         }
 
+        if items.is_empty() {
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1()
+                    .py_8()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::FAINT))
+                    .child(icons::icon(icons::SEARCH, 20., theme::FAINT))
+                    .child("No matching places or commands"),
+            );
+        }
+
         let panel = div()
-            .w(px(560.))
-            .max_h(px(420.))
+            .w(px(600.))
+            .max_h(px(440.))
             .rounded(px(theme::RADIUS_XL))
             .border_1()
             .border_color(rgba(theme::BORDER_STRONG))
@@ -1804,7 +1828,7 @@ impl ExplorerApp {
             )
             .child(
                 div()
-                    .h(px(44.))
+                    .h(px(48.))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -1812,7 +1836,7 @@ impl ExplorerApp {
                     .px_3()
                     .border_b_1()
                     .border_color(rgba(theme::BORDER_SOFT))
-                    .child(icons::icon(icons::SEARCH, 15., theme::FAINT))
+                    .child(icons::icon(icons::SEARCH, 16., theme::FAINT))
                     .child(
                         div()
                             .flex_1()
@@ -1834,18 +1858,22 @@ impl ExplorerApp {
             .child(list)
             .child(
                 div()
-                    .h(px(28.))
+                    .h(px(30.))
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap_3()
+                    .gap_2()
                     .px_3()
                     .border_t_1()
                     .border_color(rgba(theme::BORDER_SOFT))
                     .text_size(px(theme::FONT_TINY))
                     .text_color(rgb(theme::FAINT))
-                    .child("↑↓ navigate")
-                    .child("↵ open")
+                    .child(ui::kbd("↑↓"))
+                    .child("navigate")
+                    .child(ui::kbd("↵"))
+                    .child("open")
+                    .child(ui::kbd("esc"))
+                    .child("close")
                     .child(div().flex_1())
                     .child(format!("{} results", items.len())),
             );
@@ -1856,7 +1884,7 @@ impl ExplorerApp {
             .flex()
             .justify_center()
             .items_start()
-            .pt(px(48.))
+            .pt(px(64.))
             .bg(rgba(theme::SCRIM))
             .child(panel)
     }
