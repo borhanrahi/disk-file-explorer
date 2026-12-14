@@ -331,7 +331,9 @@ impl ExplorerApp {
         diff: Option<(&str, i64)>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let elapsed = if scan.source_mft {
+        let elapsed = if scan.cached {
+            "cached".to_string()
+        } else if scan.source_mft {
             format!("$MFT {:.2} s", scan.elapsed.as_secs_f64())
         } else {
             format!("{:.2} s", scan.elapsed.as_secs_f64())
@@ -511,7 +513,11 @@ impl ExplorerApp {
             .gap_3()
             .child(kpi_card(
                 "Scan time",
-                format!("{:.2} s", scan.elapsed.as_secs_f64()),
+                if scan.cached {
+                    "cached".to_string()
+                } else {
+                    format!("{:.2} s", scan.elapsed.as_secs_f64())
+                },
                 format!("{} files indexed", scan.files),
                 theme::FOLDER_PERIWINKLE,
                 theme::ON_FOLDER_PERIWINKLE,

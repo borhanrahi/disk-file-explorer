@@ -72,6 +72,8 @@ pub struct ScanResult {
     pub oldest_files: Vec<FileStat>,
     /// NTFS change journal position at scan time, when known.
     pub journal: Option<JournalMark>,
+    /// True when this result came from the stored index instead of a fresh scan.
+    pub cached: bool,
 }
 
 const MAX_CHILDREN: usize = 128;
@@ -95,7 +97,7 @@ pub fn scan(path: &str) -> ScanResult {
 fn scan_tree(path: &str) -> ScanResult {
     let started = Instant::now();
     let mut scanner = Scanner::new();
-    let root = scanner.walk(Path::new(path), true);
+    let root = scanner.walk(Path::new(path));
     let skipped = std::mem::take(&mut scanner.skipped);
     ScanResult {
         total: root.size,
@@ -111,6 +113,7 @@ fn scan_tree(path: &str) -> ScanResult {
         largest_files: scanner.largest_files(),
         oldest_files: scanner.oldest_files(),
         journal: None,
+        cached: false,
     }
 }
 
@@ -150,9 +153,9 @@ impl Scanner {
         }
     }
 
-    /// Walk one directory. `split` hands the root's child folders to other
-    /// threads, which is where nearly all of the IO time goes.
-    fn walk(&mut self, path: &Path, split: bool) -> ScanNode {
+    /// Walk one directory. Child folders are handed to other threads at every
+    /// level, since folder IO is what dominates.
+    fn walk(&mut self, path: &Path) -> ScanNode {
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
@@ -196,14 +199,7 @@ impl Scanner {
                 continue;
             }
             if metadata.is_dir() {
-                if split {
-                    child_dirs.push(child_path);
-                } else {
-                    let child = self.walk(&child_path, false);
-                    node.size = node.size.saturating_add(child.size);
-                    node.files = node.files.saturating_add(child.files);
-                    push_child(&mut children, &mut node.omitted, child);
-                }
+                child_dirs.push(child_path);
             } else {
                 let size = metadata.len();
                 let modified = modified_seconds(&metadata);
@@ -231,11 +227,11 @@ impl Scanner {
             }
         }
 
-        if split && child_dirs.len() > 1 {
+        if child_dirs.len() > 1 {
             self.merge_parallel(&mut node, &mut children, child_dirs);
         } else {
             for child_path in child_dirs {
-                let child = self.walk(&child_path, false);
+                let child = self.walk(&child_path);
                 node.size = node.size.saturating_add(child.size);
                 node.files = node.files.saturating_add(child.files);
                 push_child(&mut children, &mut node.omitted, child);
@@ -261,7 +257,7 @@ impl Scanner {
             .par_iter()
             .map(|child_path| {
                 let mut scanner = Scanner::new();
-                let child = scanner.walk(child_path, false);
+                let child = scanner.walk(child_path);
                 ScanPart {
                     node: child,
                     files: scanner.files,

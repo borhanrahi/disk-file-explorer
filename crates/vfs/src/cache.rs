@@ -11,19 +11,39 @@ use std::time::{Duration, Instant};
 
 use crate::scan::{ExtensionStat, FileStat, JournalMark, ScanNode, ScanResult};
 
-/// Reuse the stored scan when the journal proves the volume is unchanged.
+/// How long a stored index may be reused after the journal moved.
+const CACHE_TTL_SECONDS: u64 = 300;
+
+/// Reuse the stored scan when the journal proves the volume is unchanged, or
+/// when the stored scan is recent enough that a short staleness is acceptable.
 pub fn load_if_fresh(path: &str) -> Option<ScanResult> {
     let started = Instant::now();
     if crate::mft::drive_root(path).is_none() {
         return None;
     }
-    let cached = load(path)?;
-    let stored = cached.journal?;
-    let current = crate::mft::journal_mark(path)?;
-    if stored != current {
+    let file = cache_file(path)?;
+    let age = std::fs::metadata(&file)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(u64::MAX);
+    let cached = decode(&std::fs::read_to_string(&file).ok()?)?;
+    let key = path.trim_end_matches(['\\', '/']);
+    if !cached.root.path.eq_ignore_ascii_case(key) {
+        return None;
+    }
+    // A busy system drive writes something every few seconds, so a moved
+    // journal is normal; only distrust the index once it is old.
+    let journal_moved = match cached.journal {
+        Some(stored) => crate::mft::journal_mark(path) != Some(stored),
+        None => true,
+    };
+    if journal_moved && age > CACHE_TTL_SECONDS {
         return None;
     }
     let mut result = cached;
+    result.cached = true;
     result.elapsed = started.elapsed();
     Some(result)
 }
@@ -249,6 +269,7 @@ fn decode(text: &str) -> Option<ScanResult> {
         largest_files: largest,
         oldest_files: oldest,
         journal,
+        cached: false,
     })
 }
 

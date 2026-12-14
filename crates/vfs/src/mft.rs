@@ -514,6 +514,7 @@ fn build_result(
         largest_files: largest,
         oldest_files: oldest,
         journal: None,
+        cached: false,
         source_mft: true,
     })
 }
