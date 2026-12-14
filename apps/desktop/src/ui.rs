@@ -120,7 +120,7 @@ pub fn icon_button(
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .when(active, |button| button.bg(rgba(theme::ACCENT_WASH)))
+        .when(active, |button| button.bg(rgb(theme::ACCENT)))
         .when(!active, |button| {
             button.hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
         })
@@ -130,7 +130,7 @@ pub fn icon_button(
             data,
             16.,
             if active {
-                theme::ACCENT_SOFT
+                theme::ON_ACCENT
             } else {
                 theme::MUTED
             },
@@ -144,8 +144,8 @@ pub fn nav_button(
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .size(px(30.))
-        .rounded(px(theme::RADIUS_SM))
+        .size(px(32.))
+        .rounded_full()
         .flex()
         .flex_none()
         .items_center()

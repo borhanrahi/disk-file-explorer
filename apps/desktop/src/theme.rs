@@ -40,6 +40,7 @@ pub const FAINT: u32 = 0x6c6c77;
 
 pub const ACCENT: u32 = 0x5b8dff;
 pub const ACCENT_SOFT: u32 = 0xa8c7ff;
+pub const ON_ACCENT: u32 = 0xffffff;
 
 /// The signal accent at a custom alpha, as `0xRRGGBBAA`.
 pub const fn accent_alpha(alpha: u8) -> u32 {
