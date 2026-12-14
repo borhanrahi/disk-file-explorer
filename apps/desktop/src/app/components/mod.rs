@@ -8,3 +8,4 @@ mod palette;
 mod context_menu;
 mod disk_usage;
 mod details;
+mod sidebar;
