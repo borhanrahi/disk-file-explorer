@@ -19,6 +19,13 @@ impl ExplorerApp {
             return;
         }
 
+        if self.page == AppPage::DiskAnalyzer {
+            if key == "escape" {
+                self.set_page(AppPage::Explorer, cx);
+            }
+            return;
+        }
+
         if self.quick_look.is_some() {
             if key == "escape" || key == "space" {
                 self.quick_look = None;

@@ -202,7 +202,7 @@ impl ExplorerApp {
                 PaletteCommand::Paste => self.paste(cx),
                 PaletteCommand::QuickLook => self.open_quick_look(cx),
                 PaletteCommand::Terminal => self.open_terminal(cx),
-                PaletteCommand::DiskUsage => self.open_disk_usage(cx),
+                PaletteCommand::DiskUsage => self.open_disk_analyzer(cx),
                 PaletteCommand::Uninstaller => self.set_page(AppPage::Uninstaller, cx),
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();

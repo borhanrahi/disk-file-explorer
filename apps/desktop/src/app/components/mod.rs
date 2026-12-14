@@ -2,6 +2,7 @@
 //! UI components, each in its own module.
 
 mod dock;
+mod disk_analyzer;
 mod uninstaller;
 mod quick_look;
 mod palette;

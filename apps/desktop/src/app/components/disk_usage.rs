@@ -15,8 +15,12 @@ use crate::{theme, ui};
 
 impl ExplorerApp {
     pub(crate) fn open_disk_usage(&mut self, cx: &mut Context<Self>) {
-        let path = self.current_path();
         self.scan_open = true;
+        self.start_scan(cx);
+    }
+
+    pub(crate) fn start_scan(&mut self, cx: &mut Context<Self>) {
+        let path = self.current_path();
         self.scan_running = true;
         self.scan = None;
         self.scan_task = Some(cx.spawn(async move |this, cx| {

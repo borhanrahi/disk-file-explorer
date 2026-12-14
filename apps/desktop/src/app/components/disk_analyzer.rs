@@ -1,0 +1,758 @@
+//! Disk analyzer page: scan metrics, folder table, extension breakdown, and the
+//! treemap / sunburst / largest-files visualizations.
+
+use dfe_vfs::{ScanNode, ScanResult};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement, PathBuilder, Stateful,
+    StatefulInteractiveElement, Styled, canvas, div, point, prelude::*, px, relative, rgb, rgba,
+};
+
+use crate::app::{AnalyzerView, AppPage, ExplorerApp};
+use crate::icons;
+use crate::state::format_bytes;
+use crate::{theme, ui};
+
+/// Pastel surfaces shared by the treemap, the sunburst and the extension pills.
+const PALETTE: [u32; 6] = [
+    theme::FOLDER_PERIWINKLE,
+    theme::FOLDER_AMBER,
+    theme::FOLDER_ROSE,
+    theme::FOLDER_MINT,
+    0xeae3f8,
+    0xffe3d4,
+];
+
+impl ExplorerApp {
+    pub(crate) fn open_disk_analyzer(&mut self, cx: &mut Context<Self>) {
+        self.set_page(AppPage::DiskAnalyzer, cx);
+        self.start_scan(cx);
+    }
+
+    pub(crate) fn disk_analyzer_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let path = self.current_path();
+        let body: AnyElement = if self.scan_running {
+            centered_note(
+                icons::HARD_DRIVE,
+                "Reading the folder tree\u{2026}",
+                &path,
+                theme::ACCENT_SOFT,
+            )
+        } else if let Some(scan) = self.scan.clone() {
+            self.analyzer_body(&scan, cx)
+        } else {
+            centered_note(
+                icons::HARD_DRIVE,
+                "Nothing scanned yet",
+                "Press Scan to read this folder.",
+                theme::FAINT,
+            )
+        };
+
+        div()
+            .id("disk-analyzer")
+            .size_full()
+            .overflow_y_scroll()
+            .p_5()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(body)
+    }
+
+    fn analyzer_body(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> AnyElement {
+        let path = self.current_path();
+        div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(self.analyzer_header(scan, &path, cx))
+            .child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .items_start()
+                    .child(div().flex_1().min_w_0().child(self.folder_table(scan, cx)))
+                    .child(div().w(px(280.)).flex_none().child(extension_card(scan))),
+            )
+            .child(match self.analyzer_view {
+                AnalyzerView::Treemap => treemap_panel(&scan.root),
+                AnalyzerView::Sunburst => sunburst_panel(scan),
+                AnalyzerView::Largest => largest_panel(scan),
+            })
+            .into_any_element()
+    }
+
+    fn analyzer_header(
+        &mut self,
+        scan: &ScanResult,
+        path: &str,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let elapsed = format!("{:.2} s", scan.elapsed.as_secs_f64());
+        div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .justify_between()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(chip(elapsed, theme::FOLDER_MINT, theme::ON_FOLDER_MINT))
+                            .when(scan.truncated, |row| {
+                                row.child(chip(
+                                    "entry limit hit".to_string(),
+                                    theme::FOLDER_AMBER,
+                                    theme::ON_FOLDER_AMBER,
+                                ))
+                            })
+                            .when(scan.errors > 0, |row| {
+                                row.child(chip(
+                                    format!("{} unreadable", scan.errors),
+                                    theme::FOLDER_ROSE,
+                                    theme::ON_FOLDER_ROSE,
+                                ))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::DISPLAY_FONT)
+                            .text_size(px(theme::FONT_DISPLAY))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child("Disk Analyzer"),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!(
+                                "{} files \u{b7} {} folders \u{b7} {} \u{b7} {}",
+                                scan.files,
+                                scan.dirs,
+                                format_bytes(scan.total),
+                                path
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(self.view_switcher(cx))
+                    .child(
+                        ui::pill_button("analyzer-rescan", "Scan", icons::ROTATE_CW).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
+                        ),
+                    ),
+            )
+    }
+
+    fn view_switcher(&mut self, cx: &mut Context<Self>) -> Div {
+        let pill = |index: usize,
+                    label: &'static str,
+                    view: AnalyzerView,
+                    current: AnalyzerView,
+                    cx: &mut Context<Self>| {
+            div()
+                .id(("analyzer-view", index))
+                .h(px(28.))
+                .px_3()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .text_size(px(theme::FONT_UI))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(if view == current {
+                    rgb(theme::ON_ACCENT)
+                } else {
+                    rgb(theme::MUTED)
+                })
+                .when(view == current, |tab| tab.bg(rgb(theme::ACCENT)))
+                .when(view != current, |tab| {
+                    tab.hover(|style| style.bg(rgba(theme::HOVER)))
+                })
+                .active(|style| style.opacity(0.85))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.analyzer_view = view;
+                    cx.notify();
+                }))
+                .child(label)
+        };
+        let current = self.analyzer_view;
+        div()
+            .h(px(36.))
+            .px_1()
+            .rounded_full()
+            .bg(rgb(theme::PANEL))
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(pill(0, "Treemap", AnalyzerView::Treemap, current, cx))
+            .child(pill(1, "Sunburst", AnalyzerView::Sunburst, current, cx))
+            .child(pill(2, "Largest files", AnalyzerView::Largest, current, cx))
+    }
+
+    fn folder_table(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> Div {
+        let mut folders = Vec::new();
+        collect_folders(&scan.root, &mut folders);
+        folders.sort_by(|a, b| b.size.cmp(&a.size));
+        folders.truncate(8);
+        let total = scan.total.max(1);
+
+        let mut card = div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .pb_1()
+                    .text_size(px(theme::FONT_TINY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::FAINT))
+                    .child(div().flex_1().min_w_0().child("FOLDER"))
+                    .child(div().w(px(150.)).child("% OF DRIVE"))
+                    .child(div().w(px(90.)).text_right().child("SIZE"))
+                    .child(div().w(px(70.)).text_right().child("FILES")),
+            );
+
+        if folders.is_empty() {
+            card = card.child(
+                div()
+                    .px_2()
+                    .py_3()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::FAINT))
+                    .child("No subfolders here."),
+            );
+        }
+
+        for (index, folder) in folders.into_iter().enumerate() {
+            let percent = folder.size as f32 / total as f32;
+            let color = PALETTE[index % PALETTE.len()];
+            let path = folder.path.clone();
+            card = card.child(
+                div()
+                    .id(("analyzer-folder", index))
+                    .h(px(34.))
+                    .px_2()
+                    .rounded(px(theme::RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.scan_open = false;
+                        this.navigate(path.clone(), cx);
+                    }))
+                    .child(icons::icon(icons::FOLDER, 14., theme::AMBER))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child(folder.path.clone()),
+                    )
+                    .child(
+                        div()
+                            .w(px(150.))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .w(px(84.))
+                                    .h(px(6.))
+                                    .rounded_full()
+                                    .overflow_hidden()
+                                    .bg(rgba(theme::TRACK))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full()
+                                            .bg(rgb(if index == 0 { theme::ACCENT } else { color }))
+                                            .w(relative(percent)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .font_features(ui::tnum())
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format!("{:.1}%", percent * 100.)),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w(px(90.))
+                            .text_right()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::TEXT))
+                            .child(format_bytes(folder.size)),
+                    )
+                    .child(
+                        div()
+                            .w(px(70.))
+                            .text_right()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(folder.files.to_string()),
+                    ),
+            );
+        }
+        card
+    }
+}
+
+fn extension_card(scan: &ScanResult) -> Div {
+    let mut card = div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(ui::section_label("BY EXTENSION"));
+    if scan.extensions.is_empty() {
+        card = card.child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child("No files scanned."),
+        );
+    }
+    for (index, stat) in scan.extensions.iter().take(8).enumerate() {
+        let color = PALETTE[index % PALETTE.len()];
+        card = card.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_full()
+                        .bg(rgb(color))
+                        .font_family(theme::MONO_FONT)
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(format!(".{}", stat.extension)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .text_right()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_bytes(stat.size)),
+                ),
+        );
+    }
+    card
+}
+
+fn treemap_panel(root: &ScanNode) -> Div {
+    div()
+        .h(px(260.))
+        .w_full()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(ui::section_label("TREEMAP"))
+        .child(
+            div()
+                .flex_1()
+                .min_h_0()
+                .child(treemap(root, 0)),
+        )
+}
+
+fn treemap(node: &ScanNode, depth: usize) -> Div {
+    let total = node.size.max(1) as f32;
+    let row = depth % 2 == 0;
+    let mut container = div().size_full().flex().gap_0p5();
+    container = if row {
+        container.flex_row()
+    } else {
+        container.flex_col()
+    };
+    for (index, child) in node
+        .children
+        .iter()
+        .filter(|child| child.size > 0)
+        .take(8)
+        .enumerate()
+    {
+        let fraction = (child.size as f32 / total).clamp(0.04, 1.);
+        let color = PALETTE[(index + depth) % PALETTE.len()];
+        let mut cell = div()
+            .flex_none()
+            .overflow_hidden()
+            .rounded(px(theme::RADIUS_SM))
+            .bg(rgb(color))
+            .p_1()
+            .flex()
+            .flex_col()
+            .gap_1();
+        cell = if row {
+            cell.w(relative(fraction)).h_full()
+        } else {
+            cell.h(relative(fraction)).w_full()
+        };
+        if fraction > 0.06 {
+            cell = cell.child(
+                div()
+                    .truncate()
+                    .text_size(px(theme::FONT_TINY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child(child.name.clone()),
+            );
+        }
+        if depth < 2 && !child.children.is_empty() {
+            cell = cell.child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .child(treemap(child, depth + 1)),
+            );
+        }
+        container = container.child(cell);
+    }
+    container
+}
+
+#[derive(Clone)]
+struct RingSegment {
+    start: f32,
+    end: f32,
+    inner: f32,
+    outer: f32,
+    color: u32,
+}
+
+fn sunburst_panel(scan: &ScanResult) -> Div {
+    let segments = sunburst_segments(scan);
+    let legend: Vec<(String, u64, u32)> = scan
+        .root
+        .children
+        .iter()
+        .take(6)
+        .enumerate()
+        .map(|(index, child)| {
+            (
+                child.name.clone(),
+                child.size,
+                PALETTE[index % PALETTE.len()],
+            )
+        })
+        .collect();
+
+    div()
+        .h(px(260.))
+        .w_full()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .gap_4()
+        .child(
+            div()
+                .w(px(240.))
+                .h_full()
+                .flex_none()
+                .child(
+                    canvas(
+                        move |_bounds, _window, _cx| segments,
+                        |bounds, segments, window, _cx| {
+                            let center_x = f32::from(bounds.origin.x)
+                                + f32::from(bounds.size.width) / 2.0;
+                            let center_y = f32::from(bounds.origin.y)
+                                + f32::from(bounds.size.height) / 2.0;
+                            let radius = f32::from(bounds.size.width)
+                                .min(f32::from(bounds.size.height))
+                                / 2.0;
+                            for segment in &segments {
+                                let points = ring_points(center_x, center_y, radius, segment);
+                                let mut builder = PathBuilder::default();
+                                builder.add_polygon(&points, true);
+                                if let Ok(path) = builder.build() {
+                                    window.paint_path(path, rgb(segment.color));
+                                }
+                            }
+                        },
+                    )
+                    .size_full(),
+                ),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(ui::section_label("SUNBURST"))
+                .children(legend.into_iter().map(|(name, size, color)| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(div().size(px(8.)).rounded_full().bg(rgb(color)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format_bytes(size)),
+                        )
+                })),
+        )
+}
+
+fn largest_panel(scan: &ScanResult) -> Div {
+    let max = scan
+        .largest_files
+        .first()
+        .map(|file| file.size)
+        .unwrap_or(1)
+        .max(1);
+    let mut panel = div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::PANEL))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(ui::section_label("LARGEST FILES"));
+    if scan.largest_files.is_empty() {
+        panel = panel.child(
+            div()
+                .py_2()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::FAINT))
+                .child("No files scanned."),
+        );
+    }
+    for (index, file) in scan.largest_files.iter().take(10).enumerate() {
+        panel = panel.child(
+            div()
+                .id(("analyzer-largest", index))
+                .h(px(32.))
+                .px_2()
+                .rounded(px(theme::RADIUS_SM))
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(file.path.clone()),
+                )
+                .child(
+                    div()
+                        .w(px(120.))
+                        .h(px(4.))
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(rgba(theme::TRACK))
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full()
+                                .bg(rgb(theme::ACCENT))
+                                .w(relative(file.size as f32 / max as f32)),
+                        ),
+                )
+                .child(
+                    div()
+                        .w(px(80.))
+                        .text_right()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_bytes(file.size)),
+                ),
+        );
+    }
+    panel
+}
+
+fn sunburst_segments(scan: &ScanResult) -> Vec<RingSegment> {
+    let total = scan.root.size.max(1) as f32;
+    let mut segments = Vec::new();
+    let mut angle = -std::f32::consts::FRAC_PI_2;
+
+    let mut spans: Vec<(&ScanNode, f32)> = scan
+        .root
+        .children
+        .iter()
+        .filter(|child| child.size > 0)
+        .take(8)
+        .map(|child| (child, child.size as f32))
+        .collect();
+    let covered: f32 = spans.iter().map(|(_, size)| *size).sum();
+    if covered < total {
+        // The remainder is folded into an "Other" slice.
+        spans.push((
+            &scan.root,
+            total - covered,
+        ));
+    }
+    let span_total: f32 = spans.iter().map(|(_, size)| *size).sum();
+
+    for (index, (node, size)) in spans.iter().enumerate() {
+        let sweep = std::f32::consts::TAU * (size / span_total);
+        let color = PALETTE[index % PALETTE.len()];
+        segments.push(RingSegment {
+            start: angle,
+            end: angle + sweep,
+            inner: 0.62,
+            outer: 0.98,
+            color,
+        });
+        if !node.children.is_empty() {
+            let mut child_angle = angle;
+            let parent_total = node.size.max(1) as f32;
+            for (child_index, child) in node
+                .children
+                .iter()
+                .filter(|child| child.size > 0)
+                .take(5)
+                .enumerate()
+            {
+                let child_sweep =
+                    sweep * (child.size as f32 / parent_total).min(1.0);
+                segments.push(RingSegment {
+                    start: child_angle,
+                    end: child_angle + child_sweep,
+                    inner: 0.34,
+                    outer: 0.6,
+                    color: lighten(color, 0.35 + child_index as f32 * 0.04),
+                });
+                child_angle += child_sweep;
+            }
+        }
+        angle += sweep;
+    }
+    segments
+}
+
+fn ring_points(center_x: f32, center_y: f32, radius: f32, segment: &RingSegment) -> Vec<gpui::Point<gpui::Pixels>> {
+    let sweep = (segment.end - segment.start).abs();
+    let steps = ((sweep / 0.12).ceil() as usize).max(2);
+    let mut points = Vec::with_capacity((steps + 1) * 2);
+    for step in 0..=steps {
+        let angle = segment.start + (segment.end - segment.start) * step as f32 / steps as f32;
+        points.push(point(
+            px(center_x + radius * segment.outer * angle.cos()),
+            px(center_y + radius * segment.outer * angle.sin()),
+        ));
+    }
+    for step in (0..=steps).rev() {
+        let angle = segment.start + (segment.end - segment.start) * step as f32 / steps as f32;
+        points.push(point(
+            px(center_x + radius * segment.inner * angle.cos()),
+            px(center_y + radius * segment.inner * angle.sin()),
+        ));
+    }
+    points
+}
+
+fn lighten(color: u32, amount: f32) -> u32 {
+    let amount = amount.clamp(0., 1.);
+    let mix = |channel: u32| {
+        let value = channel as f32;
+        (value + (255. - value) * amount) as u32
+    };
+    (mix((color >> 16) & 0xff) << 16) | (mix((color >> 8) & 0xff) << 8) | mix(color & 0xff)
+}
+
+fn collect_folders<'a>(node: &'a ScanNode, out: &mut Vec<&'a ScanNode>) {
+    for child in &node.children {
+        if child.is_dir {
+            out.push(child);
+            collect_folders(child, out);
+        }
+    }
+}
+
+fn chip(label: String, background: u32, foreground: u32) -> Div {
+    div()
+        .px_2()
+        .py_0p5()
+        .rounded_full()
+        .bg(rgb(background))
+        .font_family(theme::MONO_FONT)
+        .text_size(px(theme::FONT_TINY))
+        .text_color(rgb(foreground))
+        .child(label)
+}
+
+fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .child(icons::icon(icon, 34., color))
+        .child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::MUTED))
+                .child(title.to_string()),
+        )
+        .child(
+            div()
+                .max_w(px(420.))
+                .truncate()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(detail.to_string()),
+        )
+        .into_any_element()
+}

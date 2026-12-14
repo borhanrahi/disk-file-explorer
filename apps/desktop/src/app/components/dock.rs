@@ -86,7 +86,7 @@ impl ExplorerApp {
                             false,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_disk_usage(cx);
+                            this.open_disk_analyzer(cx);
                         })),
                     )
                     .child(

@@ -14,6 +14,7 @@ use crate::{theme, ui};
 impl ExplorerApp {
     pub(crate) fn sidebar_nav(&mut self, cx: &mut Context<Self>) -> Div {
         let uninstaller_active = self.page == AppPage::Uninstaller;
+        let disk_active = self.page == AppPage::DiskAnalyzer;
         let explorer_active = self.page == AppPage::Explorer;
         let app_count = self.apps.len();
         div()
@@ -33,7 +34,7 @@ impl ExplorerApp {
                 1,
                 "Disk Analyzer",
                 icons::HARD_DRIVE,
-                false,
+                disk_active,
                 Some("$MFT".to_string()),
                 NavAction::Disk,
                 cx,
@@ -92,7 +93,7 @@ impl ExplorerApp {
             .active(|style| style.opacity(0.85))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
                 NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
-                NavAction::Disk => this.open_disk_usage(cx),
+                NavAction::Disk => this.open_disk_analyzer(cx),
                 NavAction::Media => this.open_quick_look(cx),
                 NavAction::Uninstaller => this.set_page(AppPage::Uninstaller, cx),
             }))

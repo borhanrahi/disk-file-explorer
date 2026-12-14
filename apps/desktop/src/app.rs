@@ -73,7 +73,15 @@ enum QuickFilter {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AppPage {
     Explorer,
+    DiskAnalyzer,
     Uninstaller,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AnalyzerView {
+    Treemap,
+    Sunburst,
+    Largest,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -206,6 +214,7 @@ pub struct ExplorerApp {
     quick_look: Option<QuickLook>,
     context_menu: Option<ContextMenuState>,
     page: AppPage,
+    analyzer_view: AnalyzerView,
     apps: Vec<InstalledApp>,
     apps_loaded: bool,
     apps_filter: String,
@@ -266,6 +275,7 @@ impl ExplorerApp {
             quick_look: None,
             context_menu: None,
             page: AppPage::Explorer,
+            analyzer_view: AnalyzerView::Treemap,
             apps: Vec::new(),
             apps_loaded: false,
             apps_filter: String::new(),
@@ -919,6 +929,7 @@ impl Render for ExplorerApp {
                         .child(self.details_panel(cx)),
                 )
                 .into_any_element(),
+            AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
         };
         div()
