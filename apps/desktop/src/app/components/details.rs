@@ -1,0 +1,327 @@
+//! The right-hand details inspector.
+
+use dfe_core::{EntryInfo, EntryKind};
+use gpui::{
+    AnyElement, AnimationExt, ClickEvent, Context, Div, FontWeight, ParentElement, SpringAnimation,
+    Stateful, Styled, div, prelude::*, px, rgb, rgba, spring,
+};
+
+use crate::app::{ExplorerApp, group_label, reveal_path};
+use crate::icons;
+use crate::state::{format_bytes, format_date};
+use crate::{theme, ui};
+
+impl ExplorerApp {
+    pub(crate) fn details_panel(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let target = if self.details_open { 1. } else { 0. };
+        let entry = self.selected_entry().cloned();
+        let content: AnyElement = match entry {
+            Some(entry) => self.details_content(&entry, cx).into_any_element(),
+            None => empty_details().into_any_element(),
+        };
+
+        div()
+            .absolute()
+            .top(px(8.))
+            .right(px(8.))
+            .bottom(px(8.))
+            .overflow_hidden()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::POPOVER))
+            .shadow_lg()
+            .when(self.details_open, |panel| {
+                panel.border_1().border_color(rgba(theme::BORDER))
+            })
+            .with_spring(
+                "details-width",
+                SpringAnimation::new(spring(320., 24., 1.)).to(target),
+                |panel, position| panel.w(px(theme::DETAILS_W * position)),
+            )
+            .child(
+                div()
+                    .w(px(theme::DETAILS_W))
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .h(px(38.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .border_b_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .text_size(px(theme::FONT_LABEL))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::MUTED))
+                            .child("Details")
+                            .child(ui::badge("GPUI"))
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .id("details-close")
+                                    .size(px(22.))
+                                    .rounded(px(theme::RADIUS_XS))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .active(|style| style.opacity(0.7))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.details_open = false;
+                                        cx.notify();
+                                    }))
+                                    .child(icons::icon(icons::X, 12., theme::MUTED)),
+                            ),
+                    )
+                    .child(content)
+                    .child(
+                        div()
+                            .h(px(44.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .px_3()
+                            .border_t_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .child(
+                                div()
+                                    .id("details-terminal")
+                                    .h(px(30.))
+                                    .w_full()
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(rgba(theme::BORDER))
+                                    .bg(rgb(theme::RAISED))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap_2()
+                                    .cursor_pointer()
+                                    .text_size(px(theme::FONT_UI))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .hover(|style| {
+                                        style
+                                            .bg(rgb(theme::RAISED_HOVER))
+                                            .border_color(rgba(theme::BORDER_STRONG))
+                                    })
+                                    .active(|style| style.opacity(0.8))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.open_terminal(cx);
+                                    }))
+                                    .child(icons::icon(icons::TERMINAL, 14., theme::ACCENT_SOFT))
+                                    .child("Open in Terminal"),
+                            ),
+                    ),
+            )
+    }
+
+    pub(crate) fn details_content(&mut self, entry: &EntryInfo, cx: &mut Context<Self>) -> Stateful<Div> {
+        let color = ui::entry_color(entry);
+        let path = entry.path.clone();
+        let reveal_target = entry.path.clone();
+        let open_entry = entry.clone();
+
+        div()
+            .id("details-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .px_3()
+            .pb_3()
+            .child(
+                div()
+                    .relative()
+                    .mt_3()
+                    .h(px(128.))
+                    .w_full()
+                    .rounded(px(theme::RADIUS_LG))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(rgba((color << 8) | 0x12))
+                    .child(ui::entry_badge(entry, 56.))
+                    .when_some(entry.extension.clone(), |card, extension| {
+                        card.child(
+                            div()
+                                .absolute()
+                                .top(px(8.))
+                                .right(px(8.))
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded_full()
+                                .bg(rgba(theme::BORDER_SOFT))
+                                .text_size(px(theme::FONT_TINY))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(theme::FAINT))
+                                .child(extension.to_uppercase()),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .font_family(theme::DISPLAY_FONT)
+                    .text_size(px(theme::FONT_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .line_clamp(2)
+                    .child(entry.name.clone()),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child(ui::type_label(entry)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("details-quick-look")
+                            .h(px(30.))
+                            .flex_1()
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(rgba(theme::accent_alpha(0x40)))
+                            .bg(rgba(theme::ACCENT_WASH))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
+                            .active(|style| style.opacity(0.8))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.open_quick_look(cx);
+                            }))
+                            .child(icons::icon(icons::EYE, 13., theme::ACCENT_SOFT))
+                            .child("Quick look")
+                            .child(ui::kbd("space")),
+                    )
+                    .child(
+                        ui::icon_button("details-open", icons::EXTERNAL_LINK, false).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.open_entry(open_entry.clone(), cx);
+                            }),
+                        ),
+                    )
+                    .child(
+                        ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false).on_click(
+                            cx.listener({
+                                let target = reveal_target.clone();
+                                move |_this, _: &ClickEvent, _, _cx| {
+                                    reveal_path(&target);
+                                }
+                            }),
+                        ),
+                    )
+                    .child(
+                        ui::icon_button("details-copy", icons::COPY, false).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.copy_path(path.clone(), cx);
+                            },
+                        )),
+                    ),
+            )
+            .when(entry.hidden || entry.readonly || entry.symlink, |panel| {
+                panel.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .when(entry.hidden, |badges| badges.child(ui::badge("Hidden")))
+                        .when(entry.readonly, |badges| {
+                            badges.child(ui::badge("Read-only"))
+                        })
+                        .when(entry.symlink, |badges| badges.child(ui::badge("Symlink"))),
+                )
+            })
+            .child(
+                div()
+                    .mt_2()
+                    .flex()
+                    .flex_col()
+                    .child(group_label("FILE"))
+                    .child(ui::meta_row(
+                        "Kind",
+                        if entry.kind == EntryKind::Directory {
+                            "Folder"
+                        } else {
+                            "File"
+                        },
+                    ))
+                    .child(ui::meta_row(
+                        "Size",
+                        if entry.kind == EntryKind::Directory {
+                            "—".to_string()
+                        } else {
+                            format_bytes(entry.size)
+                        },
+                    ))
+                    .when_some(entry.extension.clone(), |meta, extension| {
+                        meta.child(ui::meta_row("Extension", format!(".{extension}")))
+                    }),
+            )
+            .child(
+                div()
+                    .mt_2()
+                    .flex()
+                    .flex_col()
+                    .child(group_label("DATES"))
+                    .child(ui::meta_row("Modified", format_date(entry.modified_ms)))
+                    .child(ui::meta_row("Created", format_date(entry.created_ms))),
+            )
+            .child(
+                div()
+                    .mt_2()
+                    .flex()
+                    .flex_col()
+                    .child(group_label("LOCATION"))
+                    .child(ui::meta_row_mono("Path", entry.path.clone())),
+            )
+    }
+}
+
+fn empty_details() -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .p_6()
+        .child(
+            div()
+                .size(px(42.))
+                .rounded(px(theme::RADIUS_LG))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .bg(rgba(theme::BORDER_SOFT))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icons::icon(icons::MOUSE_POINTER, 18., theme::FAINT)),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_META))
+                .text_color(rgb(theme::FAINT))
+                .child("Select a file or folder to inspect it."),
+        )
+}
