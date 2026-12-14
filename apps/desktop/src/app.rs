@@ -321,6 +321,26 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn jump_to_letter(&mut self, needle: &str, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            return;
+        }
+        let needle = needle.to_lowercase();
+        let start = self
+            .selected_index()
+            .map(|index| index + 1)
+            .unwrap_or(0);
+        let len = self.visible.len();
+        let found = (0..len)
+            .map(|offset| (start + offset) % len)
+            .find(|&index| self.visible[index].name.to_lowercase().starts_with(&needle));
+        if let Some(index) = found {
+            self.selected = Some(self.visible[index].path.clone());
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+            cx.notify();
+        }
+    }
+
     fn open_entry(&mut self, entry: EntryInfo, cx: &mut Context<Self>) {
         if entry.kind == EntryKind::Directory {
             self.navigate(entry.path, cx);
@@ -1454,7 +1474,20 @@ impl ExplorerApp {
             "f2" => self.begin_rename(cx),
             "f5" => self.refresh(cx),
             "delete" => self.delete_selected(cx),
-            _ => {}
+            _ => {
+                if !mod_key {
+                    if let Some(ch) = typed {
+                        if ch
+                            .chars()
+                            .next()
+                            .map(|c| c.is_alphanumeric())
+                            .unwrap_or(false)
+                        {
+                            self.jump_to_letter(&ch, cx);
+                        }
+                    }
+                }
+            }
         }
     }
 
