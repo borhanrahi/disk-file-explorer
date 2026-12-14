@@ -9,3 +9,6 @@ mod context_menu;
 mod disk_usage;
 mod details;
 mod sidebar;
+mod tab_strip;
+mod address_bar;
+mod command_bar;
