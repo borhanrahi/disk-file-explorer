@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -203,7 +203,7 @@ pub struct ExplorerApp {
     junk_stats: Vec<(String, String, u64)>,
     junk_scanning: bool,
     junk_task: Option<Task<()>>,
-    confirm_clean: bool,
+    junk_selected: HashSet<String>,
     duplicates: Option<Vec<DuplicateGroup>>,
     duplicates_scanning: bool,
     duplicate_task: Option<Task<()>>,
@@ -274,7 +274,7 @@ impl ExplorerApp {
             junk_stats: Vec::new(),
             junk_scanning: false,
             junk_task: None,
-            confirm_clean: false,
+            junk_selected: HashSet::new(),
             duplicates: None,
             duplicates_scanning: false,
             duplicate_task: None,
@@ -474,6 +474,9 @@ impl ExplorerApp {
     fn activate_tab(&mut self, index: usize, cx: &mut Context<Self>) {
         if index < self.tabs.len() {
             self.active = index;
+            // A tab is an explorer session: leave the analyzer or storage page.
+            self.page = AppPage::Explorer;
+            self.scan_open = false;
             self.clear_selection();
             self.refresh_visible();
             cx.notify();
@@ -810,7 +813,7 @@ impl ExplorerApp {
         self.context_menu = None;
         self.quick_look = None;
         self.scan_open = false;
-        self.confirm_clean = false;
+        self.junk_selected.clear();
         if page == AppPage::Uninstaller {
             self.ensure_apps();
         }

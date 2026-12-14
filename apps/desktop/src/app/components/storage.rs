@@ -36,12 +36,20 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    fn clean_junk_now(&mut self, cx: &mut Context<Self>) {
-        let locations = self.junk_locations.clone();
-        self.confirm_clean = false;
+    fn clean_selected_junk(&mut self, cx: &mut Context<Self>) {
+        let selected: Vec<_> = self
+            .junk_locations
+            .iter()
+            .filter(|location| self.junk_selected.contains(&location.path))
+            .cloned()
+            .collect();
+        if selected.is_empty() {
+            return;
+        }
+        self.junk_selected.clear();
         self.junk_task = Some(cx.spawn(async move |this, cx| {
             let freed = cx
-                .background_spawn(async move { dfe_vfs::clean_junk(&locations) })
+                .background_spawn(async move { dfe_vfs::clean_junk(&selected) })
                 .await;
             this.update(cx, |this, cx| {
                 this.notice = Some(format!("Freed {}", format_bytes(freed)));
@@ -292,19 +300,31 @@ impl ExplorerApp {
 
     fn junk_card(&mut self, cx: &mut Context<Self>) -> Div {
         let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let selected_total: u64 = self
+            .junk_stats
+            .iter()
+            .filter(|(_, path, _)| self.junk_selected.contains(path))
+            .map(|(_, _, size)| *size)
+            .sum();
+        let all_selected = !self.junk_stats.is_empty()
+            && self
+                .junk_stats
+                .iter()
+                .all(|(_, path, _)| self.junk_selected.contains(path));
+
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
             .bg(rgb(theme::PANEL))
             .p_3()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap_1()
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(ui::section_label("JUNK CLEANUP"))
+                    .child(ui::section_label("CLEANUP RECOMMENDATIONS"))
                     .child(div().flex_1())
                     .child(
                         div()
@@ -314,7 +334,7 @@ impl ExplorerApp {
                             .child(if self.junk_scanning {
                                 "Scanning\u{2026}".to_string()
                             } else {
-                                format_bytes(total)
+                                format!("{} detected", format_bytes(total))
                             }),
                     ),
             );
@@ -326,86 +346,178 @@ impl ExplorerApp {
                     .child("Nothing to clean right now."),
             );
         }
-        for (index, (label, path, size)) in self.junk_stats.clone().into_iter().enumerate() {
-            let target = path.clone();
+
+        let groups = [
+            ("app", "Application items"),
+            ("system", "System items"),
+        ];
+        for (group_index, (kind, title)) in groups.iter().enumerate() {
+            let rows: Vec<(String, String, u64)> = self
+                .junk_stats
+                .clone()
+                .into_iter()
+                .filter(|(_, path, _)| {
+                    self.junk_locations
+                        .iter()
+                        .find(|location| &location.path == path)
+                        .map(|location| location.kind == *kind)
+                        .unwrap_or(false)
+                })
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            let group_total: u64 = rows.iter().map(|(_, _, size)| *size).sum();
             card = card.child(
                 div()
-                    .id(("junk-row", index))
-                    .h(px(34.))
-                    .px_2()
-                    .rounded(px(theme::RADIUS_SM))
+                    .pt_2()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.navigate(target.clone(), cx);
-                        this.set_page(AppPage::Explorer, cx);
-                    }))
-                    .child(icons::icon(icons::TRASH_2, 13., theme::SLATE))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::TEXT_SOFT))
-                                    .child(label),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
-                                    .child(path),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .font_features(ui::tnum())
-                            .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
-                            .child(format_bytes(size)),
-                    ),
+                    .text_size(px(theme::FONT_TINY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::FAINT))
+                    .child(title.to_string())
+                    .child(div().flex_1())
+                    .child(format_bytes(group_total)),
             );
+            for (row_index, (label, path, size)) in rows.into_iter().enumerate() {
+                let checked = self.junk_selected.contains(&path);
+                let toggle_path = path.clone();
+                let open_path = path.clone();
+                card = card.child(
+                    div()
+                        .id(("junk-row", group_index * 100 + row_index))
+                        .h(px(34.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if !this.junk_selected.remove(&toggle_path) {
+                                this.junk_selected.insert(toggle_path.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .size(px(16.))
+                                .flex_none()
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(if checked {
+                                    rgba(theme::accent_alpha(0x66))
+                                } else {
+                                    rgba(theme::BORDER_STRONG)
+                                })
+                                .bg(if checked {
+                                    rgb(theme::ACCENT)
+                                } else {
+                                    rgba(0x00000000)
+                                })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(checked, |box_| {
+                                    box_.child(icons::icon(icons::CHECK, 10., theme::ON_ACCENT))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_UI))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child(label),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(path),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format_bytes(size)),
+                        )
+                        .child(
+                            div()
+                                .id(("junk-open", group_index * 100 + row_index))
+                                .size(px(22.))
+                                .rounded(px(theme::RADIUS_XS))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.navigate(open_path.clone(), cx);
+                                    this.set_page(AppPage::Explorer, cx);
+                                }))
+                                .child(icons::icon(icons::FOLDER_OPEN, 13., theme::MUTED)),
+                        ),
+                );
+            }
         }
-        let armed = self.confirm_clean;
+
         card.child(
             div()
+                .pt_2()
                 .flex()
                 .items_center()
                 .gap_2()
-                .pt_1()
                 .child(
                     div()
-                        .flex_1()
+                        .id("junk-select-all")
+                        .cursor_pointer()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
-                        .child(if armed {
-                            "Click again to delete the junk contents."
+                        .text_color(rgb(theme::ACCENT_SOFT))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if all_selected {
+                                this.junk_selected.clear();
+                            } else {
+                                this.junk_selected = this
+                                    .junk_stats
+                                    .iter()
+                                    .map(|(_, path, _)| path.clone())
+                                    .collect();
+                            }
+                            cx.notify();
+                        }))
+                        .child(if all_selected {
+                            "Clear selection"
                         } else {
-                            "Deletes the contents of these folders, keeping the folders."
+                            "Select all"
                         }),
                 )
+                .child(div().flex_1())
                 .child(
-                    ui::pill_button(
-                        "junk-clean",
-                        if armed { "Confirm clean" } else { "Clean" },
-                        icons::TRASH_2,
-                    )
-                    .when(armed, |button| button.bg(rgb(theme::ROSE)))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        if this.confirm_clean {
-                            this.clean_junk_now(cx);
-                        } else {
-                            this.confirm_clean = true;
-                            cx.notify();
-                        }
-                    })),
+                    div()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format!("{} selected", format_bytes(selected_total))),
+                )
+                .child(
+                    ui::pill_button("junk-clean", "Proceed", icons::TRASH_2)
+                        .when(selected_total == 0, |button| button.opacity(0.5))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            if !this.junk_selected.is_empty() {
+                                this.clean_selected_junk(cx);
+                            }
+                        })),
                 ),
         )
     }

@@ -194,6 +194,7 @@ impl ExplorerApp {
                 sidebar_item(("loc", index), &location.label, icon, active).on_click(cx.listener(
                     move |this, _: &ClickEvent, _, cx| {
                         this.navigate(path.clone(), cx);
+                        this.set_page(AppPage::Explorer, cx);
                     },
                 )),
             );

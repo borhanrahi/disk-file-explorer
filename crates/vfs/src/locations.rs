@@ -34,49 +34,58 @@ fn push(out: &mut Vec<Location>, id: &str, label: &str, path: Option<PathBuf>, k
 /// Well-known junk folders that exist on this machine, worth a quick scan.
 pub fn junk_locations() -> Vec<Location> {
     let mut out = Vec::new();
-    let mut push_dir = |id: &str, label: &str, path: PathBuf| {
+    let mut push_dir = |id: &str, label: &str, kind: &str, path: PathBuf| {
         if path.is_dir() {
             out.push(Location {
                 id: id.to_string(),
                 label: label.to_string(),
                 path: path.to_string_lossy().to_string(),
-                kind: "junk".to_string(),
+                kind: kind.to_string(),
             });
         }
     };
-    push_dir("temp", "Temp files", std::env::temp_dir());
+    push_dir("temp", "Temp files", "app", std::env::temp_dir());
     if let Some(home) = dirs::home_dir() {
         push_dir(
             "cargo-cache",
             "Cargo registry",
+            "app",
             home.join(".cargo").join("registry").join("cache"),
         );
         push_dir(
             "cargo-git",
             "Cargo checkouts",
+            "app",
             home.join(".cargo").join("git").join("checkouts"),
         );
     }
     if let Some(local) = dirs::data_local_dir() {
-        push_dir("d3d-cache", "Shader cache", local.join("D3DSCache"));
+        push_dir("d3d-cache", "Shader cache", "system", local.join("D3DSCache"));
         push_dir(
             "nv-cache",
             "NVIDIA cache",
+            "app",
             local.join("NVIDIA").join("DXCache"),
         );
-        push_dir("crash-dumps", "Crash dumps", local.join("CrashDumps"));
+        push_dir(
+            "crash-dumps",
+            "Crash dumps",
+            "system",
+            local.join("CrashDumps"),
+        );
     }
     #[cfg(windows)]
     if let Some(windir) = std::env::var_os("WINDIR") {
         let windir = PathBuf::from(windir);
-        push_dir("win-temp", "Windows temp", windir.join("Temp"));
+        push_dir("win-temp", "Windows temp", "system", windir.join("Temp"));
         push_dir(
             "win-update",
             "Update cache",
+            "system",
             windir.join("SoftwareDistribution").join("Download"),
         );
         if let Some(system) = windir.parent() {
-            push_dir("windows-old", "Windows.old", system.join("Windows.old"));
+            push_dir("windows-old", "Windows.old", "system", system.join("Windows.old"));
         }
     }
     out
