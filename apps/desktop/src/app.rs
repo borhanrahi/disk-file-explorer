@@ -699,8 +699,8 @@ impl ExplorerApp {
                     .px_2()
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
-                    .border_color(rgba(0x4f8cff66))
-                    .bg(rgba(0x4f8cff12))
+                    .border_color(rgba(theme::accent_alpha(0x66)))
+                    .bg(rgba(theme::accent_alpha(0x12)))
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
@@ -812,12 +812,12 @@ impl ExplorerApp {
                 .rounded(px(8.))
                 .border_1()
                 .border_color(rgba(if filter_editing {
-                    0x4f8cff66
+                    theme::accent_alpha(0x66)
                 } else {
                     theme::BORDER
                 }))
                 .bg(if filter_editing {
-                    rgba(0x4f8cff10)
+                    rgba(theme::accent_alpha(0x10))
                 } else {
                     rgb(theme::RAISED)
                 })
@@ -1042,7 +1042,7 @@ impl ExplorerApp {
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
                     .border_color(if active {
-                        rgba(0x5b8dff33)
+                        rgba(theme::accent_alpha(0x33))
                     } else {
                         rgba(0x00000000)
                     })
@@ -1277,7 +1277,7 @@ impl ExplorerApp {
                             .rounded(px(theme::RADIUS_LG))
                             .border_1()
                             .border_color(if is_selected {
-                                rgba(0x4f8cff4d)
+                                rgba(theme::accent_alpha(0x4d))
                             } else {
                                 rgba(0x00000000)
                             })
@@ -1446,7 +1446,7 @@ impl ExplorerApp {
                             .flex_1()
                             .rounded(px(7.))
                             .border_1()
-                            .border_color(rgba(0x4f8cff40))
+                            .border_color(rgba(theme::accent_alpha(0x40)))
                             .bg(rgba(theme::ACCENT_WASH))
                             .flex()
                             .items_center()
@@ -1455,7 +1455,7 @@ impl ExplorerApp {
                             .text_size(px(theme::FONT_META))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(theme::ACCENT_SOFT))
-                            .hover(|style| style.bg(rgba(0x4f8cff26)))
+                            .hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.open_entry(open_entry.clone(), cx);
                             }))
@@ -1783,7 +1783,7 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
         .when(selected, |row| {
             row.bg(rgba(theme::SELECTED))
                 .border_1()
-                .border_color(rgba(0x4f8cff33))
+                .border_color(rgba(theme::accent_alpha(0x33)))
         })
         .when(!selected, |row| {
             row.hover(|style| style.bg(rgba(theme::HOVER)))
@@ -1846,7 +1846,7 @@ fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
         .rounded(px(theme::RADIUS_MD))
         .border_1()
         .border_color(if active {
-            rgba(0x5b8dff33)
+            rgba(theme::accent_alpha(0x33))
         } else {
             rgba(0x00000000)
         })

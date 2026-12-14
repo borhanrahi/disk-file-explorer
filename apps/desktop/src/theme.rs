@@ -41,6 +41,11 @@ pub const FAINT: u32 = 0x4e4e57;
 pub const ACCENT: u32 = 0x5b8dff;
 pub const ACCENT_SOFT: u32 = 0xa8c7ff;
 
+/// The signal accent at a custom alpha, as `0xRRGGBBAA`.
+pub const fn accent_alpha(alpha: u8) -> u32 {
+    (ACCENT << 8) | alpha as u32
+}
+
 // ---------------------------------------------------------------------------
 // Semantic file-type colors.
 // Used only as icon tints, never as a brand gradient.
@@ -65,8 +70,8 @@ pub const BORDER_SOFT: u32 = 0xffffff0b;
 pub const BORDER_STRONG: u32 = 0xffffff26;
 pub const HOVER: u32 = 0xffffff09;
 pub const HOVER_STRONG: u32 = 0xffffff12;
-pub const SELECTED: u32 = 0x5b8dff24;
-pub const ACCENT_WASH: u32 = 0x5b8dff16;
+pub const SELECTED: u32 = accent_alpha(0x24);
+pub const ACCENT_WASH: u32 = accent_alpha(0x16);
 
 // ---------------------------------------------------------------------------
 // Type scale
