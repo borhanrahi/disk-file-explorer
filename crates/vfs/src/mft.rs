@@ -15,8 +15,6 @@ use std::time::{Duration, Instant};
 use crate::scan::{FileStat, ScanNode, ScanResult};
 
 const MFT_RECORD_SIZE: usize = 1024;
-const MAX_MFT_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_RECORDS: usize = 500_000;
 const MAX_DEPTH: usize = 256;
 const MAX_CHILDREN: usize = 128;
 const MAX_LARGEST_FILES: usize = 64;
@@ -65,28 +63,15 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
         return None;
     }
     let (data_size, extents) = mft_data(&first)?;
-    let mft = read_extents(&mut volume, info.cluster_size(), &extents, data_size)?;
+    let records = parse_extents(
+        &mut volume,
+        info.cluster_size(),
+        &extents,
+        data_size,
+        info.bytes_per_sector as usize,
+    )?;
 
-    let mut records: Vec<Option<Record>> = Vec::with_capacity(mft.len() / MFT_RECORD_SIZE);
-    let mut truncated = false;
-    for chunk in mft.chunks_exact(MFT_RECORD_SIZE) {
-        if records.len() >= MAX_RECORDS {
-            truncated = true;
-            break;
-        }
-        if &chunk[0..4] != b"FILE" {
-            records.push(None);
-            continue;
-        }
-        let mut bytes = chunk.to_vec();
-        if !apply_fixups(&mut bytes, info.bytes_per_sector as usize) {
-            records.push(None);
-            continue;
-        }
-        records.push(parse_record(&bytes));
-    }
-
-    build_result(&records, started.elapsed(), truncated)
+    build_result(&records, started.elapsed(), &drive)
 }
 
 /// "C:" for "C:\", "C:", "c:/..." and nothing for deeper paths.
@@ -212,33 +197,48 @@ fn parse_runs(runs: &[u8]) -> Vec<(u64, u64)> {
     extents
 }
 
-fn read_extents(
+/// Stream the `$MFT` extents and parse records as they arrive, so a large MFT
+/// never sits in memory as one buffer. Reads the whole table - no size cap.
+fn parse_extents(
     volume: &mut File,
     cluster_size: u64,
     extents: &[(u64, u64)],
     data_size: u64,
-) -> Option<Vec<u8>> {
-    let cap = data_size.min(MAX_MFT_BYTES);
-    let mut out = Vec::with_capacity(cap as usize);
+    sector_size: usize,
+) -> Option<Vec<Option<Record>>> {
+    let mut read_total = 0u64;
+    let mut records = Vec::new();
     for (lcn, count) in extents {
-        if out.len() as u64 >= cap {
+        if read_total >= data_size {
             break;
         }
         volume
             .seek(SeekFrom::Start(lcn.saturating_mul(cluster_size)))
             .ok()?;
         let mut remaining = count.saturating_mul(cluster_size);
-        while remaining > 0 && (out.len() as u64) < cap {
+        while remaining > 0 && read_total < data_size {
             let want = remaining
                 .min(8 * 1024 * 1024)
-                .min(cap - out.len() as u64) as usize;
+                .min(data_size - read_total) as usize;
             let mut chunk = vec![0u8; want];
             volume.read_exact(&mut chunk).ok()?;
-            out.extend_from_slice(&chunk);
+            read_total += want as u64;
             remaining -= want as u64;
+            for record in chunk.chunks_exact(MFT_RECORD_SIZE) {
+                if &record[0..4] != b"FILE" {
+                    records.push(None);
+                    continue;
+                }
+                let mut bytes = record.to_vec();
+                if !apply_fixups(&mut bytes, sector_size) {
+                    records.push(None);
+                    continue;
+                }
+                records.push(parse_record(&bytes));
+            }
         }
     }
-    (!out.is_empty()).then_some(out)
+    Some(records)
 }
 
 fn parse_record(bytes: &[u8]) -> Option<Record> {
@@ -252,6 +252,7 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
     let is_dir = flags & 0x2 != 0;
     let attr_offset = usize::from(u16::from_le_bytes([bytes[0x14], bytes[0x15]]));
     let mut best: Option<(u8, Record)> = None;
+    let mut data_size: Option<u64> = None;
     let mut offset = attr_offset;
     while offset + 8 <= bytes.len() {
         let type_code = u32::from_le_bytes(bytes[offset..offset + 4].try_into().ok()?);
@@ -306,9 +307,26 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
                 }
             }
         }
+        if type_code == 0x80 && bytes[offset + 8] == 1 {
+            // Unnamed $DATA: the real size lives in the attribute header.
+            if bytes[offset + 9] == 0 {
+                let size =
+                    u64::from_le_bytes(bytes[offset + 0x30..offset + 0x38].try_into().ok()?);
+                data_size = Some(size);
+            }
+        }
         offset += length;
     }
-    best.map(|(_, record)| record)
+    best.map(|(_, mut record)| {
+        if !record.is_dir {
+            if let Some(size) = data_size {
+                record.size = size;
+            }
+        } else {
+            record.size = 0;
+        }
+        record
+    })
 }
 
 /// FILETIME (100 ns ticks since 1601) to Unix seconds.
@@ -320,7 +338,7 @@ fn filetime_seconds(filetime: u64) -> u64 {
 fn build_result(
     records: &[Option<Record>],
     elapsed: Duration,
-    truncated: bool,
+    drive: &str,
 ) -> Option<ScanResult> {
     const ROOT_RECORD: usize = 5;
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); records.len()];
@@ -339,6 +357,7 @@ fn build_result(
     let mut totals = Totals::default();
     let root = build_node(
         ROOT_RECORD,
+        drive,
         "".to_string(),
         records,
         &children,
@@ -377,7 +396,7 @@ fn build_result(
         files: totals.files,
         dirs: totals.dirs,
         errors: 0,
-        truncated,
+        truncated: false,
         skipped: Vec::new(),
         elapsed,
         extensions: extensions
@@ -405,6 +424,7 @@ struct Totals {
 
 fn build_node(
     index: usize,
+    root_name: &str,
     parent_path: String,
     records: &[Option<Record>],
     children: &[Vec<usize>],
@@ -415,13 +435,18 @@ fn build_node(
     if depth > MAX_DEPTH {
         return None;
     }
-    let path = if parent_path.is_empty() {
-        record.name.clone()
+    let name = if depth == 0 {
+        root_name.to_string()
     } else {
-        format!("{parent_path}\\{}", record.name)
+        record.name.clone()
+    };
+    let path = if parent_path.is_empty() {
+        name.clone()
+    } else {
+        format!("{parent_path}\\{name}")
     };
     let mut node = ScanNode {
-        name: record.name.clone(),
+        name,
         path: path.clone(),
         size: 0,
         files: 0,
@@ -434,6 +459,7 @@ fn build_node(
         for child_index in children.get(index).into_iter().flatten() {
             if let Some(child) = build_node(
                 *child_index,
+                root_name,
                 path.clone(),
                 records,
                 children,
@@ -638,7 +664,7 @@ mod tests {
             modified: 1_700_000_000,
             is_dir: false,
         });
-        let result = build_result(&records, Duration::default(), false).unwrap();
+        let result = build_result(&records, Duration::default(), "C:").unwrap();
         assert_eq!(result.total, 100);
         assert_eq!(result.files, 1);
         assert_eq!(result.dirs, 2);

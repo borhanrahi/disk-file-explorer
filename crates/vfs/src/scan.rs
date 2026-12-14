@@ -64,7 +64,6 @@ pub struct ScanResult {
     pub oldest_files: Vec<FileStat>,
 }
 
-const MAX_ENTRIES: usize = 500_000;
 const MAX_CHILDREN: usize = 128;
 const MAX_LARGEST_FILES: usize = 64;
 
@@ -87,7 +86,7 @@ fn scan_tree(path: &str) -> ScanResult {
         files: scanner.files,
         dirs: scanner.dirs,
         errors: scanner.errors,
-        truncated: scanner.truncated,
+        truncated: false,
         skipped,
         source_mft: false,
         elapsed: started.elapsed(),
@@ -98,11 +97,9 @@ fn scan_tree(path: &str) -> ScanResult {
 }
 
 struct Scanner {
-    budget: usize,
     files: u64,
     dirs: u64,
     errors: u64,
-    truncated: bool,
     skipped: Vec<String>,
     extensions: BTreeMap<String, (u64, u64)>,
     largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
@@ -116,7 +113,6 @@ struct ScanPart {
     files: u64,
     dirs: u64,
     errors: u64,
-    truncated: bool,
     skipped: Vec<String>,
     extensions: BTreeMap<String, (u64, u64)>,
     largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
@@ -126,22 +122,13 @@ struct ScanPart {
 impl Scanner {
     fn new() -> Self {
         Self {
-            budget: MAX_ENTRIES,
             files: 0,
             dirs: 0,
             errors: 0,
-            truncated: false,
             skipped: Vec::new(),
             extensions: BTreeMap::new(),
             largest: BinaryHeap::new(),
             oldest: BinaryHeap::new(),
-        }
-    }
-
-    fn with_budget(budget: usize) -> Self {
-        Self {
-            budget,
-            ..Self::new()
         }
     }
 
@@ -176,11 +163,6 @@ impl Scanner {
         let mut children = Vec::new();
         let mut child_dirs = Vec::new();
         for entry in read_dir {
-            if self.budget == 0 {
-                self.truncated = true;
-                break;
-            }
-            self.budget -= 1;
             let Ok(entry) = entry else {
                 self.errors += 1;
                 continue;
@@ -196,7 +178,14 @@ impl Scanner {
                 continue;
             }
             if metadata.is_dir() {
-                child_dirs.push(child_path);
+                if split {
+                    child_dirs.push(child_path);
+                } else {
+                    let child = self.walk(&child_path, false);
+                    node.size = node.size.saturating_add(child.size);
+                    node.files = node.files.saturating_add(child.files);
+                    push_child(&mut children, &mut node.omitted, child);
+                }
             } else {
                 let size = metadata.len();
                 let modified = modified_seconds(&metadata);
@@ -208,15 +197,19 @@ impl Scanner {
                 self.record_extension(&child_path, size);
                 self.record_largest(size, file_name.clone(), file_path.clone(), modified);
                 self.record_oldest(modified, file_name.clone(), file_path.clone(), size);
-                children.push(ScanNode {
-                    name: file_name,
-                    path: file_path,
-                    size,
-                    files: 1,
-                    is_dir: false,
-                    children: Vec::new(),
-                    omitted: 0,
-                });
+                push_child(
+                    &mut children,
+                    &mut node.omitted,
+                    ScanNode {
+                        name: file_name,
+                        path: file_path,
+                        size,
+                        files: 1,
+                        is_dir: false,
+                        children: Vec::new(),
+                        omitted: 0,
+                    },
+                );
             }
         }
 
@@ -227,13 +220,13 @@ impl Scanner {
                 let child = self.walk(&child_path, false);
                 node.size = node.size.saturating_add(child.size);
                 node.files = node.files.saturating_add(child.files);
-                children.push(child);
+                push_child(&mut children, &mut node.omitted, child);
             }
         }
 
         children.sort_by(|a, b| b.size.cmp(&a.size));
         if children.len() > MAX_CHILDREN {
-            node.omitted = children.len() - MAX_CHILDREN;
+            node.omitted += children.len() - MAX_CHILDREN;
             children.truncate(MAX_CHILDREN);
         }
         node.children = children;
@@ -246,22 +239,16 @@ impl Scanner {
         children: &mut Vec<ScanNode>,
         child_dirs: Vec<PathBuf>,
     ) {
-        let threads = std::thread::available_parallelism()
-            .map(|value| value.get())
-            .unwrap_or(4)
-            .min(child_dirs.len());
-        let share = (self.budget / threads).max(1);
         let parts: Vec<ScanPart> = child_dirs
             .par_iter()
             .map(|child_path| {
-                let mut scanner = Scanner::with_budget(share);
+                let mut scanner = Scanner::new();
                 let child = scanner.walk(child_path, false);
                 ScanPart {
                     node: child,
                     files: scanner.files,
                     dirs: scanner.dirs,
                     errors: scanner.errors,
-                    truncated: scanner.truncated,
                     skipped: scanner.skipped,
                     extensions: scanner.extensions,
                     largest: scanner.largest,
@@ -269,15 +256,13 @@ impl Scanner {
                 }
             })
             .collect();
-        self.budget = self.budget.saturating_sub(share.saturating_mul(threads));
         for part in parts {
             node.size = node.size.saturating_add(part.node.size);
             node.files = node.files.saturating_add(part.node.files);
-            children.push(part.node);
+            push_child(children, &mut node.omitted, part.node);
             self.files += part.files;
             self.dirs += part.dirs;
             self.errors += part.errors;
-            self.truncated |= part.truncated;
             for path in part.skipped {
                 if self.skipped.len() < 64 {
                     self.skipped.push(path);
@@ -388,6 +373,18 @@ impl Scanner {
             .collect();
         files.sort_by(|a, b| a.modified.cmp(&b.modified));
         files
+    }
+}
+
+/// Keep a folder's child list bounded while it is being read: trim to the
+/// biggest entries once the buffer grows past a small multiple of the display
+/// limit, so a folder with millions of entries never sits in memory whole.
+fn push_child(children: &mut Vec<ScanNode>, omitted: &mut usize, child: ScanNode) {
+    children.push(child);
+    if children.len() > MAX_CHILDREN * 4 {
+        children.sort_by(|a, b| b.size.cmp(&a.size));
+        *omitted += children.len() - MAX_CHILDREN;
+        children.truncate(MAX_CHILDREN);
     }
 }
 
