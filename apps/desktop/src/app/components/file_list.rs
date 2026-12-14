@@ -4,7 +4,7 @@ use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
     Stateful, StatefulInteractiveElement, Styled, div,
-    millis, prelude::*, px, rgb, rgba, uniform_list,
+    prelude::*, px, rgb, rgba, uniform_list,
 };
 
 use crate::app::{COL_MODIFIED, COL_SIZE, COL_TYPE, ContextMenuState, ExplorerApp};
@@ -397,7 +397,6 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
                     .border_color(rgba(theme::BORDER))
             })
         })
-        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(ui::entry_badge(entry, 26.))
         .child(
             div()

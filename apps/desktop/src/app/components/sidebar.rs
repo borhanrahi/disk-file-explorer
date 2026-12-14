@@ -3,7 +3,7 @@
 use dfe_core::DriveKind;
 use gpui::{
     ClickEvent, Context, Div, ElementId, FontWeight, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, millis, prelude::*, px, relative, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp, NavAction, same_path};
@@ -352,7 +352,6 @@ fn sidebar_item(
                     .text_color(rgb(theme::TEXT_SOFT))
             })
         })
-        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(icons::icon(
             icon,
             16.,

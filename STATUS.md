@@ -56,7 +56,7 @@ Every item in the README claim is implemented, not stubbed:
 
 ## Not started (README roadmap)
 
-- **Archive VFS** - browse `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting.
+- **Archive VFS** - browse `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting also create suppoort for extrat them.
 - **Media engine** - hardware-decoded playback, waveform scrubber, PiP.
 - **WizTree-class $MFT parsing** - raw NTFS `$MFT`, USN journal watcher, snapshots.
 - **GPU visualizations** - treemap and sunburst over the real scan.

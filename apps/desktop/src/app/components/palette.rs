@@ -48,7 +48,6 @@ impl ExplorerApp {
                         row.hover(|style| style.bg(rgba(theme::HOVER)))
                     })
                     .active(|style| style.opacity(0.85))
-                    .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.palette_active = index;
                         this.run_palette(cx);
