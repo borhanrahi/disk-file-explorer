@@ -1899,8 +1899,8 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .px_2()
-                    .rounded(px(theme::RADIUS_MD))
+                    .px_3()
+                    .rounded_full()
                     .border_1()
                     .border_color(rgba(theme::accent_alpha(0x66)))
                     .bg(rgba(theme::accent_alpha(0x12)))
@@ -1932,11 +1932,7 @@ impl ExplorerApp {
                 .flex()
                 .items_center()
                 .gap_0p5()
-                .px_1p5()
-                .rounded(px(theme::RADIUS_LG))
-                .border_1()
-                .border_color(rgba(theme::BORDER))
-                .bg(rgb(theme::RAISED));
+                .px_1();
 
             for (position, (label, full)) in segments.iter().enumerate() {
                 let last = position + 1 == segments.len();
@@ -1955,24 +1951,30 @@ impl ExplorerApp {
                 crumbs = crumbs.child(
                     div()
                         .id(("crumb", position))
-                        .h(px(26.))
-                        .px_1p5()
-                        .rounded(px(theme::RADIUS_SM))
+                        .h(px(28.))
+                        .px_2()
+                        .rounded_full()
                         .flex()
                         .items_center()
                         .gap_1()
                         .cursor_pointer()
                         .text_size(px(theme::FONT_UI))
                         .text_color(if last {
-                            rgb(theme::TEXT)
+                            rgb(theme::ACCENT_SOFT)
                         } else {
                             rgb(theme::MUTED)
                         })
-                        .when(last, |crumb| crumb.font_weight(FontWeight::MEDIUM))
-                        .hover(|style| {
-                            style
-                                .bg(rgba(theme::HOVER))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                        .when(last, |crumb| {
+                            crumb
+                                .bg(rgba(theme::ACCENT_WASH))
+                                .font_weight(FontWeight::MEDIUM)
+                        })
+                        .when(!last, |crumb| {
+                            crumb.hover(|style| {
+                                style
+                                    .bg(rgba(theme::HOVER))
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                            })
                         })
                         .on_click(cx.listener({
                             let target = full.clone();
@@ -3257,7 +3259,7 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
         .h(px(theme::ROW_H))
         .mx_2()
         .px_2()
-        .rounded(px(theme::RADIUS_SM))
+        .rounded(px(theme::RADIUS_MD))
         .flex_none()
         .flex()
         .items_center()
