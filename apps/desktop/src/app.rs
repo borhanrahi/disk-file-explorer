@@ -1915,10 +1915,43 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .bg(rgb(theme::WINDOW))
-            .gap_1()
-            .px_2()
+            .gap_3()
+            .px_3()
             .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT));
+            .border_color(rgba(theme::BORDER_SOFT))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .flex_none()
+                    .child(
+                        div()
+                            .size(px(34.))
+                            .rounded_full()
+                            .bg(rgb(theme::ACCENT))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon(icons::FOLDER, 18., theme::ON_ACCENT)),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::DISPLAY_FONT)
+                            .text_size(px(theme::FONT_HEADLINE))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child("Kestrel"),
+                    ),
+            );
+
+        let mut tabs = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .p(px(3.))
+            .rounded_full()
+            .bg(rgba(theme::HOVER));
 
         for index in 0..count {
             let is_active = index == active;
@@ -1999,10 +2032,10 @@ impl ExplorerApp {
                         .child(icons::icon(icons::X, 11., theme::MUTED)),
                 );
             }
-            row = row.child(tab);
+            tabs = tabs.child(tab);
         }
 
-        row.child(
+        tabs = tabs.child(
             div()
                 .id("new-tab")
                 .size(px(28.))
@@ -2015,32 +2048,41 @@ impl ExplorerApp {
                 .active(|style| style.opacity(0.7))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_tab(cx)))
                 .child(icons::icon(icons::PLUS, 14., theme::MUTED)),
-        )
-        .child(div().flex_1())
-        .child(
-            div()
-                .id("palette-open")
-                .h(px(30.))
-                .px_3()
-                .rounded_full()
-                .flex()
-                .items_center()
-                .gap_1()
-                .border_1()
-                .border_color(rgba(theme::BORDER))
-                .bg(rgb(theme::RAISED))
-                .cursor_pointer()
-                .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
-                .active(|style| style.opacity(0.8))
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.palette_open = true;
-                    this.palette_query.clear();
-                    this.palette_active = 0;
-                    cx.notify();
-                }))
-                .child(icons::icon(icons::COMMAND, 13., theme::MUTED))
-                .child(ui::kbd("K")),
-        )
+        );
+        row = row
+            .child(tabs)
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id("palette-open")
+                    .h(px(30.))
+                    .px_3()
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .bg(rgb(theme::RAISED))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .active(|style| style.opacity(0.8))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.palette_open = true;
+                        this.palette_query.clear();
+                        this.palette_active = 0;
+                        cx.notify();
+                    }))
+                    .child(icons::icon(icons::COMMAND, 13., theme::ACCENT))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child("Command"),
+                    )
+                    .child(ui::kbd("Ctrl K")),
+            );
+        row
     }
 
     fn address_bar(&mut self, cx: &mut Context<Self>) -> Div {
