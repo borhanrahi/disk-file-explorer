@@ -12,3 +12,4 @@ mod sidebar;
 mod tab_strip;
 mod address_bar;
 mod command_bar;
+mod sort_menu;

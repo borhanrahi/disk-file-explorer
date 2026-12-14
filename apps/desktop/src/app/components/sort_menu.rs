@@ -1,0 +1,159 @@
+//! The sort popover anchored under the toolbar.
+
+use gpui::{
+    ClickEvent, Context, Div, ParentElement, Stateful, Styled, div, prelude::*, px, rgb, rgba,
+};
+
+use crate::app::ExplorerApp;
+use crate::icons;
+use crate::state::SortKey;
+use crate::theme;
+
+impl ExplorerApp {
+    pub(crate) fn sort_menu_item(
+        &mut self,
+        key: SortKey,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let active = self.sort_key == key;
+        let arrow = if active {
+            if self.sort_dir > 0 {
+                icons::CHEVRON_UP
+            } else {
+                icons::CHEVRON_DOWN
+            }
+        } else {
+            icons::CHEVRON_RIGHT
+        };
+        div()
+            .id(("sort-item", key as usize))
+            .h(px(32.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(if active {
+                rgb(theme::TEXT)
+            } else {
+                rgb(theme::TEXT_SOFT)
+            })
+            .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
+            .when(!active, |item| {
+                item.hover(|style| style.bg(rgba(theme::HOVER)))
+            })
+            .active(|style| style.opacity(0.8))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.choose_sort(key, cx);
+            }))
+            .child(icons::icon(
+                arrow,
+                12.,
+                if active {
+                    theme::ACCENT_SOFT
+                } else {
+                    theme::FAINT
+                },
+            ))
+            .child(label)
+    }
+
+    pub(crate) fn sort_menu(&mut self, cx: &mut Context<Self>) -> Div {
+        let direction_icon = if self.sort_dir > 0 {
+            icons::CHEVRON_UP
+        } else {
+            icons::CHEVRON_DOWN
+        };
+        let direction_label = if self.sort_dir > 0 {
+            "Ascending"
+        } else {
+            "Descending"
+        };
+        div()
+            .absolute()
+            .top(px(theme::TAB_STRIP_H
+                + theme::ADDRESS_BAR_H
+                + theme::COMMAND_BAR_H
+                - 8.))
+            .left(px(12.))
+            .w(px(220.))
+            .p_1()
+            .rounded(px(theme::RADIUS_LG))
+            .border_1()
+            .border_color(rgba(theme::BORDER_STRONG))
+            .bg(rgb(theme::POPOVER))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(self.sort_menu_item(SortKey::Name, "Name", cx))
+            .child(self.sort_menu_item(SortKey::Modified, "Date modified", cx))
+            .child(self.sort_menu_item(SortKey::Type, "Type", cx))
+            .child(self.sort_menu_item(SortKey::Size, "Size", cx))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(
+                div()
+                    .id("sort-direction")
+                    .h(px(32.))
+                    .px_2()
+                    .rounded(px(theme::RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::TEXT_SOFT))
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .active(|style| style.opacity(0.8))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.sort_dir = -this.sort_dir;
+                        this.sort_menu_open = false;
+                        this.refresh_visible();
+                        cx.notify();
+                    }))
+                    .child(icons::icon(direction_icon, 12., theme::FAINT))
+                    .child(direction_label),
+            )
+    }
+
+    pub(crate) fn sort_overlay(&mut self, cx: &mut Context<Self>) -> Div {
+        div()
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .child(
+                div()
+                    .id("sort-scrim")
+                    .absolute()
+                    .top(px(0.))
+                    .left(px(0.))
+                    .size_full()
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.sort_menu_open = false;
+                        cx.notify();
+                    })),
+            )
+            .child(self.sort_menu(cx))
+    }
+
+    pub(crate) fn begin_path_edit(&mut self, cx: &mut Context<Self>) {
+        self.path_editing = true;
+        self.path_draft = self.current_path();
+        self.filter_editing = false;
+        cx.notify();
+    }
+
+    pub(crate) fn commit_path(&mut self, cx: &mut Context<Self>) {
+        let value = self.path_draft.trim().to_string();
+        self.path_editing = false;
+        if value.is_empty() {
+            cx.notify();
+        } else {
+            self.navigate(value, cx);
+        }
+    }
+}
