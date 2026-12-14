@@ -1484,7 +1484,7 @@ impl ExplorerApp {
                     .when_some(entry.extension.clone(), |meta, extension| {
                         meta.child(ui::meta_row("Extension", format!(".{extension}")))
                     })
-                    .child(ui::meta_row("Path", entry.path.clone())),
+                    .child(ui::meta_row_mono("Path", entry.path.clone())),
             )
             .when_some(self.notice.clone(), |panel, notice| {
                 panel.child(

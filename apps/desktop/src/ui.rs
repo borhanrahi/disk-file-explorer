@@ -3,7 +3,8 @@ use std::sync::Arc;
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     Div, ElementId, FontFeatures, FontWeight, InteractiveElement, ParentElement, SharedString,
-    Stateful, Styled, div, millis, prelude::FluentBuilder, px, rgb, rgba,
+    Stateful, StatefulInteractiveElement, Styled, div, millis, prelude::FluentBuilder, px, rgb,
+    rgba,
 };
 
 use crate::icons;
@@ -118,11 +119,13 @@ pub fn icon_button(
         .flex_none()
         .items_center()
         .justify_center()
+        .cursor_pointer()
         .when(active, |button| button.bg(rgba(theme::ACCENT_WASH)))
         .when(!active, |button| {
-            button.hover(|style| style.bg(rgba(theme::HOVER)))
+            button.hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
         })
-        .transitions(|transitions| transitions.bg(millis(140)))
+        .active(|style| style.opacity(0.7))
+        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(icons::icon(
             data,
             16.,
@@ -149,8 +152,10 @@ pub fn nav_button(
         .justify_center()
         .when(enabled, |button| {
             button
-                .hover(|style| style.bg(rgba(theme::HOVER)))
-                .transitions(|transitions| transitions.bg(millis(140)))
+                .cursor_pointer()
+                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                .active(|style| style.opacity(0.7))
+                .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         })
         .child(icons::icon(
             data,
@@ -175,6 +180,8 @@ pub fn kbd(label: impl Into<SharedString>) -> Div {
         .flex()
         .items_center()
         .justify_center()
+        .font_family(theme::MONO_FONT)
+        .font_features(tnum())
         .text_size(px(theme::FONT_TINY))
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(theme::DIM))
@@ -193,6 +200,15 @@ pub fn section_label(label: &'static str) -> Div {
 }
 
 pub fn meta_row(label: &'static str, value: impl Into<SharedString>) -> Div {
+    meta_row_inner(label, value, false)
+}
+
+/// A metadata row whose value is a path or other monospaced string.
+pub fn meta_row_mono(label: &'static str, value: impl Into<SharedString>) -> Div {
+    meta_row_inner(label, value, true)
+}
+
+fn meta_row_inner(label: &'static str, value: impl Into<SharedString>, mono: bool) -> Div {
     div()
         .flex()
         .items_start()
@@ -217,6 +233,7 @@ pub fn meta_row(label: &'static str, value: impl Into<SharedString>) -> Div {
                 .text_color(rgb(theme::TEXT_SOFT))
                 .text_right()
                 .truncate()
+                .when(mono, |value| value.font_family(theme::MONO_FONT))
                 .child(value.into()),
         )
 }
@@ -229,7 +246,9 @@ pub fn badge(label: impl Into<SharedString>) -> Div {
         .border_1()
         .border_color(rgba(theme::BORDER))
         .bg(rgba(theme::BORDER_SOFT))
+        .font_features(tnum())
         .text_size(px(theme::FONT_TINY))
+        .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(theme::MUTED))
         .child(label.into())
 }
