@@ -3507,6 +3507,30 @@ fn disk_usage_body(scan: &ScanResult) -> AnyElement {
     items.truncate(12);
     let max = items.first().map(|item| item.size).unwrap_or(1).max(1);
 
+    let palette = [
+        theme::ACCENT,
+        theme::AMBER,
+        theme::VIOLET,
+        theme::EMERALD,
+        theme::CYAN,
+        theme::PINK,
+        theme::ORANGE,
+        theme::SLATE,
+    ];
+    let total = scan.total.max(1);
+    let mut segments: Vec<(&str, u64, u32)> = scan
+        .root
+        .children
+        .iter()
+        .take(8)
+        .enumerate()
+        .map(|(index, child)| (child.name.as_str(), child.size, palette[index % palette.len()]))
+        .collect();
+    let covered: u64 = segments.iter().map(|(_, size, _)| *size).sum();
+    if covered < scan.total {
+        segments.push(("Other", scan.total - covered, theme::FAINT));
+    }
+
     div()
         .id("disk-usage-scroll")
         .size_full()
@@ -3557,6 +3581,54 @@ fn disk_usage_body(scan: &ScanResult) -> AnyElement {
                     .child(format!("{} items could not be read", scan.errors)),
             )
         })
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(group_label("WHERE THE SPACE WENT"))
+                .child(
+                    div()
+                        .h(px(10.))
+                        .w_full()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(rgba(0xffffff0f))
+                        .flex()
+                        .children(segments.iter().map(|(_, size, color)| {
+                            div()
+                                .h_full()
+                                .bg(rgb(*color))
+                                .w(relative(*size as f32 / total as f32))
+                        })),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2()
+                        .children(segments.iter().map(|(name, size, color)| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(div().size(px(6.)).rounded_full().bg(rgb(*color)))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child((*name).to_string()),
+                                )
+                                .child(
+                                    div()
+                                        .font_features(ui::tnum())
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(format_bytes(*size)),
+                                )
+                        })),
+                ),
+        )
         .child(
             div()
                 .flex()
