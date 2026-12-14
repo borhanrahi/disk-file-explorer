@@ -123,7 +123,7 @@ impl ExplorerApp {
             .flex_col()
             .gap_4()
             .child(self.storage_header(&path, cx))
-            .child(self.drive_cards());
+            .child(self.drive_cards(cx));
 
         page = if self.scan_running {
             page.child(scanning_note(&path))
@@ -266,12 +266,14 @@ impl ExplorerApp {
             )
     }
 
-    fn drive_cards(&mut self) -> Div {
+    fn drive_cards(&mut self, cx: &mut Context<Self>) -> Div {
         div().flex().flex_wrap().gap_3().children(
             self.drives
                 .clone()
                 .into_iter()
-                .map(|drive| {
+                .enumerate()
+                .map(|(index, drive)| {
+                    let mount = drive.mount_point.clone();
                     let used = drive.total_bytes.saturating_sub(drive.free_bytes);
                     let percent = if drive.total_bytes > 0 {
                         used as f32 / drive.total_bytes as f32
@@ -287,6 +289,7 @@ impl ExplorerApp {
                     };
                     let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
                     div()
+                        .id(("storage-drive", index))
                         .w(px(250.))
                         .rounded(px(theme::RADIUS_LG))
                         .bg(rgb(theme::PANEL))
@@ -294,6 +297,12 @@ impl ExplorerApp {
                         .flex()
                         .flex_col()
                         .gap_2()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.navigate(mount.clone(), cx);
+                            this.set_page(AppPage::Explorer, cx);
+                        }))
                         .child(
                             div()
                                 .flex()
