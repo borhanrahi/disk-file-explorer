@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -242,6 +243,7 @@ pub struct ExplorerApp {
     scan_running: bool,
     scan: Option<ScanResult>,
     scan_task: Option<Task<()>>,
+    scan_cache: HashMap<String, ScanResult>,
     snapshot: Option<Snapshot>,
     path_editing: bool,
     path_draft: String,
@@ -312,6 +314,7 @@ impl ExplorerApp {
             scan_running: false,
             scan: None,
             scan_task: None,
+            scan_cache: HashMap::new(),
             snapshot: None,
             path_editing: false,
             path_draft: String::new(),
@@ -625,6 +628,7 @@ impl ExplorerApp {
                 Ok(()) => {
                     self.selection = vec![target.to_string_lossy().to_string()];
                     self.anchor = None;
+                    self.scan_cache.clear();
                     self.notice = Some(format!("Renamed to {draft}"));
                 }
                 Err(error) => {
@@ -651,6 +655,7 @@ impl ExplorerApp {
             Ok(()) => {
                 let _ = self.tab_mut().load();
                 self.refresh_visible();
+                self.scan_cache.clear();
                 let path = path.to_string_lossy().to_string();
                 self.selection = vec![path.clone()];
                 self.anchor = None;
@@ -678,6 +683,7 @@ impl ExplorerApp {
                 Err(_) => failed += 1,
             }
         }
+        self.scan_cache.clear();
         let _ = self.tab_mut().load();
         self.refresh_visible();
         if self.visible.is_empty() {
@@ -769,6 +775,7 @@ impl ExplorerApp {
         if clipboard.mode == FileClipboardMode::Cut && failed == 0 {
             self.file_clipboard = None;
         }
+        self.scan_cache.clear();
         let _ = self.tab_mut().load();
         self.refresh_visible();
         self.notice = Some(if failed == 0 {

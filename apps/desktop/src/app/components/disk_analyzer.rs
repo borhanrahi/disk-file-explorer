@@ -4,11 +4,12 @@
 use dfe_vfs::snapshot::{self, FolderDelta};
 use dfe_vfs::{ScanNode, ScanResult};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement, PathBuilder, Stateful,
-    StatefulInteractiveElement, Styled, canvas, div, point, prelude::*, px, relative, rgb, rgba,
+    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent,
+    ParentElement, PathBuilder, Stateful, StatefulInteractiveElement, Styled, canvas, div,
+    point, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AnalyzerView, AppPage, ExplorerApp, same_path};
+use crate::app::{AnalyzerView, AppPage, ContextMenuState, ExplorerApp, same_path};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -121,6 +122,26 @@ impl ExplorerApp {
             .into_any_element()
     }
 
+    /// Jump to the item's folder in Explorer with it selected and the
+    /// right-click menu open.
+    fn reveal_with_menu(&mut self, path: String, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        let parent = std::path::Path::new(&path)
+            .parent()
+            .map(|parent| parent.to_string_lossy().to_string())
+            .unwrap_or_else(|| self.current_path());
+        self.scan_open = false;
+        self.navigate(parent, cx);
+        self.selection = vec![path];
+        self.anchor = None;
+        self.set_page(AppPage::Explorer, cx);
+        self.context_menu = Some(ContextMenuState {
+            x: f32::from(event.position.x),
+            y: f32::from(event.position.y),
+            has_target: true,
+        });
+        cx.notify();
+    }
+
     fn save_snapshot(&mut self, cx: &mut Context<Self>) {
         let Some(scan) = self.scan.as_ref() else {
             return;
@@ -224,8 +245,8 @@ impl ExplorerApp {
                         ),
                     )
                     .child(
-                        ui::pill_button("analyzer-rescan", "Scan", icons::ROTATE_CW).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
+                        ui::pill_button("analyzer-rescan", "Rescan", icons::ROTATE_CW).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.rescan(cx)),
                         ),
                     ),
             )
@@ -437,7 +458,8 @@ impl ExplorerApp {
         for (index, folder) in folders.into_iter().enumerate() {
             let percent = folder.size as f32 / total as f32;
             let color = PALETTE[index % PALETTE.len()];
-            let path = folder.path.clone();
+            let open_path = folder.path.clone();
+            let menu_path = folder.path.clone();
             card = card.child(
                 div()
                     .id(("analyzer-folder", index))
@@ -451,9 +473,16 @@ impl ExplorerApp {
                     .hover(|style| style.bg(rgba(theme::HOVER)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.scan_open = false;
-                        this.navigate(path.clone(), cx);
+                        this.navigate(open_path.clone(), cx);
                         this.set_page(AppPage::Explorer, cx);
                     }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                            this.reveal_with_menu(menu_path.clone(), event, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
                     .child(icons::icon(icons::FOLDER, 14., theme::AMBER))
                     .child(
                         div()
@@ -764,6 +793,7 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
     }
     for (index, file) in scan.largest_files.iter().take(10).enumerate() {
         let path = file.path.clone();
+        let menu_path = file.path.clone();
         panel = panel.child(
             div()
                 .id(("analyzer-largest", index))
@@ -775,6 +805,13 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 .gap_2()
                 .cursor_pointer()
                 .hover(|style| style.bg(rgba(theme::HOVER)))
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                        this.reveal_with_menu(menu_path.clone(), event, cx);
+                        cx.stop_propagation();
+                    }),
+                )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let parent = std::path::Path::new(&path)
                         .parent()

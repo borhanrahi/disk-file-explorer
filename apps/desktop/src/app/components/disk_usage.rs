@@ -21,10 +21,28 @@ impl ExplorerApp {
 
     pub(crate) fn start_scan(&mut self, cx: &mut Context<Self>) {
         let path = self.current_path();
+        if let Some(cached) = self.scan_cache.get(&path).cloned() {
+            self.scan = Some(cached);
+            self.scan_running = false;
+            cx.notify();
+            return;
+        }
+        self.spawn_scan(path, cx);
+    }
+
+    /// Drop the cached scan for the current folder and read it again.
+    pub(crate) fn rescan(&mut self, cx: &mut Context<Self>) {
+        let path = self.current_path();
+        self.scan_cache.remove(&path);
+        self.spawn_scan(path, cx);
+    }
+
+    fn spawn_scan(&mut self, path: String, cx: &mut Context<Self>) {
         self.scan_running = true;
         self.scan = None;
         self.scan_task = Some(cx.spawn(async move |this, cx| {
             let target = path.clone();
+            let cache_key = target.clone();
             let (result, snapshot) = cx
                 .background_spawn(async move {
                     let result = scan(&target);
@@ -33,6 +51,18 @@ impl ExplorerApp {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                if this.scan_cache.len() >= 6 {
+                    // Bounded cache: evict an arbitrary other entry.
+                    if let Some(oldest) = this
+                        .scan_cache
+                        .keys()
+                        .find(|key| *key != &cache_key)
+                        .cloned()
+                    {
+                        this.scan_cache.remove(&oldest);
+                    }
+                }
+                this.scan_cache.insert(cache_key, result.clone());
                 this.scan = Some(result);
                 this.snapshot = snapshot;
                 this.scan_running = false;
@@ -157,7 +187,7 @@ impl ExplorerApp {
                             .child(
                                 ui::pill_button("disk-rescan", "Rescan", icons::ROTATE_CW).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.open_disk_usage(cx);
+                                        this.rescan(cx);
                                     }),
                                 ),
                             )

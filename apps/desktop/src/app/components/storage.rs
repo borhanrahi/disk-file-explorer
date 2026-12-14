@@ -45,6 +45,7 @@ impl ExplorerApp {
                 .await;
             this.update(cx, |this, cx| {
                 this.notice = Some(format!("Freed {}", format_bytes(freed)));
+                this.scan_cache.clear();
                 this.start_junk_scan(cx);
                 cx.notify();
             })
@@ -144,8 +145,8 @@ impl ExplorerApp {
                     .gap_2()
                     .child(self.drive_selector(cx))
                     .child(
-                        ui::pill_button("storage-rescan", "Scan", icons::ROTATE_CW).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
+                        ui::pill_button("storage-rescan", "Rescan", icons::ROTATE_CW).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.rescan(cx)),
                         ),
                     ),
             )
