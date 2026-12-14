@@ -51,6 +51,8 @@ pub struct ScanResult {
     pub total: u64,
     pub errors: u64,
     pub truncated: bool,
+    /// Folders the process was not allowed to read, e.g. system-protected ones.
+    pub skipped: Vec<String>,
     pub elapsed: Duration,
     /// Per-extension totals, largest first.
     pub extensions: Vec<ExtensionStat>,
@@ -60,7 +62,7 @@ pub struct ScanResult {
     pub oldest_files: Vec<FileStat>,
 }
 
-const MAX_ENTRIES: usize = 200_000;
+const MAX_ENTRIES: usize = 500_000;
 const MAX_CHILDREN: usize = 128;
 const MAX_LARGEST_FILES: usize = 64;
 
@@ -68,6 +70,7 @@ pub fn scan(path: &str) -> ScanResult {
     let started = Instant::now();
     let mut scanner = Scanner::new();
     let root = scanner.walk(Path::new(path), true);
+    let skipped = std::mem::take(&mut scanner.skipped);
     ScanResult {
         total: root.size,
         root,
@@ -75,6 +78,7 @@ pub fn scan(path: &str) -> ScanResult {
         dirs: scanner.dirs,
         errors: scanner.errors,
         truncated: scanner.truncated,
+        skipped,
         elapsed: started.elapsed(),
         extensions: scanner.extensions(),
         largest_files: scanner.largest_files(),
@@ -88,6 +92,7 @@ struct Scanner {
     dirs: u64,
     errors: u64,
     truncated: bool,
+    skipped: Vec<String>,
     extensions: BTreeMap<String, (u64, u64)>,
     largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
     /// Max-heap by age so the newest entries are evicted first.
@@ -101,6 +106,7 @@ struct ScanPart {
     dirs: u64,
     errors: u64,
     truncated: bool,
+    skipped: Vec<String>,
     extensions: BTreeMap<String, (u64, u64)>,
     largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
     oldest: BinaryHeap<(u64, String, String, u64)>,
@@ -114,6 +120,7 @@ impl Scanner {
             dirs: 0,
             errors: 0,
             truncated: false,
+            skipped: Vec::new(),
             extensions: BTreeMap::new(),
             largest: BinaryHeap::new(),
             oldest: BinaryHeap::new(),
@@ -147,6 +154,9 @@ impl Scanner {
             Ok(read_dir) => read_dir,
             Err(_) => {
                 self.errors += 1;
+                if self.skipped.len() < 64 {
+                    self.skipped.push(path.to_string_lossy().to_string());
+                }
                 return node;
             }
         };
@@ -241,6 +251,7 @@ impl Scanner {
                     dirs: scanner.dirs,
                     errors: scanner.errors,
                     truncated: scanner.truncated,
+                    skipped: scanner.skipped,
                     extensions: scanner.extensions,
                     largest: scanner.largest,
                     oldest: scanner.oldest,
@@ -256,6 +267,11 @@ impl Scanner {
             self.dirs += part.dirs;
             self.errors += part.errors;
             self.truncated |= part.truncated;
+            for path in part.skipped {
+                if self.skipped.len() < 64 {
+                    self.skipped.push(path);
+                }
+            }
             for (extension, (size, count)) in part.extensions {
                 let entry = self.extensions.entry(extension).or_insert((0, 0));
                 entry.0 = entry.0.saturating_add(size);
