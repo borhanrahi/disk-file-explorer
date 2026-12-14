@@ -21,3 +21,11 @@ dfe-vfs = { path = "crates/vfs" }
 codegen-units = 1
 lto = "thin"
 strip = true
+
+# The scanner is the hot path even in debug builds; optimize just these crates
+# so `cargo run` keeps fast compiles everywhere else and fast scans here.
+[profile.dev.package.dfe-vfs]
+opt-level = 3
+
+[profile.dev.package.dfe-core]
+opt-level = 3

@@ -10,12 +10,16 @@ fn main() {
     let output = args.next();
 
     let started = std::time::Instant::now();
+    let first_started = std::time::Instant::now();
     let result = dfe_vfs::scan(&path);
+    let first_wall = first_started.elapsed();
+    let second_started = std::time::Instant::now();
     let warm = dfe_vfs::scan(&path);
+    let second_wall = second_started.elapsed();
     let mut text = String::new();
     text.push_str(&format!("path: {path}\n"));
     text.push_str(&format!(
-        "source_mft: {}\nfiles: {}\ndirs: {}\ntotal: {}\ntruncated: {}\nskipped: {}\nelapsed: {:?}\nwarm: {:?}\n",
+        "source_mft: {}\nfiles: {}\ndirs: {}\ntotal: {}\ntruncated: {}\nskipped: {}\nelapsed: {:?}\nwarm: {:?}\nfirst_wall: {first_wall:?}\nsecond_wall: {second_wall:?}\ncached: {}\n",
         result.source_mft,
         result.files,
         result.dirs,
@@ -23,7 +27,8 @@ fn main() {
         result.truncated,
         result.skipped.len(),
         result.elapsed,
-        warm.elapsed
+        warm.elapsed,
+        warm.cached
     ));
     text.push_str(&format!("wall: {:?}\n", started.elapsed()));
     for file in result.largest_files.iter().take(3) {

@@ -7,7 +7,7 @@
 //! to a full scan.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::scan::{ExtensionStat, FileStat, JournalMark, ScanNode, ScanResult};
 
@@ -17,7 +17,6 @@ const CACHE_TTL_SECONDS: u64 = 300;
 /// Reuse the stored scan when the journal proves the volume is unchanged, or
 /// when the stored scan is recent enough that a short staleness is acceptable.
 pub fn load_if_fresh(path: &str) -> Option<ScanResult> {
-    let started = Instant::now();
     if crate::mft::drive_root(path).is_none() {
         return None;
     }
@@ -44,7 +43,6 @@ pub fn load_if_fresh(path: &str) -> Option<ScanResult> {
     }
     let mut result = cached;
     result.cached = true;
-    result.elapsed = started.elapsed();
     Some(result)
 }
 
@@ -107,6 +105,7 @@ fn encode(result: &ScanResult) -> String {
     text.push_str(&format!("files\t{}\n", result.files));
     text.push_str(&format!("dirs\t{}\n", result.dirs));
     text.push_str(&format!("truncated\t{}\n", u8::from(result.truncated)));
+    text.push_str(&format!("scan_ms\t{}\n", result.elapsed.as_millis()));
     if let Some(journal) = result.journal {
         text.push_str(&format!("journal\t{}\t{}\n", journal.id, journal.next_usn));
     }
@@ -173,6 +172,7 @@ fn decode(text: &str) -> Option<ScanResult> {
     let mut files = 0u64;
     let mut dirs = 0u64;
     let mut truncated = false;
+    let mut scan_ms = 0u64;
     let mut journal = None;
     let mut raws: Vec<RawNode> = Vec::new();
     let mut extensions = Vec::new();
@@ -187,6 +187,7 @@ fn decode(text: &str) -> Option<ScanResult> {
             "files" => files = parts.next()?.parse().ok()?,
             "dirs" => dirs = parts.next()?.parse().ok()?,
             "truncated" => truncated = parts.next()? == "1",
+            "scan_ms" => scan_ms = parts.next()?.parse().ok()?,
             "journal" => {
                 journal = Some(JournalMark {
                     id: parts.next()?.parse().ok()?,
@@ -264,7 +265,7 @@ fn decode(text: &str) -> Option<ScanResult> {
         truncated,
         skipped: Vec::new(),
         source_mft: true,
-        elapsed: Duration::ZERO,
+        elapsed: Duration::from_millis(scan_ms),
         extensions,
         largest_files: largest,
         oldest_files: oldest,

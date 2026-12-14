@@ -299,8 +299,13 @@ impl ExplorerApp {
     fn restart_elevated(&mut self, cx: &mut Context<Self>) {
         let target = shell_argument(&self.current_path());
         if dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target]) {
-            // One window only: the elevated instance replaces this one.
-            cx.quit();
+            // Keep this window: if the elevated one fails to appear the user is
+            // never left with nothing.
+            self.elevate_prompt = false;
+            self.notice = Some(
+                "Opened an administrator window - this one can be closed".to_string(),
+            );
+            cx.notify();
         } else {
             self.elevate_prompt = false;
             self.notice = Some("Administrator restart was cancelled".to_string());
@@ -331,9 +336,7 @@ impl ExplorerApp {
         diff: Option<(&str, i64)>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let elapsed = if scan.cached {
-            "cached".to_string()
-        } else if scan.source_mft {
+        let elapsed = if scan.source_mft {
             format!("$MFT {:.2} s", scan.elapsed.as_secs_f64())
         } else {
             format!("{:.2} s", scan.elapsed.as_secs_f64())
@@ -355,6 +358,13 @@ impl ExplorerApp {
                             .items_center()
                             .gap_2()
                             .child(chip(elapsed, theme::FOLDER_MINT, theme::ON_FOLDER_MINT))
+                            .when(scan.cached, |row| {
+                                row.child(chip(
+                                    "cached".to_string(),
+                                    theme::FOLDER_MINT,
+                                    theme::ON_FOLDER_MINT,
+                                ))
+                            })
                             .when(scan.truncated, |row| {
                                 row.child(chip(
                                     "entry limit hit".to_string(),
@@ -402,14 +412,14 @@ impl ExplorerApp {
                                 format_bytes(scan.total),
                                 path
                             )),
-                    ),
+                    )
+                    .child(div().pt_1().child(self.drive_selector(cx))),
             )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(self.drive_selector(cx))
                     .child(self.view_switcher(cx))
                     .child(
                         ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK).on_click(
@@ -424,24 +434,28 @@ impl ExplorerApp {
             )
     }
 
-    /// Drive pills shared by the analyzer and storage pages.
+    /// Drive pills shared by the analyzer and storage pages: letter plus free
+    /// space, so the drive you are looking at is the first thing you see.
     pub(crate) fn drive_selector(&mut self, cx: &mut Context<Self>) -> Div {
         let current = self.current_path();
         div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_1()
             .children(self.drives.clone().into_iter().enumerate().map(|(index, drive)| {
                 let mount = drive.mount_point.clone();
                 let active = same_path(&current, &mount);
                 let letter = drive.name.clone();
+                let free = format_bytes(drive.free_bytes);
                 div()
                     .id(("analyzer-drive", index))
-                    .h(px(28.))
-                    .px_2()
+                    .h(px(30.))
+                    .px_3()
                     .rounded_full()
                     .flex()
                     .items_center()
+                    .gap_1p5()
                     .cursor_pointer()
                     .font_family(theme::MONO_FONT)
                     .text_size(px(theme::FONT_TINY))
@@ -460,7 +474,8 @@ impl ExplorerApp {
                         this.maybe_offer_elevation(cx);
                         this.start_scan(cx);
                     }))
-                    .child(letter)
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(letter))
+                    .child(div().opacity(0.75).child(format!("{free} free")))
             }))
     }
 
@@ -513,12 +528,12 @@ impl ExplorerApp {
             .gap_3()
             .child(kpi_card(
                 "Scan time",
-                if scan.cached {
-                    "cached".to_string()
-                } else {
-                    format!("{:.2} s", scan.elapsed.as_secs_f64())
-                },
-                format!("{} files indexed", scan.files),
+                format!("{:.2} s", scan.elapsed.as_secs_f64()),
+                format!(
+                    "{} files indexed{}",
+                    scan.files,
+                    if scan.cached { " \u{b7} from cache" } else { "" }
+                ),
                 theme::FOLDER_PERIWINKLE,
                 theme::ON_FOLDER_PERIWINKLE,
             ))
