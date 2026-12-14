@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use dfe_core::{DriveInfo, DriveKind, EntryInfo, EntryKind, Location};
 use gpui::{
-    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, ScrollStrategy, SharedString,
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, FocusHandle,
+    FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, ScrollStrategy,
+    SharedString,
     SpringAnimation, Stateful, StatefulInteractiveElement, Styled, Task, UniformListScrollHandle,
     Window, deferred, div, ease_out_quint, millis, prelude::*, px, relative, rgb, rgba, spring,
     uniform_list,
@@ -2435,11 +2436,11 @@ impl ExplorerApp {
             let active = same_path(&current, &path);
             let icon = ui::location_icon(&location.id);
             scroll = scroll.child(
-                sidebar_item(&location.label, icon, active)
-                    .id(("loc", index))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                sidebar_item(("loc", index), &location.label, icon, active).on_click(cx.listener(
+                    move |this, _: &ClickEvent, _, cx| {
                         this.navigate(path.clone(), cx);
-                    })),
+                    },
+                )),
             );
         }
 
@@ -3497,7 +3498,11 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
         })
         .when(selected, |row| row.bg(rgba(theme::SELECTED)))
         .when(!selected, |row| {
-            row.hover(|style| style.bg(rgba(theme::HOVER)))
+            row.hover(|style| {
+                style
+                    .bg(rgba(theme::HOVER))
+                    .border_color(rgba(theme::BORDER))
+            })
         })
         .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
         .child(ui::entry_badge(entry, 26.))
@@ -3550,8 +3555,14 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
         )
 }
 
-fn sidebar_item(label: &str, icon: &'static [u8], active: bool) -> Div {
+fn sidebar_item(
+    id: impl Into<ElementId>,
+    label: &str,
+    icon: &'static [u8],
+    active: bool,
+) -> Stateful<Div> {
     div()
+        .id(id)
         .h(px(34.))
         .w_full()
         .px_3()
