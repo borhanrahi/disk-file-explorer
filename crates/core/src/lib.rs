@@ -4,10 +4,12 @@
 //! virtual file systems and (later) the disk scanner can all speak the same
 //! language.
 
+pub mod apps;
 pub mod drive;
 pub mod entry;
 pub mod location;
 
+pub use apps::{InstallScope, InstalledApp, normalize_uninstall_command};
 pub use drive::{DriveInfo, DriveKind};
 pub use entry::{DirListing, EntryInfo, EntryKind};
 pub use location::Location;

@@ -4,6 +4,7 @@
 //! 7z, iso...) plug into the same [`VfsProvider`] trait later, which is what
 //! lets `C:\backup.rar\docs\` behave like an ordinary folder in the UI.
 
+pub mod apps;
 pub mod drives;
 pub mod local;
 pub mod locations;
@@ -14,6 +15,7 @@ use std::path::Path;
 
 use dfe_core::{DirListing, EntryInfo};
 
+pub use apps::installed_apps;
 pub use drives::list_drives;
 pub use local::LocalVfs;
 pub use locations::{home_path, known_locations};
