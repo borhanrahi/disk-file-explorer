@@ -1,9 +1,11 @@
 //! The floating bottom dock: status, module switcher and clipboard action.
 
+use std::sync::atomic::Ordering;
+
 use dfe_core::EntryKind;
 use gpui::{
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, prelude::*, px, rgb, rgba,
+    Styled, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -20,6 +22,11 @@ impl ExplorerApp {
             .filter(|entry| entry.kind == EntryKind::File)
             .map(|entry| entry.size)
             .sum();
+        let right = if self.transfer.is_some() {
+            self.transfer_pill(cx)
+        } else {
+            self.paste_pill(cx)
+        };
 
         div()
             .flex_none()
@@ -71,7 +78,7 @@ impl ExplorerApp {
                             icons::FOLDER,
                             theme::FOLDER_PERIWINKLE,
                             theme::ON_FOLDER_PERIWINKLE,
-                            true,
+                            self.page == AppPage::Explorer,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.set_page(AppPage::Explorer, cx);
@@ -119,45 +126,115 @@ impl ExplorerApp {
                             icons::PACKAGE,
                             theme::FOLDER_MINT,
                             theme::ON_FOLDER_MINT,
-                            false,
+                            self.page == AppPage::Uninstaller,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.set_page(AppPage::Uninstaller, cx);
                         })),
                     ),
             )
+            .child(right)
+    }
+
+    fn transfer_pill(&self, cx: &mut Context<Self>) -> Div {
+        let Some(transfer) = &self.transfer else {
+            return div();
+        };
+        let ratio = transfer.progress.ratio();
+        let done = transfer.progress.done.load(Ordering::Relaxed);
+        let total = transfer.progress.total.load(Ordering::Relaxed);
+        div()
+            .rounded_full()
+            .bg(rgb(theme::POPOVER))
+            .shadow_sm()
+            .px_4()
+            .py_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(icons::icon(icons::COPY, 15., theme::ACCENT))
             .child(
                 div()
+                    .max_w(px(150.))
+                    .truncate()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(transfer.label.clone()),
+            )
+            .child(
+                div()
+                    .w(px(120.))
+                    .h(px(6.))
                     .rounded_full()
-                    .bg(rgb(theme::POPOVER))
-                    .shadow_sm()
-                    .px_4()
-                    .py_2()
+                    .overflow_hidden()
+                    .bg(rgba(theme::TRACK))
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(rgb(theme::ACCENT))
+                            .w(relative(ratio)),
+                    ),
+            )
+            .child(
+                div()
+                    .font_family(theme::MONO_FONT)
+                    .font_features(ui::tnum())
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::FAINT))
+                    .child(format!("{} / {}", format_bytes(done), format_bytes(total))),
+            )
+            .child(
+                div()
+                    .id("transfer-cancel")
+                    .size(px(18.))
+                    .rounded_full()
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .child(icons::icon(icons::TERMINAL, 15., theme::ACCENT))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
-                            .child("IFileOperation"),
-                    )
-                    .child(
-                        div()
-                            .id("dock-paste")
-                            .rounded_full()
-                            .px_2()
-                            .py_1()
-                            .cursor_pointer()
-                            .text_size(px(theme::FONT_UI))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::ACCENT))
-                            .hover(|style| style.bg(rgba(theme::ACCENT_WASH)))
-                            .active(|style| style.opacity(0.8))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.paste(cx)))
-                            .child("Paste"),
-                    ),
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(transfer) = &this.transfer {
+                            transfer.progress.cancel();
+                        }
+                        cx.notify();
+                    }))
+                    .child(icons::icon(icons::X, 11., theme::MUTED)),
+            )
+    }
+
+    fn paste_pill(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .rounded_full()
+            .bg(rgb(theme::POPOVER))
+            .shadow_sm()
+            .px_4()
+            .py_2()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(icons::icon(icons::TERMINAL, 15., theme::ACCENT))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::MUTED))
+                    .child("IFileOperation"),
+            )
+            .child(
+                div()
+                    .id("dock-paste")
+                    .rounded_full()
+                    .px_2()
+                    .py_1()
+                    .cursor_pointer()
+                    .text_size(px(theme::FONT_UI))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::ACCENT))
+                    .hover(|style| style.bg(rgba(theme::ACCENT_WASH)))
+                    .active(|style| style.opacity(0.8))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.paste(cx)))
+                    .child("Paste"),
             )
     }
 }

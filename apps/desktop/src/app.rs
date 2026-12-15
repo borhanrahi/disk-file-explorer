@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use dfe_core::{
     DriveInfo, EntryInfo, EntryKind, InstallScope, InstalledApp,
@@ -14,8 +16,8 @@ use gpui::{
 };
 
 use dfe_vfs::{
-    DuplicateGroup, ScanResult, installed_apps,
-    snapshot::Snapshot,
+    DuplicateGroup, ScanResult, TransferProgress, copy_tree, installed_apps, move_tree,
+    remove_path, snapshot::Snapshot,
 };
 
 use crate::icons;
@@ -151,6 +153,11 @@ struct FileClipboard {
     mode: FileClipboardMode,
 }
 
+struct TransferState {
+    label: String,
+    progress: TransferProgress,
+}
+
 #[derive(Clone)]
 struct QuickLook {
     entry: EntryInfo,
@@ -231,6 +238,9 @@ pub struct ExplorerApp {
     sort_menu_open: bool,
     name_edit: Option<NameEdit>,
     file_clipboard: Option<FileClipboard>,
+    transfer: Option<TransferState>,
+    transfer_task: Option<Task<()>>,
+    transfer_ticker: Option<Task<()>>,
     quick_look: Option<QuickLook>,
     context_menu: Option<ContextMenuState>,
     page: AppPage,
@@ -313,6 +323,9 @@ impl ExplorerApp {
             sort_menu_open: false,
             name_edit: None,
             file_clipboard: None,
+            transfer: None,
+            transfer_task: None,
+            transfer_ticker: None,
             quick_look: None,
             context_menu: None,
             page: AppPage::Explorer,
@@ -817,6 +830,11 @@ impl ExplorerApp {
     }
 
     fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.transfer.is_some() {
+            self.notice = Some("A file transfer is already running".to_string());
+            cx.notify();
+            return;
+        }
         let Some(clipboard) = self.file_clipboard.clone() else {
             self.notice = Some("Nothing to paste".to_string());
             cx.notify();
@@ -831,35 +849,104 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
-        let mut done = 0;
-        let mut failed = 0;
-        for source in &clipboard.paths {
-            let source_path = Path::new(source);
-            let Some(name) = source_path.file_name().and_then(|name| name.to_str()) else {
-                failed += 1;
-                continue;
-            };
-            let target = unique_target(&target_dir, name, source_path.is_dir());
-            let result = match clipboard.mode {
-                FileClipboardMode::Copy => copy_path(source_path, &target),
-                FileClipboardMode::Cut => move_path(source_path, &target),
-            };
-            match result {
-                Ok(()) => done += 1,
-                Err(_) => failed += 1,
-            }
-        }
-        if clipboard.mode == FileClipboardMode::Cut && failed == 0 {
-            self.file_clipboard = None;
-        }
-        self.scan_cache.clear();
-        let _ = self.tab_mut().load();
-        self.refresh_visible();
-        self.notice = Some(if failed == 0 {
-            format!("Pasted {done} item(s)")
-        } else {
-            format!("Pasted {done}, {failed} failed")
+
+        let mode = clipboard.mode;
+        let sources = clipboard.paths.clone();
+        let progress = TransferProgress::default();
+        let ticker_progress = progress.clone();
+        self.transfer = Some(TransferState {
+            label: format!(
+                "{} {} item(s)",
+                if mode == FileClipboardMode::Cut {
+                    "Moving"
+                } else {
+                    "Copying"
+                },
+                sources.len()
+            ),
+            progress: progress.clone(),
         });
+
+        self.transfer_task = Some(cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move {
+                    let mut done = 0u32;
+                    let mut failed = 0u32;
+                    let mut cancelled = false;
+                    for source in &sources {
+                        if progress.cancelled.load(Ordering::Relaxed) {
+                            cancelled = true;
+                            break;
+                        }
+                        let source_path = Path::new(source);
+                        let Some(name) = source_path.file_name().and_then(|name| name.to_str())
+                        else {
+                            failed += 1;
+                            continue;
+                        };
+                        let target = unique_target(&target_dir, name, source_path.is_dir());
+                        let outcome = match mode {
+                            FileClipboardMode::Copy => copy_tree(source_path, &target, &progress),
+                            FileClipboardMode::Cut => move_tree(source_path, &target, &progress),
+                        };
+                        match outcome {
+                            Ok(outcome) if outcome.cancelled => {
+                                cancelled = true;
+                                let _ = remove_path(&target);
+                                break;
+                            }
+                            Ok(_) => done += 1,
+                            Err(_) => failed += 1,
+                        }
+                    }
+                    progress.finished.store(true, Ordering::Relaxed);
+                    (done, failed, cancelled)
+                })
+                .await;
+            let (done, failed, cancelled) = result;
+            this.update(cx, |this, cx| {
+                this.transfer_task = None;
+                this.transfer = None;
+                this.notice = Some(if cancelled {
+                    "Transfer cancelled".to_string()
+                } else if failed == 0 {
+                    format!("Pasted {done} item(s)")
+                } else {
+                    format!("Pasted {done}, {failed} failed")
+                });
+                if mode == FileClipboardMode::Cut && failed == 0 && !cancelled {
+                    this.file_clipboard = None;
+                }
+                this.scan_cache.clear();
+                for tab in &mut this.tabs {
+                    let _ = tab.load();
+                }
+                this.refresh_visible();
+                cx.notify();
+            })
+            .ok();
+        }));
+
+        self.transfer_ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                let finished = ticker_progress.finished.load(Ordering::Relaxed);
+                let keep = this
+                    .update(cx, |this, cx| {
+                        cx.notify();
+                        if finished && this.transfer.is_none() {
+                            this.transfer_ticker = None;
+                        }
+                        !finished
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    break;
+                }
+            }
+        }));
         cx.notify();
     }
 
@@ -1208,40 +1295,6 @@ fn unique_target(dir: &Path, name: &str, is_dir: bool) -> PathBuf {
         }
     }
     unreachable!()
-}
-
-fn copy_path(from: &Path, to: &Path) -> std::io::Result<()> {
-    if from.is_dir() {
-        std::fs::create_dir_all(to)?;
-        for entry in std::fs::read_dir(from)? {
-            let entry = entry?;
-            copy_path(&entry.path(), &to.join(entry.file_name()))?;
-        }
-    } else {
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::copy(from, to)?;
-    }
-    Ok(())
-}
-
-fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
-    match std::fs::rename(from, to) {
-        Ok(()) => Ok(()),
-        Err(_) => {
-            copy_path(from, to)?;
-            remove_path(from)
-        }
-    }
-}
-
-fn remove_path(path: &Path) -> std::io::Result<()> {
-    if path.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
-    }
 }
 
 fn same_path(a: &str, b: &str) -> bool {
