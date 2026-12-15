@@ -62,7 +62,13 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   and a leftover review modal (all items checked, delete selected or skip, failed items
   marked for retry).
 - `crates/vfs/src/startup.rs` + `crates/core/src/startup.rs` list and remove Run-key and
-  Startup-folder entries.
+  Startup-folder entries. Entries also carry their `StartupApproved` state, and the On/Off
+  toggle writes the same decision Task Manager uses.
+- Microsoft Store/AppX packages are part of the inventory (PowerShell query, manifest display
+  names, a `Remove-AppxPackage` command).
+- Removals go to Quarantine (`crates/vfs/src/quarantine.rs`): files are renamed into a batch,
+  registry keys exported before deletion, and the Uninstaller page lists batches with
+  Restore and Delete.
 
 ## In progress
 
@@ -77,17 +83,19 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   table, extension breakdown, treemap, sunburst, largest files, junk presets, snapshot
   save/diff, and an admin offer only when a drive really cannot be read.
 - The `$MFT` fast path (`crates/vfs/src/mft.rs`) reads the whole table for drive roots when
-  elevated, with the recursive walk as fallback. Measured: `C:\` (SSD, 1.54M files) in
-  ~1.3-3 s; `F:\` (HDD, 2M files) in 33 s vs WizTree's 39 s.
+  elevated, with the recursive walk as fallback. It merges `$ATTRIBUTE_LIST` extension records,
+  takes allocated sizes from runlists and cross-checks the volume against `$Bitmap`.
+  Measured: `C:\` (SSD, 1.54M files) in ~1.3-3 s; `F:\` (HDD, 2M files) in 33 s vs WizTree's 39 s.
 - The scan index (`crates/vfs/src/cache.rs`) keeps the last `$MFT` tree with the USN journal
-  position. Reused when the journal is unchanged, or for 5 minutes when it moved.
+  position. Reused when the journal is unchanged, or for 5 minutes when it moved; folder scans
+  are answered from a fresh drive index as subtrees.
   **Needs more testing**: journal deltas are not applied yet.
 
 ### Storage page
 
-- `components/storage.rs`: drive cards (click opens the drive), space categories,
-  duplicate finder with Recycle-Bin delete, large and old file lists, empty-folder
-  removal. Junk cleanup moved to the Junk Cleaner page.
+- `components/storage.rs`: drive cards (click opens the drive in the file manager), space
+  categories, duplicate finder with Recycle-Bin delete, large and old file lists, empty-folder
+  removal, and a drive-health card (SMART wear/temperature/hours when Windows allows).
 
 ### Quick look
 
@@ -117,7 +125,9 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 - Junk Cleaner: Deep Clean admin restart (approve and cancel), browser/app-open skip,
   Recycle Bin empty, huge caches with locked or read-only files.
 - Uninstaller: the entry admin offer (approve/cancel), leftover deletion of locked files
-  (failed rows should stay checked for a retry), and startup-entry removal.
+  (failed rows should stay checked for a retry), startup-entry removal, the startup On/Off
+  toggle, Store apps in the list, and Quarantine Restore/Delete.
+- Drive health: SMART counters appear only when the app runs elevated.
 - File transfer: dock progress pill, cancel mid-copy (no partial target left), cut clearing
   the clipboard only after success, cross-volume moves.
 - Scan index reuse: a cached drive reopens instantly, rescans after edits (journal match and TTL).
