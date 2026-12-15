@@ -194,6 +194,12 @@ enum ContextAction {
     Reveal,
     NewFolder,
     NewFile,
+    NewMarkdown,
+    NewJson,
+    NewBitmap,
+    DiskAnalyzer,
+    Storage,
+    JunkCleaner,
     Terminal,
     Refresh,
 }
@@ -801,16 +807,26 @@ impl ExplorerApp {
     }
 
     fn new_file(&mut self, cx: &mut Context<Self>) {
+        self.new_file_with("New file", "txt", b"", cx);
+    }
+
+    fn new_file_with(
+        &mut self,
+        base_name: &str,
+        extension: &str,
+        contents: &[u8],
+        cx: &mut Context<Self>,
+    ) {
         let base = self.current_path();
         let root = std::path::Path::new(&base);
-        let mut name = "New file.txt".to_string();
+        let mut name = format!("{base_name}.{extension}");
         let mut index = 2;
         while root.join(&name).exists() {
-            name = format!("New file {index}.txt");
+            name = format!("{base_name} {index}.{extension}");
             index += 1;
         }
         let path = root.join(&name);
-        match std::fs::write(&path, b"") {
+        match std::fs::write(&path, contents) {
             Ok(()) => {
                 let _ = self.tab_mut().load();
                 self.refresh_visible();
@@ -1389,6 +1405,32 @@ fn open_terminal_at(path: &str) {
             .current_dir(path)
             .spawn();
     }
+}
+
+/// A valid 16x16 white 24-bit bitmap for the "New bitmap image" action.
+fn blank_bitmap() -> Vec<u8> {
+    const SIDE: u32 = 16;
+    let row = (SIDE * 3).div_ceil(4) * 4;
+    let pixels = row * SIDE;
+    let mut data = Vec::with_capacity((54 + pixels) as usize);
+    data.extend_from_slice(b"BM");
+    data.extend_from_slice(&(54 + pixels).to_le_bytes());
+    data.extend_from_slice(&0u16.to_le_bytes());
+    data.extend_from_slice(&0u16.to_le_bytes());
+    data.extend_from_slice(&54u32.to_le_bytes());
+    data.extend_from_slice(&40u32.to_le_bytes());
+    data.extend_from_slice(&(SIDE as i32).to_le_bytes());
+    data.extend_from_slice(&(SIDE as i32).to_le_bytes());
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.extend_from_slice(&24u16.to_le_bytes());
+    data.extend_from_slice(&0u32.to_le_bytes());
+    data.extend_from_slice(&pixels.to_le_bytes());
+    data.extend_from_slice(&2835i32.to_le_bytes());
+    data.extend_from_slice(&2835i32.to_le_bytes());
+    data.extend_from_slice(&0u32.to_le_bytes());
+    data.extend_from_slice(&0u32.to_le_bytes());
+    data.resize((54 + pixels) as usize, 0xff);
+    data
 }
 
 fn unique_target(dir: &Path, name: &str, is_dir: bool) -> PathBuf {

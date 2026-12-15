@@ -2,11 +2,11 @@
 
 use dfe_core::DriveKind;
 use gpui::{
-    ClickEvent, Context, Div, ElementId, FontWeight, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
+    ClickEvent, Context, Div, ElementId, FontWeight, MouseButton, MouseDownEvent, ParentElement,
+    Stateful, StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AppPage, ExplorerApp, NavAction, same_path};
+use crate::app::{AppPage, ContextMenuState, ExplorerApp, NavAction, same_path};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -206,6 +206,7 @@ impl ExplorerApp {
             .child(ui::section_label("DRIVES"));
         for (index, drive) in self.drives.clone().into_iter().enumerate() {
             let mount = drive.mount_point.clone();
+            let menu_mount = mount.clone();
             let active = same_path(&current, &mount);
             let used = drive.total_bytes.saturating_sub(drive.free_bytes);
             let percent = if drive.total_bytes > 0 {
@@ -258,6 +259,25 @@ impl ExplorerApp {
                             this.set_page(AppPage::Explorer, cx);
                         }
                     }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                                this.navigate(menu_mount.clone(), cx);
+                                if this.page == AppPage::DiskAnalyzer {
+                                    this.start_scan(cx);
+                                } else {
+                                    this.set_page(AppPage::Explorer, cx);
+                                }
+                                this.context_menu = Some(ContextMenuState {
+                                    x: f32::from(event.position.x),
+                                    y: f32::from(event.position.y),
+                                    has_target: false,
+                                    target: None,
+                                });
+                                cx.stop_propagation();
+                                cx.notify();
+                        }),
+                    )
                     .child(icons::icon(
                         drive_icon,
                         16.,

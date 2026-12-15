@@ -6,8 +6,8 @@ use gpui::{
 };
 
 use crate::app::{
-    AppPage, ContextAction, ExplorerApp, FileClipboard, FileClipboardMode, menu_divider,
-    open_path,
+    AppPage, ContextAction, ExplorerApp, FileClipboard, FileClipboardMode, blank_bitmap,
+    menu_divider, open_path,
 };
 use crate::icons;
 use crate::{theme, ui};
@@ -76,6 +76,16 @@ impl ExplorerApp {
             }
             ContextAction::NewFolder => self.new_folder(cx),
             ContextAction::NewFile => self.new_file(cx),
+            ContextAction::NewMarkdown => {
+                self.new_file_with("New note", "md", b"# New note\n", cx)
+            }
+            ContextAction::NewJson => self.new_file_with("New file", "json", b"{}\n", cx),
+            ContextAction::NewBitmap => {
+                self.new_file_with("New image", "bmp", &blank_bitmap(), cx)
+            }
+            ContextAction::DiskAnalyzer => self.open_disk_analyzer(cx),
+            ContextAction::Storage => self.open_storage(cx),
+            ContextAction::JunkCleaner => self.open_junk_cleaner(cx),
             ContextAction::Terminal => self.open_terminal(cx),
             ContextAction::Refresh => self.refresh(cx),
         }
@@ -109,7 +119,13 @@ impl ExplorerApp {
                 self.set_page(AppPage::Explorer, cx);
             }
             ContextAction::OpenWith => open_with(&target),
-            ContextAction::NewFile => {}
+            ContextAction::NewFile
+            | ContextAction::NewMarkdown
+            | ContextAction::NewJson
+            | ContextAction::NewBitmap
+            | ContextAction::DiskAnalyzer
+            | ContextAction::Storage
+            | ContextAction::JunkCleaner => {}
             ContextAction::Properties => {
                 self.navigate(parent, cx);
                 self.selection = vec![target];
@@ -340,6 +356,27 @@ impl ExplorerApp {
                     cx,
                 ))
                 .child(self.context_item(
+                    "New Markdown note",
+                    icons::BOOK_OPEN,
+                    ContextAction::NewMarkdown,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "New JSON file",
+                    icons::BRACES,
+                    ContextAction::NewJson,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "New bitmap image",
+                    icons::IMAGE,
+                    ContextAction::NewBitmap,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
                     "Paste",
                     icons::CORNER_DOWN_LEFT,
                     ContextAction::Paste,
@@ -361,6 +398,31 @@ impl ExplorerApp {
                     Some("F5"),
                     cx,
                 ));
+            if dfe_vfs::is_drive_root(&self.current_path()) {
+                panel = panel
+                    .child(menu_divider())
+                    .child(self.context_item(
+                        "Analyze this drive",
+                        icons::HARD_DRIVE,
+                        ContextAction::DiskAnalyzer,
+                        None,
+                        cx,
+                    ))
+                    .child(self.context_item(
+                        "Storage overview",
+                        icons::DATABASE,
+                        ContextAction::Storage,
+                        None,
+                        cx,
+                    ))
+                    .child(self.context_item(
+                        "Junk Cleaner",
+                        icons::TRASH_2,
+                        ContextAction::JunkCleaner,
+                        None,
+                        cx,
+                    ));
+            }
         }
 
         div()
