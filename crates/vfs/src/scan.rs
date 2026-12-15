@@ -18,6 +18,8 @@ pub struct ScanNode {
     pub name: String,
     pub path: String,
     pub size: u64,
+    /// Bytes really occupied on disk when the source measured it, else 0.
+    pub allocated: u64,
     /// Files under this node (1 for a file leaf).
     pub files: u64,
     pub is_dir: bool,
@@ -57,6 +59,8 @@ pub struct ScanResult {
     pub files: u64,
     pub dirs: u64,
     pub total: u64,
+    /// Sum of allocated bytes when the source measured them, else 0.
+    pub allocated: u64,
     pub errors: u64,
     pub truncated: bool,
     /// Folders the process was not allowed to read, e.g. system-protected ones.
@@ -101,6 +105,7 @@ fn scan_tree(path: &str) -> ScanResult {
     let skipped = std::mem::take(&mut scanner.skipped);
     ScanResult {
         total: root.size,
+        allocated: 0,
         root,
         files: scanner.files,
         dirs: scanner.dirs,
@@ -164,6 +169,7 @@ impl Scanner {
             name,
             path: path.to_string_lossy().to_string(),
             size: 0,
+            allocated: 0,
             files: 0,
             is_dir: true,
             children: Vec::new(),
@@ -218,6 +224,7 @@ impl Scanner {
                         name: file_name,
                         path: file_path,
                         size,
+                        allocated: 0,
                         files: 1,
                         is_dir: false,
                         children: Vec::new(),

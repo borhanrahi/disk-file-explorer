@@ -110,6 +110,7 @@ fn encode(result: &ScanResult) -> String {
     let mut text = String::from("dfe-scan-cache\t1\n");
     text.push_str(&format!("root\t{}\n", escape(&result.root.path)));
     text.push_str(&format!("total\t{}\n", result.total));
+    text.push_str(&format!("allocated\t{}\n", result.allocated));
     text.push_str(&format!("files\t{}\n", result.files));
     text.push_str(&format!("dirs\t{}\n", result.dirs));
     text.push_str(&format!("truncated\t{}\n", u8::from(result.truncated)));
@@ -151,11 +152,12 @@ fn encode_node(text: &mut String, node: &ScanNode, parent: usize, index: &mut us
     let me = *index;
     *index += 1;
     text.push_str(&format!(
-        "node\t{parent}\t{}\t{}\t{}\t{}\n",
+        "node\t{parent}\t{}\t{}\t{}\t{}\t{}\n",
         node.size,
         node.files,
         u8::from(node.is_dir),
-        escape(&node.name)
+        escape(&node.name),
+        node.allocated
     ));
     for child in &node.children {
         encode_node(text, child, me, index);
@@ -168,6 +170,7 @@ struct RawNode {
     files: u64,
     is_dir: bool,
     name: String,
+    allocated: u64,
 }
 
 fn decode(text: &str) -> Option<ScanResult> {
@@ -177,6 +180,7 @@ fn decode(text: &str) -> Option<ScanResult> {
     }
     let mut root_path = String::new();
     let mut total = 0u64;
+    let mut allocated = 0u64;
     let mut files = 0u64;
     let mut dirs = 0u64;
     let mut truncated = false;
@@ -192,6 +196,7 @@ fn decode(text: &str) -> Option<ScanResult> {
         match parts.next()? {
             "root" => root_path = unescape(parts.next()?),
             "total" => total = parts.next()?.parse().ok()?,
+            "allocated" => allocated = parts.next()?.parse().ok()?,
             "files" => files = parts.next()?.parse().ok()?,
             "dirs" => dirs = parts.next()?.parse().ok()?,
             "truncated" => truncated = parts.next()? == "1",
@@ -208,6 +213,11 @@ fn decode(text: &str) -> Option<ScanResult> {
                 files: parts.next()?.parse().ok()?,
                 is_dir: parts.next()? == "1",
                 name: unescape(parts.next()?),
+                // Older cache files end the line at the name.
+                allocated: parts
+                    .next()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(0),
             }),
             "ext" => extensions.push(ExtensionStat {
                 extension: unescape(parts.next()?),
@@ -248,6 +258,7 @@ fn decode(text: &str) -> Option<ScanResult> {
                 name: raw.name,
                 path: String::new(),
                 size: raw.size,
+                allocated: raw.allocated,
                 files: raw.files,
                 is_dir: raw.is_dir,
                 children: Vec::new(),
@@ -266,6 +277,7 @@ fn decode(text: &str) -> Option<ScanResult> {
 
     Some(ScanResult {
         total,
+        allocated,
         root,
         files,
         dirs,

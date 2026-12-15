@@ -43,8 +43,13 @@ struct Record {
     parent: u64,
     name: String,
     size: u64,
+    /// Bytes really occupied on disk, from the runlists.
+    allocated: u64,
     modified: u64,
     is_dir: bool,
+    /// Non-zero when this record is an `$ATTRIBUTE_LIST` extension of that
+    /// base record: it is not a file of its own.
+    base: u64,
 }
 
 /// Scan a drive root from the MFT. Returns `None` for non-roots, non-NTFS
@@ -66,17 +71,40 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
         return None;
     }
     let (data_size, extents) = mft_data(&first)?;
-    let records = parse_extents(
+    let mut records = parse_extents(
         &mut volume,
         info.cluster_size(),
         &extents,
         data_size,
         info.bytes_per_sector as usize,
     )?;
+    merge_extensions(&mut records);
 
     let mut result = build_result(&records, started.elapsed(), &drive)?;
     result.journal = journal;
     Some(result)
+}
+
+/// Fold `$ATTRIBUTE_LIST` extension records into their base record. Without
+/// this a file whose `$DATA` lives in an extension counts as zero bytes.
+fn merge_extensions(records: &mut [Option<Record>]) {
+    for index in 0..records.len() {
+        let Some(base) = records[index].as_ref().map(|record| record.base as usize) else {
+            continue;
+        };
+        if base == 0 || base >= records.len() || base == index {
+            continue;
+        }
+        let Some(extension) = records[index].take() else {
+            continue;
+        };
+        if let Some(Some(record)) = records.get_mut(base) {
+            record.allocated = record.allocated.saturating_add(extension.allocated);
+            if record.size == 0 && !record.is_dir {
+                record.size = extension.size;
+            }
+        }
+    }
 }
 
 /// "C:" for "C:\", "C:", "c:/..." and nothing for deeper paths.
@@ -321,7 +349,7 @@ fn parse_extents(
                     if !apply_fixups(record, sector_size) {
                         return None;
                     }
-                    parse_record(record)
+                    parse_record(record, cluster_size)
                 })
                 .collect();
             records.extend(parsed);
@@ -334,7 +362,7 @@ fn parse_extents(
     Some(records)
 }
 
-fn parse_record(bytes: &[u8]) -> Option<Record> {
+fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
     if bytes.len() < 0x30 || &bytes[0..4] != b"FILE" {
         return None;
     }
@@ -343,9 +371,12 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
         return None;
     }
     let is_dir = flags & 0x2 != 0;
+    // A non-zero base reference means this record continues another one.
+    let base = u64::from_le_bytes(bytes[0x20..0x28].try_into().ok()?) & 0x0000_ffff_ffff_ffff;
     let attr_offset = usize::from(u16::from_le_bytes([bytes[0x14], bytes[0x15]]));
     let mut best: Option<(u8, Record)> = None;
     let mut data_size: Option<u64> = None;
+    let mut allocated = 0u64;
     let mut offset = attr_offset;
     while offset + 8 <= bytes.len() {
         let type_code = u32::from_le_bytes(bytes[offset..offset + 4].try_into().ok()?);
@@ -356,75 +387,138 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
         if length < 8 || offset + length > bytes.len() {
             break;
         }
-        if type_code == 0x30 {
-            let value_length =
-                u32::from_le_bytes(bytes[offset + 0x10..offset + 0x14].try_into().ok()?) as usize;
-            let value_offset =
-                usize::from(u16::from_le_bytes([bytes[offset + 0x14], bytes[offset + 0x15]]));
-            let value = &bytes[offset + value_offset..offset + length];
-            if value.len() >= 0x42 && value_length >= 0x42 {
-                let parent =
-                    u64::from_le_bytes(value[0..8].try_into().ok()?) & 0x0000_ffff_ffff_ffff;
-                let modified = filetime_seconds(u64::from_le_bytes(
-                    value[0x18..0x20].try_into().ok()?,
-                ));
-                let size = u64::from_le_bytes(value[0x30..0x38].try_into().ok()?);
-                let name_len = usize::from(value[0x40]);
-                let namespace = value[0x41];
-                let rank = match namespace {
-                    1 | 3 => 0,
-                    0 => 1,
-                    _ => 2, // DOS 8.3 name
-                };
-                let better = best
-                    .as_ref()
-                    .map(|(best_rank, _)| rank < *best_rank)
-                    .unwrap_or(true);
-                // Only build the string when this name actually wins.
-                if better && name_len > 0 {
-                    let name: String = std::char::decode_utf16((0..name_len).map(|index| {
-                        u16::from_le_bytes([
-                            value[0x42 + index * 2],
-                            value[0x43 + index * 2],
-                        ])
-                    }))
-                    .map(|unit| unit.unwrap_or('\u{fffd}'))
-                    .collect();
-                    if !name.is_empty() {
-                        best = Some((
-                            rank,
-                            Record {
-                                parent,
-                                name,
-                                size,
-                                modified,
-                                is_dir,
-                            },
-                        ));
+        match type_code {
+            0x30 => {
+                let value_length =
+                    u32::from_le_bytes(bytes[offset + 0x10..offset + 0x14].try_into().ok()?)
+                        as usize;
+                let value_offset =
+                    usize::from(u16::from_le_bytes([bytes[offset + 0x14], bytes[offset + 0x15]]));
+                let value = &bytes[offset + value_offset..offset + length];
+                if value.len() >= 0x42 && value_length >= 0x42 {
+                    let parent =
+                        u64::from_le_bytes(value[0..8].try_into().ok()?) & 0x0000_ffff_ffff_ffff;
+                    let modified = filetime_seconds(u64::from_le_bytes(
+                        value[0x18..0x20].try_into().ok()?,
+                    ));
+                    let size = u64::from_le_bytes(value[0x30..0x38].try_into().ok()?);
+                    let name_len = usize::from(value[0x40]);
+                    let namespace = value[0x41];
+                    let rank = match namespace {
+                        1 | 3 => 0,
+                        0 => 1,
+                        _ => 2, // DOS 8.3 name
+                    };
+                    let better = best
+                        .as_ref()
+                        .map(|(best_rank, _)| rank < *best_rank)
+                        .unwrap_or(true);
+                    // Only build the string when this name actually wins.
+                    if better && name_len > 0 {
+                        let name: String = std::char::decode_utf16((0..name_len).map(|index| {
+                            u16::from_le_bytes([
+                                value[0x42 + index * 2],
+                                value[0x43 + index * 2],
+                            ])
+                        }))
+                        .map(|unit| unit.unwrap_or('\u{fffd}'))
+                        .collect();
+                        if !name.is_empty() {
+                            best = Some((
+                                rank,
+                                Record {
+                                    parent,
+                                    name,
+                                    size,
+                                    allocated: 0,
+                                    modified,
+                                    is_dir,
+                                    base: 0,
+                                },
+                            ));
+                        }
                     }
                 }
             }
-        }
-        if type_code == 0x80 && bytes[offset + 8] == 1 {
-            // Unnamed $DATA: the real size lives in the attribute header.
-            if bytes[offset + 9] == 0 {
-                let size =
-                    u64::from_le_bytes(bytes[offset + 0x30..offset + 0x38].try_into().ok()?);
-                data_size = Some(size);
+            0x80 | 0xa0 => {
+                let non_resident = bytes[offset + 8] == 1;
+                if non_resident {
+                    allocated = allocated.saturating_add(stream_allocation(
+                        bytes,
+                        offset,
+                        length,
+                        cluster_size,
+                    ));
+                }
+                // Unnamed $DATA: its real size (resident: the value length,
+                // non-resident: the header field, VCN 0 only).
+                if type_code == 0x80 && bytes[offset + 9] == 0 {
+                    let size = if non_resident {
+                        if u64::from_le_bytes(bytes[offset + 0x10..offset + 0x18].try_into().ok()?)
+                            != 0
+                        {
+                            None // not the first fragment
+                        } else {
+                            Some(u64::from_le_bytes(
+                                bytes[offset + 0x30..offset + 0x38].try_into().ok()?,
+                            ))
+                        }
+                    } else {
+                        Some(u64::from(u32::from_le_bytes(
+                            bytes[offset + 0x10..offset + 0x14].try_into().ok()?,
+                        )))
+                    };
+                    if let Some(size) = size {
+                        data_size = Some(size);
+                    }
+                }
             }
+            _ => {}
         }
         offset += length;
     }
+
+    if base != 0 {
+        // Extension record: no tree entry of its own, just data for the base.
+        return Some(Record {
+            parent: 0,
+            name: String::new(),
+            size: data_size.unwrap_or(0),
+            allocated,
+            modified: 0,
+            is_dir,
+            base,
+        });
+    }
+
     best.map(|(_, mut record)| {
-        if !record.is_dir {
-            if let Some(size) = data_size {
-                record.size = size;
-            }
-        } else {
+        record.allocated = allocated;
+        if record.is_dir {
             record.size = 0;
+        } else if let Some(size) = data_size {
+            record.size = size;
         }
         record
     })
+}
+
+/// Bytes one non-resident attribute fragment occupies on disk: the clusters
+/// its runlist maps to a real location, holes left out.
+fn stream_allocation(bytes: &[u8], offset: usize, length: usize, cluster_size: u64) -> u64 {
+    if cluster_size == 0 || offset + 0x20 > bytes.len() {
+        return 0;
+    }
+    let run_offset =
+        usize::from(u16::from_le_bytes([bytes[offset + 0x20], bytes[offset + 0x21]]));
+    let end = offset + length;
+    if run_offset < 0x40 || run_offset >= length || end > bytes.len() {
+        return 0;
+    }
+    parse_runs(&bytes[offset + run_offset..end])
+        .iter()
+        .map(|(_, count)| *count)
+        .sum::<u64>()
+        .saturating_mul(cluster_size)
 }
 
 /// FILETIME (100 ns ticks since 1601) to Unix seconds.
@@ -471,6 +565,7 @@ fn build_result(
         name: drive.to_string(),
         path: drive.to_string(),
         size: 0,
+        allocated: 0,
         files: 0,
         is_dir: true,
         children: Vec::new(),
@@ -515,6 +610,7 @@ fn build_result(
 
     Some(ScanResult {
         total: root.size,
+        allocated: root.allocated,
         root,
         files: totals.files,
         dirs: totals.dirs,
@@ -625,6 +721,7 @@ fn build_node(
         name: record.name.clone(),
         path: path.clone(),
         size: 0,
+        allocated: record.allocated,
         files: 0,
         is_dir: record.is_dir,
         children: Vec::new(),
@@ -645,6 +742,7 @@ fn build_node(
                 path,
             ) {
                 node.size = node.size.saturating_add(child.size);
+                node.allocated = node.allocated.saturating_add(child.allocated);
                 node.files = node.files.saturating_add(child.files);
                 node.children.push(child);
             }
@@ -774,7 +872,7 @@ mod tests {
     fn a_file_record_is_parsed_after_fixups() {
         let mut bytes = sample_record("hello.txt", 5, 1234, false);
         assert!(apply_fixups(&mut bytes, 512));
-        let record = parse_record(&bytes).unwrap();
+        let record = parse_record(&bytes, 4096).unwrap();
         assert_eq!(record.name, "hello.txt");
         assert_eq!(record.parent, 5);
         assert_eq!(record.size, 1234);
@@ -786,7 +884,7 @@ mod tests {
     fn directories_are_marked() {
         let mut bytes = sample_record("Windows", 5, 0, true);
         assert!(apply_fixups(&mut bytes, 512));
-        let record = parse_record(&bytes).unwrap();
+        let record = parse_record(&bytes, 4096).unwrap();
         assert!(record.is_dir);
         assert_eq!(record.name, "Windows");
     }
@@ -826,21 +924,27 @@ mod tests {
             parent: 5,
             name: "C:".to_string(),
             size: 0,
+            allocated: 0,
             modified: 0,
+            base: 0,
             is_dir: true,
         });
         records[6] = Some(Record {
             parent: 5,
             name: "Users".to_string(),
             size: 0,
+            allocated: 0,
             modified: 0,
+            base: 0,
             is_dir: true,
         });
         records[7] = Some(Record {
             parent: 6,
             name: "a.txt".to_string(),
             size: 100,
+            allocated: 0,
             modified: 1_700_000_000,
+            base: 0,
             is_dir: false,
         });
         let result = build_result(&records, Duration::default(), "C:").unwrap();
