@@ -524,16 +524,21 @@ impl ExplorerApp {
             path.to_ascii_lowercase()
                 .starts_with(&drive.mount_point.to_ascii_lowercase())
         });
+        let measured = if scan.allocated > 0 {
+            scan.allocated
+        } else {
+            scan.total
+        };
         let (allocated_detail, allocated_value) = match drive {
             Some(drive) if drive.total_bytes > 0 => (
                 format!(
                     "{:.0}% of {}",
-                    scan.total as f32 / drive.total_bytes as f32 * 100.,
+                    measured as f32 / drive.total_bytes as f32 * 100.,
                     format_bytes(drive.total_bytes)
                 ),
-                format_bytes(scan.total),
+                format_bytes(measured),
             ),
-            _ => ("Scanned folder total".to_string(), format_bytes(scan.total)),
+            _ => ("Scanned folder total".to_string(), format_bytes(measured)),
         };
         let (diff_value, diff_detail, diff_background, diff_foreground) = match diff {
             Some((age, delta)) => (

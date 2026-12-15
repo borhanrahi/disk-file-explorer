@@ -57,7 +57,13 @@ pub fn save(result: &ScanResult) {
     if let Some(parent) = file.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let _ = std::fs::write(file, encode(result));
+    // Write beside the target and rename, so a crash never leaves half a file.
+    let temp = file.with_extension("tmp");
+    if std::fs::write(&temp, encode(result)).is_ok() {
+        let _ = std::fs::rename(&temp, &file);
+    } else {
+        let _ = std::fs::remove_file(&temp);
+    }
 }
 
 pub fn load(path: &str) -> Option<ScanResult> {

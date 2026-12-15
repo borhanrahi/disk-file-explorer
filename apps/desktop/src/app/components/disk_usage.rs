@@ -8,7 +8,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{ExplorerApp, group_label};
+use crate::app::{ExplorerApp, group_label, same_path};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -21,18 +21,17 @@ impl ExplorerApp {
 
     pub(crate) fn start_scan(&mut self, cx: &mut Context<Self>) {
         let path = self.current_path();
-        if let Some(cached) = self.scan_cache.get(&path).cloned() {
+        let cached = self
+            .scan_cache
+            .get(&path)
+            .cloned()
+            .or_else(|| dfe_vfs::folder_cache::load(&path));
+        if let Some(cached) = cached {
+            // Stale-while-revalidate: show it at once, refresh behind it.
+            self.scan_cache.insert(path.clone(), cached.clone());
             self.scan = Some(cached);
             self.scan_running = false;
             cx.notify();
-            return;
-        }
-        if let Some(cached) = dfe_vfs::folder_cache::load(&path) {
-            self.scan_cache.insert(path, cached.clone());
-            self.scan = Some(cached);
-            self.scan_running = false;
-            cx.notify();
-            return;
         }
         self.spawn_scan(path, cx);
     }
@@ -46,11 +45,18 @@ impl ExplorerApp {
     }
 
     fn spawn_scan(&mut self, path: String, cx: &mut Context<Self>) {
-        self.scan_running = true;
-        self.scan = None;
+        // Single flight: one scan per path at a time.
+        if self.scanning_path.as_deref() == Some(path.as_str()) {
+            return;
+        }
+        self.scanning_path = Some(path.clone());
+        if self.scan.is_none() {
+            self.scan_running = true;
+        }
         self.scan_task = Some(cx.spawn(async move |this, cx| {
             let target = path.clone();
             let cache_key = target.clone();
+            let visible_key = target.clone();
             let (result, snapshot) = cx
                 .background_spawn(async move {
                     let result = scan(&target);
@@ -72,9 +78,15 @@ impl ExplorerApp {
                     }
                 }
                 this.scan_cache.insert(cache_key, result.clone());
-                this.scan = Some(result);
-                this.snapshot = snapshot;
-                this.scan_running = false;
+                // Never replace another folder's view with this one's result.
+                if same_path(&this.current_path(), &visible_key) {
+                    this.scan = Some(result);
+                    this.snapshot = snapshot;
+                    this.scan_running = false;
+                }
+                if this.scanning_path.as_deref() == Some(visible_key.as_str()) {
+                    this.scanning_path = None;
+                }
                 cx.notify();
             })
             .ok();
