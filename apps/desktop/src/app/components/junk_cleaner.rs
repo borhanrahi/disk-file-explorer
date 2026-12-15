@@ -28,17 +28,20 @@ impl ExplorerApp {
 
     pub(crate) fn junk_cleaner_view(&mut self, cx: &mut Context<Self>) -> Div {
         let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let bin_selected = self.junk_selected.contains(crate::app::RECYCLE_BIN);
         let selected_total: u64 = self
             .junk_stats
             .iter()
             .filter(|(_, path, _)| self.junk_selected.contains(path))
             .map(|(_, _, size)| *size)
-            .sum();
+            .sum::<u64>()
+            + if bin_selected { self.recycle_size } else { 0 };
         let selected_count = self
             .junk_stats
             .iter()
             .filter(|(_, path, _)| self.junk_selected.contains(path))
-            .count();
+            .count()
+            + if bin_selected { 1 } else { 0 };
         let scanning = self.junk_scanning;
         let deep_armed = self.deep_armed;
 
@@ -763,7 +766,12 @@ impl ExplorerApp {
         }
         self.deep_armed = false;
         let locations = self.junk_locations.clone();
-        let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let total: u64 = self
+            .junk_stats
+            .iter()
+            .map(|(_, _, size)| *size)
+            .sum::<u64>()
+            + self.recycle_size;
         self.junk_selected.clear();
         self.run_junk_clean(locations, total, true, false, cx);
     }

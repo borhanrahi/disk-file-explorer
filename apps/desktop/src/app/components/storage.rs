@@ -141,14 +141,26 @@ impl ExplorerApp {
         let progress = dfe_vfs::CleanProgress::default();
         progress.total.store(total, Ordering::Relaxed);
         let result_progress = progress.clone();
-        let ticker_progress = progress.clone();
         self.junk_progress = Some(progress.clone());
         self.junk_task = Some(cx.spawn(async move |this, cx| {
             let (freed, recycled) = cx
                 .background_spawn(async move {
                     let freed = dfe_vfs::clean_junk_with_progress(&locations, &progress);
-                    let recycled = empty_bin && dfe_vfs::empty_recycle_bin();
-                    (freed, recycled)
+                    let recycled = if empty_bin {
+                        let before = dfe_vfs::recycle_bin_size();
+                        if dfe_vfs::empty_recycle_bin() {
+                            progress.freed.fetch_add(before, Ordering::Relaxed);
+                            progress.processed.fetch_add(before, Ordering::Relaxed);
+                            before
+                        } else {
+                            0
+                        }
+                    } else {
+                        0
+                    };
+                    // Only now is the whole job done: the ticker stops here.
+                    progress.finished.store(true, Ordering::Relaxed);
+                    (freed.saturating_add(recycled), recycled > 0)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -183,14 +195,16 @@ impl ExplorerApp {
                 cx.background_executor()
                     .timer(Duration::from_millis(80))
                     .await;
-                let finished = ticker_progress.finished.load(Ordering::Relaxed);
+                // Keep drawing until the result task clears the panel; the
+                // file phase can report finished while the bin is still emptying.
                 let keep = this
                     .update(cx, |this, cx| {
                         cx.notify();
-                        if finished && this.junk_progress.is_none() {
+                        let running = this.junk_progress.is_some();
+                        if !running {
                             this.junk_ticker = None;
                         }
-                        !finished
+                        running
                     })
                     .unwrap_or(false);
                 if !keep {

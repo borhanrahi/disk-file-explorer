@@ -72,25 +72,41 @@ pub fn junk_sizes(locations: &[Location]) -> Vec<(String, String, u64)> {
         .collect()
 }
 
-/// Total bytes sitting in the Recycle Bin across readable drives.
+/// Total bytes in the current user's Recycle Bin, as Explorer reports it.
+/// Walking `$Recycle.Bin` directly also counts other users' SID folders that
+/// Explorer never shows, which made an empty bin read as gigabytes.
 pub fn recycle_bin_size() -> u64 {
-    let mut total = 0u64;
-    for drive in crate::drives::list_drives() {
-        if !matches!(
-            drive.kind,
-            dfe_core::DriveKind::Fixed | dfe_core::DriveKind::Removable
-        ) {
-            continue;
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW};
+        use windows::core::PCWSTR;
+
+        let mut total = 0u64;
+        for drive in crate::drives::list_drives() {
+            if !matches!(
+                drive.kind,
+                dfe_core::DriveKind::Fixed | dfe_core::DriveKind::Removable
+            ) {
+                continue;
+            }
+            let root = format!("{}\\", drive.mount_point.trim_end_matches('\\'));
+            let wide: Vec<u16> = root.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut info = SHQUERYRBINFO {
+                cbSize: std::mem::size_of::<SHQUERYRBINFO>() as u32,
+                i64Size: 0,
+                i64NumItems: 0,
+            };
+            let result = unsafe { SHQueryRecycleBinW(PCWSTR(wide.as_ptr()), &mut info) };
+            if result.is_ok() {
+                total = total.saturating_add(info.i64Size.max(0) as u64);
+            }
         }
-        let bin = Path::new(&drive.mount_point).join("$Recycle.Bin");
-        let Ok(read_dir) = std::fs::read_dir(&bin) else {
-            continue;
-        };
-        for entry in read_dir.flatten() {
-            total = total.saturating_add(dir_size(&entry.path()));
-        }
+        total
     }
-    total
+    #[cfg(not(windows))]
+    {
+        0
+    }
 }
 
 /// Live counters for a cleanup, shared between the deleting task and the UI.
@@ -98,6 +114,9 @@ pub fn recycle_bin_size() -> u64 {
 pub struct CleanProgress {
     pub total: Arc<AtomicU64>,
     pub freed: Arc<AtomicU64>,
+    /// Bytes examined, deleted or skipped, so the bar advances through a cache
+    /// full of files that are too recent to touch.
+    pub processed: Arc<AtomicU64>,
     pub removed: Arc<AtomicU64>,
     pub failed: Arc<AtomicU64>,
     pub finished: Arc<AtomicBool>,
@@ -109,7 +128,9 @@ impl CleanProgress {
         if total == 0 {
             return 0.;
         }
-        (self.freed.load(Ordering::Relaxed) as f32 / total as f32).clamp(0., 1.)
+        let processed = self.processed.load(Ordering::Relaxed);
+        let freed = self.freed.load(Ordering::Relaxed);
+        (processed.max(freed) as f32 / total as f32).clamp(0., 1.)
     }
 }
 
@@ -211,10 +232,13 @@ fn remove_old(path: &Path, progress: &CleanProgress) -> u64 {
         let _ = std::fs::remove_dir(path);
         return freed;
     }
+    let size = metadata.len();
+    // Count every file as examined, so the bar moves through caches whose
+    // entries are too recent to delete.
+    progress.processed.fetch_add(size, Ordering::Relaxed);
     if is_recent(&metadata) {
         return 0;
     }
-    let size = metadata.len();
     if std::fs::remove_file(path).is_err() {
         let mut permissions = metadata.permissions();
         if permissions.readonly() {
