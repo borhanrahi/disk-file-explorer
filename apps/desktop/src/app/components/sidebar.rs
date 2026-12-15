@@ -254,6 +254,8 @@ impl ExplorerApp {
                         this.navigate(mount.clone(), cx);
                         if this.page == AppPage::DiskAnalyzer {
                             this.start_scan(cx);
+                        } else {
+                            this.set_page(AppPage::Explorer, cx);
                         }
                     }))
                     .child(icons::icon(

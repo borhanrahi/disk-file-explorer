@@ -9,6 +9,9 @@ pub enum SortKey {
     Modified,
     Type,
     Size,
+    Created,
+    Extension,
+    Path,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,6 +146,12 @@ pub fn visible_entries(
                 .cmp(&b.extension)
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
             SortKey::Size => a.size.cmp(&b.size),
+            SortKey::Created => a.created_ms.unwrap_or(0).cmp(&b.created_ms.unwrap_or(0)),
+            SortKey::Extension => a
+                .extension
+                .cmp(&b.extension)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            SortKey::Path => a.path.to_lowercase().cmp(&b.path.to_lowercase()),
         };
         if sort_dir >= 0 { order } else { order.reverse() }
     });

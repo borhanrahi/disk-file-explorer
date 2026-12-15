@@ -1,7 +1,8 @@
 //! The sort popover anchored under the toolbar.
 
 use gpui::{
-    ClickEvent, Context, Div, ParentElement, Stateful, Styled, div, prelude::*, px, rgb, rgba,
+    ClickEvent, Context, Div, ParentElement, Stateful, Styled, anchored, div, point, prelude::*,
+    px, rgb, rgba,
 };
 
 use crate::app::ExplorerApp;
@@ -73,12 +74,6 @@ impl ExplorerApp {
             "Descending"
         };
         div()
-            .absolute()
-            .top(px(theme::TAB_STRIP_H
-                + theme::ADDRESS_BAR_H
-                + theme::COMMAND_BAR_H
-                - 8.))
-            .left(px(12.))
             .w(px(220.))
             .p_1()
             .rounded(px(theme::RADIUS_LG))
@@ -93,6 +88,10 @@ impl ExplorerApp {
             .child(self.sort_menu_item(SortKey::Modified, "Date modified", cx))
             .child(self.sort_menu_item(SortKey::Type, "Type", cx))
             .child(self.sort_menu_item(SortKey::Size, "Size", cx))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(self.sort_menu_item(SortKey::Created, "Date created", cx))
+            .child(self.sort_menu_item(SortKey::Extension, "Extension", cx))
+            .child(self.sort_menu_item(SortKey::Path, "Path", cx))
             .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
             .child(
                 div()
@@ -137,7 +136,15 @@ impl ExplorerApp {
                         cx.notify();
                     })),
             )
-            .child(self.sort_menu(cx))
+            .child(
+                anchored()
+                    .position(point(
+                        px(self.sort_menu_pos.0),
+                        px(self.sort_menu_pos.1 + 32.),
+                    ))
+                    .snap_to_window()
+                    .child(self.sort_menu(cx)),
+            )
     }
 
     pub(crate) fn begin_path_edit(&mut self, cx: &mut Context<Self>) {

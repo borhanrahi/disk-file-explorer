@@ -1,8 +1,8 @@
 //! Toolbar: sort, view mode, hidden files, refresh and details.
 
 use gpui::{
-    ClickEvent, Context, Div, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::*, px, rgb, rgba,
+    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled, div,
+    prelude::*, px, rgb, rgba,
 };
 
 use crate::app::ExplorerApp;
@@ -37,7 +37,10 @@ impl ExplorerApp {
                     .cursor_pointer()
                     .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
                     .active(|style| style.opacity(0.8))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
+                        let position = event.position();
+                        this.sort_menu_pos =
+                            (f32::from(position.x), f32::from(position.y));
                         this.sort_menu_open = !this.sort_menu_open;
                         cx.notify();
                     }))
@@ -82,13 +85,50 @@ impl ExplorerApp {
             )
             .child(ui::divider())
             .child(
-                ui::icon_button("toggle-hidden", icons::EYE, self.show_hidden).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                div()
+                    .id("toggle-hidden")
+                    .h(px(28.))
+                    .px_2()
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .cursor_pointer()
+                    .text_size(px(theme::FONT_UI))
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(self.show_hidden, |button| {
+                        button
+                            .bg(rgba(theme::ACCENT_WASH))
+                            .text_color(rgb(theme::ACCENT))
+                    })
+                    .when(!self.show_hidden, |button| {
+                        button
+                            .text_color(rgb(theme::MUTED))
+                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.show_hidden = !this.show_hidden;
                         this.refresh_visible();
                         cx.notify();
+                    }))
+                    .child(icons::icon(
+                        if self.show_hidden {
+                            icons::EYE
+                        } else {
+                            icons::EYE_OFF
+                        },
+                        14.,
+                        if self.show_hidden {
+                            theme::ACCENT
+                        } else {
+                            theme::MUTED
+                        },
+                    ))
+                    .child(if self.show_hidden {
+                        "Hidden shown"
+                    } else {
+                        "Hidden"
                     }),
-                ),
             )
             .child(
                 ui::icon_button("refresh", icons::ROTATE_CW, false)

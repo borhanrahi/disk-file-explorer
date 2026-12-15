@@ -247,6 +247,7 @@ pub struct ExplorerApp {
     palette_query: String,
     palette_active: usize,
     sort_menu_open: bool,
+    sort_menu_pos: (f32, f32),
     name_edit: Option<NameEdit>,
     file_clipboard: Option<FileClipboard>,
     transfer: Option<TransferState>,
@@ -338,6 +339,7 @@ impl ExplorerApp {
             palette_query: String::new(),
             palette_active: 0,
             sort_menu_open: false,
+            sort_menu_pos: (12., 132.),
             name_edit: None,
             file_clipboard: None,
             transfer: None,
@@ -703,6 +705,9 @@ impl ExplorerApp {
             SortKey::Modified => "Modified",
             SortKey::Type => "Type",
             SortKey::Size => "Size",
+            SortKey::Created => "Created",
+            SortKey::Extension => "Extension",
+            SortKey::Path => "Path",
         }
     }
 

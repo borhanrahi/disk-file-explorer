@@ -531,9 +531,7 @@ impl ExplorerApp {
                                     })
                                     .map(|(_, path, _)| path.clone())
                                     .collect();
-                                if this.recycle_size > 0 {
-                                    recommended.insert(crate::app::RECYCLE_BIN.to_string());
-                                }
+                                recommended.insert(crate::app::RECYCLE_BIN.to_string());
                                 this.junk_selected = recommended;
                                 this.note_open_selection(cx);
                             })),
