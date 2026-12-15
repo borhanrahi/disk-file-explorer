@@ -125,6 +125,10 @@ pub fn scan_with_progress(path: &str, progress: Option<Arc<ScanProgress>>) -> Sc
         if let Some(cached) = crate::cache::load_if_fresh(path) {
             return cached;
         }
+        // A folder is just a subtree of the drive index, when one is fresh.
+        if let Some(result) = crate::cache::scan_from_drive_index(path) {
+            return result;
+        }
         if let Some(result) = crate::mft::scan_mft(path, progress.clone()) {
             crate::cache::save(&result);
             return result;
@@ -155,6 +159,107 @@ fn scan_tree(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
         oldest_files: scanner.oldest_files(),
         journal: None,
         cached: false,
+    }
+}
+
+/// A self-contained ScanResult for one folder taken out of a bigger tree.
+pub(crate) fn subtree_result(root: ScanNode) -> ScanResult {
+    let mut totals = TreeTotals::default();
+    tally_tree(&root, &mut totals);
+    let mut extensions: Vec<ExtensionStat> = totals
+        .extensions
+        .into_iter()
+        .map(|(extension, (size, files))| ExtensionStat {
+            extension,
+            size,
+            files,
+        })
+        .collect();
+    extensions.sort_by(|a, b| b.size.cmp(&a.size));
+    let mut largest_files: Vec<FileStat> = totals
+        .largest
+        .into_iter()
+        .map(|Reverse((size, name, path, modified))| FileStat {
+            name,
+            path,
+            size,
+            modified,
+        })
+        .collect();
+    largest_files.sort_by(|a, b| b.size.cmp(&a.size));
+    let mut oldest_files: Vec<FileStat> = totals
+        .oldest
+        .into_iter()
+        .map(|(modified, name, path, size)| FileStat {
+            name,
+            path,
+            size,
+            modified,
+        })
+        .collect();
+    oldest_files.sort_by(|a, b| a.modified.cmp(&b.modified));
+    ScanResult {
+        total: root.size,
+        allocated: root.allocated,
+        volume_used: None,
+        root,
+        files: totals.files,
+        dirs: totals.dirs,
+        errors: 0,
+        truncated: false,
+        skipped: Vec::new(),
+        source_mft: true,
+        elapsed: Duration::ZERO,
+        extensions,
+        largest_files,
+        oldest_files,
+        journal: None,
+        cached: true,
+    }
+}
+
+#[derive(Default)]
+struct TreeTotals {
+    files: u64,
+    dirs: u64,
+    extensions: BTreeMap<String, (u64, u64)>,
+    largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
+    oldest: BinaryHeap<(u64, String, String, u64)>,
+}
+
+fn tally_tree(node: &ScanNode, totals: &mut TreeTotals) {
+    if node.is_dir {
+        totals.dirs += 1;
+        for child in &node.children {
+            tally_tree(child, totals);
+        }
+        return;
+    }
+    totals.files += 1;
+    let extension = Path::new(&node.name)
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_else(|| "(none)".to_string());
+    let stat = totals.extensions.entry(extension).or_insert((0, 0));
+    stat.0 = stat.0.saturating_add(node.size);
+    stat.1 += 1;
+    let largest = Reverse((node.size, node.name.clone(), node.path.clone(), 0));
+    if totals.largest.len() < MAX_LARGEST_FILES
+        || totals.largest.peek().is_some_and(|smallest| smallest.0 .0 < largest.0 .0)
+    {
+        totals.largest.push(largest);
+        if totals.largest.len() > MAX_LARGEST_FILES {
+            totals.largest.pop();
+        }
+    }
+    let oldest_value = (0u64, node.name.clone(), node.path.clone(), node.size);
+    if totals.oldest.len() < MAX_LARGEST_FILES
+        || totals.oldest.peek().is_some_and(|newest| newest.0 > oldest_value.0)
+    {
+        totals.oldest.push(oldest_value);
+        if totals.oldest.len() > MAX_LARGEST_FILES {
+            totals.oldest.pop();
+        }
     }
 }
 
@@ -566,5 +671,51 @@ mod tests {
             result.truncated,
             elapsed
         );
+    }
+
+    #[test]
+    fn a_subtree_becomes_a_self_contained_result() {
+        let root = ScanNode {
+            name: "Inner".to_string(),
+            path: "C:\\Inner".to_string(),
+            size: 30,
+            allocated: 4096,
+            files: 2,
+            is_dir: true,
+            children: vec![
+                ScanNode {
+                    name: "a.txt".to_string(),
+                    path: "C:\\Inner\\a.txt".to_string(),
+                    size: 10,
+                    allocated: 0,
+                    files: 1,
+                    is_dir: false,
+                    children: Vec::new(),
+                    omitted: 0,
+                },
+                ScanNode {
+                    name: "b.txt".to_string(),
+                    path: "C:\\Inner\\b.txt".to_string(),
+                    size: 20,
+                    allocated: 0,
+                    files: 1,
+                    is_dir: false,
+                    children: Vec::new(),
+                    omitted: 0,
+                },
+            ],
+            omitted: 0,
+        };
+        let result = subtree_result(root);
+        assert_eq!(result.total, 30);
+        assert_eq!(result.allocated, 4096);
+        assert_eq!(result.files, 2);
+        assert_eq!(result.dirs, 1);
+        assert!(result.cached);
+        assert!(result.source_mft);
+        assert_eq!(result.extensions.len(), 1);
+        assert_eq!(result.extensions[0].extension, "txt");
+        assert_eq!(result.extensions[0].size, 30);
+        assert_eq!(result.largest_files[0].size, 20);
     }
 }

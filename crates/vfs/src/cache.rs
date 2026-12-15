@@ -66,6 +66,29 @@ pub fn save(result: &ScanResult) {
     }
 }
 
+/// Answer a folder scan from a fresh drive index, when it holds that folder.
+/// The whole drive was read once; a folder is then just a subtree of it.
+pub fn scan_from_drive_index(path: &str) -> Option<ScanResult> {
+    let bytes = path.as_bytes();
+    if bytes.len() < 3 || bytes[1] != b':' {
+        return None;
+    }
+    let key = path.trim_end_matches(['\\', '/']);
+    let drive = &path[..2];
+    let index = load_if_fresh(drive)?;
+    let target = find_node(&index.root, key)?.clone();
+    Some(crate::scan::subtree_result(target))
+}
+
+fn find_node<'a>(node: &'a ScanNode, target: &str) -> Option<&'a ScanNode> {
+    if node.path.eq_ignore_ascii_case(target) {
+        return Some(node);
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_node(child, target))
+}
+
 pub fn load(path: &str) -> Option<ScanResult> {
     let file = cache_file(path)?;
     let text = std::fs::read_to_string(file).ok()?;
@@ -401,5 +424,39 @@ mod tests {
     fn garbage_is_rejected() {
         assert!(decode("not a cache").is_none());
         assert!(decode("dfe-scan-cache\t1\nroot\tC:\nnode\t0\t1\t1\t0\ta\n").is_some());
+    }
+
+    #[test]
+    fn a_folder_is_found_inside_a_tree() {
+        let root = ScanNode {
+            name: "C:".to_string(),
+            path: "C:".to_string(),
+            size: 10,
+            allocated: 0,
+            files: 1,
+            is_dir: true,
+            children: vec![ScanNode {
+                name: "Users".to_string(),
+                path: "C:\\Users".to_string(),
+                size: 10,
+                allocated: 0,
+                files: 1,
+                is_dir: true,
+                children: vec![ScanNode {
+                    name: "a.txt".to_string(),
+                    path: "C:\\Users\\a.txt".to_string(),
+                    size: 10,
+                    allocated: 0,
+                    files: 1,
+                    is_dir: false,
+                    children: Vec::new(),
+                    omitted: 0,
+                }],
+                omitted: 0,
+            }],
+            omitted: 0,
+        };
+        assert_eq!(find_node(&root, "c:\\users\\a.txt").unwrap().size, 10);
+        assert!(find_node(&root, "C:\\nope").is_none());
     }
 }
