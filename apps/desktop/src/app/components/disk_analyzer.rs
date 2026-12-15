@@ -317,7 +317,7 @@ impl ExplorerApp {
             )
     }
 
-    fn restart_elevated(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn restart_elevated(&mut self, cx: &mut Context<Self>) {
         let junk_cleaner = self.page == AppPage::JunkCleaner;
         let uninstaller = self.page == AppPage::Uninstaller;
         let target = shell_argument(&self.current_path());

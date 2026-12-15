@@ -58,12 +58,14 @@ impl ExplorerApp {
         self.leftover_scanning = false;
         self.leftover_deleting = false;
         self.leftover_failed.clear();
+        self.leftover_holders.clear();
         self.confirm_registry = false;
         cx.notify();
     }
 
     pub(crate) fn inspect_app(&mut self, id: String, cx: &mut Context<Self>) {
         self.leftover_failed.clear();
+        self.leftover_holders.clear();
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
         };
@@ -182,7 +184,7 @@ impl ExplorerApp {
         self.confirm_registry = false;
         self.leftover_deleting = true;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let (files_ok, keys_ok, failed) = cx
+            let (files_ok, keys_ok, failed, holders) = cx
                 .background_spawn(async move {
                     let mut files_ok = 0;
                     let mut keys_ok = 0;
@@ -205,12 +207,14 @@ impl ExplorerApp {
                             Err(_) => failed.push(key),
                         }
                     }
-                    (files_ok, keys_ok, failed)
+                    let holders = dfe_vfs::file_holders(&failed);
+                    (files_ok, keys_ok, failed, holders)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.leftover_deleting = false;
                 this.leftover_failed = failed.iter().cloned().collect();
+                this.leftover_holders = holders;
                 this.notice = Some(if failed.is_empty() {
                     format!("Removed {files_ok} file(s) and {keys_ok} registry key(s)")
                 } else {
@@ -1195,6 +1199,33 @@ impl ExplorerApp {
                                     )),
                                 )
                                 .child(div().flex_1())
+                                .when(!self.leftover_holders.is_empty(), |row| {
+                                    row.child(
+                                        div()
+                                            .max_w(px(190.))
+                                            .truncate()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::ROSE))
+                                            .child(format!(
+                                                "Held by {}",
+                                                self.leftover_holders.join(", ")
+                                            )),
+                                    )
+                                })
+                                .when(!self.leftover_failed.is_empty(), |row| {
+                                    row.child(
+                                        ui::pill_button(
+                                            "leftover-retry-admin",
+                                            "Retry as administrator",
+                                            icons::SHIELD_ALERT,
+                                        )
+                                        .on_click(cx.listener(
+                                            |this, _: &ClickEvent, _, cx| {
+                                                this.restart_elevated(cx)
+                                            },
+                                        )),
+                                    )
+                                })
                                 .child(
                                     ui::pill_button("leftover-skip", "Skip", icons::X)
                                         .on_click(cx.listener(
