@@ -41,6 +41,7 @@ enum PaletteCommand {
     CopyPath,
     Rename,
     NewFolder,
+    NewFile,
     Delete,
     Copy,
     Cut,
@@ -190,6 +191,7 @@ enum ContextAction {
     CopyPath,
     Reveal,
     NewFolder,
+    NewFile,
     Terminal,
     Refresh,
 }
@@ -456,6 +458,15 @@ impl ExplorerApp {
     fn select_only(&mut self, index: usize) {
         self.selection = vec![self.visible[index].path.clone()];
         self.anchor = Some(index);
+    }
+
+    fn select_all(&mut self, cx: &mut Context<Self>) {
+        if self.visible.is_empty() {
+            return;
+        }
+        self.selection = self.visible.iter().map(|entry| entry.path.clone()).collect();
+        self.anchor = Some(0);
+        cx.notify();
     }
 
     fn select_click(&mut self, index: usize, path: String, modifiers: gpui::Modifiers) {
@@ -754,6 +765,34 @@ impl ExplorerApp {
             }
             Err(error) => {
                 self.notice = Some(format!("Could not create folder: {error}"));
+            }
+        }
+        cx.notify();
+    }
+
+    fn new_file(&mut self, cx: &mut Context<Self>) {
+        let base = self.current_path();
+        let root = std::path::Path::new(&base);
+        let mut name = "New file.txt".to_string();
+        let mut index = 2;
+        while root.join(&name).exists() {
+            name = format!("New file {index}.txt");
+            index += 1;
+        }
+        let path = root.join(&name);
+        match std::fs::write(&path, b"") {
+            Ok(()) => {
+                let _ = self.tab_mut().load();
+                self.refresh_visible();
+                self.scan_cache.clear();
+                let path = path.to_string_lossy().to_string();
+                self.selection = vec![path.clone()];
+                self.anchor = None;
+                self.name_edit = Some(NameEdit { path, draft: name });
+                self.notice = Some("File created".to_string());
+            }
+            Err(error) => {
+                self.notice = Some(format!("Could not create file: {error}"));
             }
         }
         cx.notify();

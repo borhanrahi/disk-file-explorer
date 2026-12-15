@@ -15,13 +15,14 @@ Every item in the README claim is implemented, not stubbed:
 | Breadcrumbs + path editing | `components/address_bar.rs` |
 | Back / forward history | `state.rs` (`Tab::history`), `components/address_bar.rs` |
 | Sortable virtualized list | `components/file_list.rs` (`uniform_list`), `components/sort_menu.rs` |
-| Grid view | `state.rs` (`ViewMode`), `components/file_list.rs`, `components/command_bar.rs` |
+| Grid view + image thumbnails | `state.rs` (`ViewMode`), `components/file_list.rs` (`img` previews for image files), `components/command_bar.rs` |
 | Instant search | `components/address_bar.rs`, `filter` in `app.rs` |
 | Command palette | `components/palette.rs`, `components/palette_items.rs` |
 | Details inspector | `components/details.rs` |
 | Drives with live capacity | `crates/vfs/src/drives.rs`, `components/sidebar.rs` |
 | Rename | `app.rs` (`name_edit`), context menu, palette, `F2` |
-| New folder | `app.rs`, context menu, sidebar, palette |
+| New folder / new text file | `app.rs` (`new_folder`, `new_file`), context menu, sidebar, palette |
+| Select all | `components/keys.rs` (`Ctrl A`) |
 | Recycle Bin delete | `app.rs::delete_selected` (`trash` crate) |
 | Copy / cut / paste | `crates/vfs/src/transfer.rs` (parallel copy, byte progress, cancel), `app.rs` (clipboard, `paste`, `unique_target`), dock progress pill |
 | Quick look (basic) | `components/quick_look.rs` |

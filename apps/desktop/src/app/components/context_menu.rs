@@ -75,6 +75,7 @@ impl ExplorerApp {
                 }
             }
             ContextAction::NewFolder => self.new_folder(cx),
+            ContextAction::NewFile => self.new_file(cx),
             ContextAction::Terminal => self.open_terminal(cx),
             ContextAction::Refresh => self.refresh(cx),
         }
@@ -108,6 +109,7 @@ impl ExplorerApp {
                 self.set_page(AppPage::Explorer, cx);
             }
             ContextAction::OpenWith => open_with(&target),
+            ContextAction::NewFile => {}
             ContextAction::Properties => {
                 self.navigate(parent, cx);
                 self.selection = vec![target];
@@ -331,6 +333,13 @@ impl ExplorerApp {
                     icons::PLUS,
                     ContextAction::NewFolder,
                     Some("Ctrl Shift N"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "New text file",
+                    icons::FILE_TEXT,
+                    ContextAction::NewFile,
+                    None,
                     cx,
                 ))
                 .child(self.context_item(

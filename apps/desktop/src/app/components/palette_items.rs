@@ -61,6 +61,12 @@ impl ExplorerApp {
             command: PaletteCommand::NewFolder,
         });
         items.push(PaletteItem {
+            label: "New text file".into(),
+            hint: String::new(),
+            icon: icons::FILE_TEXT,
+            command: PaletteCommand::NewFile,
+        });
+        items.push(PaletteItem {
             label: "Move to Recycle Bin".into(),
             hint: "Del".into(),
             icon: icons::TRASH_2,
@@ -199,6 +205,7 @@ impl ExplorerApp {
                 PaletteCommand::EditPath => self.begin_path_edit(cx),
                 PaletteCommand::Rename => self.begin_rename(cx),
                 PaletteCommand::NewFolder => self.new_folder(cx),
+                PaletteCommand::NewFile => self.new_file(cx),
                 PaletteCommand::Delete => self.delete_selected(cx),
                 PaletteCommand::Copy => self.copy_selection(false, cx),
                 PaletteCommand::Cut => self.copy_selection(true, cx),

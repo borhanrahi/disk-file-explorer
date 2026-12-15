@@ -2,8 +2,8 @@
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
-    Stateful, StatefulInteractiveElement, Styled, div,
+    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ObjectFit,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, div, img,
     prelude::*, px, rgb, rgba, uniform_list,
 };
 
@@ -217,6 +217,13 @@ impl ExplorerApp {
                     let opened = entry.clone();
                     let color = ui::entry_color(&entry);
                     let is_dir = entry.kind == EntryKind::Directory;
+                    let is_image = !is_dir
+                        && matches!(
+                            entry.extension.as_deref(),
+                            Some(
+                                "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "ico"
+                            )
+                        );
                     let (folder_bg, ink) = if is_dir {
                         const PASTELS: [(u32, u32); 4] = [
                             (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
@@ -318,13 +325,32 @@ impl ExplorerApp {
                                     .justify_between()
                                     .child(
                                         div()
-                                            .size(px(38.))
-                                            .rounded_full()
+                                            .size(px(40.))
+                                            .rounded(px(if is_image {
+                                                theme::RADIUS_SM
+                                            } else {
+                                                999.
+                                            }))
+                                            .overflow_hidden()
+                                            .flex_none()
                                             .flex()
                                             .items_center()
                                             .justify_center()
                                             .bg(rgba((ink << 8) | 0x24))
-                                            .child(icons::icon(ui::entry_icon(&entry), 18., ink)),
+                                            .when(is_image, |tile| {
+                                                tile.child(
+                                                    img(entry.path.clone())
+                                                        .size_full()
+                                                        .object_fit(ObjectFit::Cover),
+                                                )
+                                            })
+                                            .when(!is_image, |tile| {
+                                                tile.child(icons::icon(
+                                                    ui::entry_icon(&entry),
+                                                    18.,
+                                                    ink,
+                                                ))
+                                            }),
                                     )
                                     .child(
                                         div()

@@ -210,6 +210,7 @@ impl ExplorerApp {
                     }
                 }
                 "w" => self.close_tab(self.active, cx),
+                "a" => self.select_all(cx),
                 "l" => self.begin_path_edit(cx),
                 "f" => {
                     self.filter_editing = true;
