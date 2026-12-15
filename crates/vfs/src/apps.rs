@@ -314,11 +314,23 @@ fn merge_into(into: &mut InstalledApp, from: InstalledApp) {
 fn unregistered_apps(out: &mut Vec<InstalledApp>) {
     use dfe_core::InstallScope;
 
-    let claimed: Vec<String> = out
-        .iter()
-        .filter_map(|app| app.install_location.as_deref())
-        .map(normalize_folder)
-        .collect();
+    // A registry entry often leaves InstallLocation empty but still points its
+    // uninstall command into the app's folder: count that folder as claimed.
+    let mut claimed: Vec<String> = Vec::new();
+    for app in out.iter() {
+        if let Some(location) = app.install_location.as_deref() {
+            claimed.push(normalize_folder(location));
+        }
+        for command in [app.uninstall_string.as_deref(), app.quiet_uninstall_string.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(folder) = uninstaller_folder(command) {
+                claimed.push(normalize_folder(&folder.to_string_lossy()));
+            }
+        }
+    }
+    let registered_names: Vec<String> = out.iter().map(|app| app.name.clone()).collect();
     let mut roots: Vec<std::path::PathBuf> = Vec::new();
     for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(path) = std::env::var_os(variable) {
@@ -329,7 +341,7 @@ fn unregistered_apps(out: &mut Vec<InstalledApp>) {
         roots.push(std::path::PathBuf::from(base).join("Programs"));
     }
 
-    for (path, name) in unregistered_in(&roots, &claimed) {
+    for (path, name) in unregistered_in(&roots, &claimed, &registered_names) {
         out.push(InstalledApp {
             id: format!("unregistered:{path}"),
             name,
@@ -349,6 +361,7 @@ fn unregistered_apps(out: &mut Vec<InstalledApp>) {
 fn unregistered_in(
     roots: &[std::path::PathBuf],
     claimed: &[String],
+    registered_names: &[String],
 ) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for root in roots {
@@ -372,12 +385,52 @@ fn unregistered_in(
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_default();
-            if !name.is_empty() {
-                found.push((path.to_string_lossy().to_string(), name));
+            if name.is_empty() {
+                continue;
             }
+            // "Prune" is the same app as a registered "Prune 3.3.0".
+            if registered_names
+                .iter()
+                .any(|registered| name_matches_folder(&name, registered))
+            {
+                continue;
+            }
+            found.push((path.to_string_lossy().to_string(), name));
         }
     }
     found
+}
+
+/// Whether a folder name is the start of a registered display name, at a word
+/// boundary: "Prune" matches "Prune 3.3.0", but not "PruneTool".
+#[cfg(windows)]
+fn name_matches_folder(folder: &str, registered: &str) -> bool {
+    let folder = folder.trim().to_lowercase();
+    let registered = registered.trim().to_lowercase();
+    if folder.is_empty() || !registered.starts_with(&folder) {
+        return false;
+    }
+    match registered.as_bytes().get(folder.len()) {
+        None => true,
+        Some(next) => !next.is_ascii_alphanumeric(),
+    }
+}
+
+/// The folder an uninstall command's executable lives in. Handles quoted
+/// commands and unquoted ones with spaces before the `.exe`.
+#[cfg(windows)]
+fn uninstaller_folder(command: &str) -> Option<std::path::PathBuf> {
+    let command = command.trim();
+    let exe = if let Some(rest) = command.strip_prefix('"') {
+        rest.split('"').next()?
+    } else {
+        let lower = command.to_ascii_lowercase();
+        let index = lower.find(".exe")?;
+        &command[..index + 4]
+    };
+    let parent = std::path::Path::new(exe).parent()?;
+    // "MsiExec.exe /X{...}" only names the executable.
+    parent.is_absolute().then(|| parent.to_path_buf())
 }
 
 #[cfg(windows)]
@@ -549,12 +602,50 @@ mod tests {
         let found = unregistered_in(
             std::slice::from_ref(&root),
             &[normalize_folder(&claimed.to_string_lossy())],
+            &[],
         );
 
         assert_eq!(found.len(), 1);
         assert!(found[0].1.contains("Forgotten App"));
 
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_folder_named_like_a_versioned_entry_is_not_listed() {
+        let root = std::env::temp_dir().join(format!("dfe-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folder = root.join("Prune");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Prune.exe"), b"x").unwrap();
+
+        let found = unregistered_in(
+            std::slice::from_ref(&root),
+            &[],
+            &["Prune 3.3.0".to_string()],
+        );
+
+        assert!(found.is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn an_uninstall_command_claims_its_folder() {
+        use super::uninstaller_folder;
+
+        let quoted = r#""C:\Users\Borhan-PC\AppData\Local\Programs\Prune\Uninstall Prune.exe" /currentuser"#;
+        assert_eq!(
+            uninstaller_folder(quoted),
+            Some(std::path::PathBuf::from(
+                r"C:\Users\Borhan-PC\AppData\Local\Programs\Prune"
+            ))
+        );
+        assert_eq!(
+            uninstaller_folder(r"C:\Program Files\Foo\unins000.exe /S"),
+            Some(std::path::PathBuf::from(r"C:\Program Files\Foo"))
+        );
+        assert_eq!(uninstaller_folder("MsiExec.exe /X{1234}"), None);
+        assert_eq!(uninstaller_folder(r"msiexec.exe /i product.msi"), None);
     }
 
     #[test]
