@@ -122,7 +122,7 @@ pub fn icon_button(
         .cursor_pointer()
         .when(active, |button| button.bg(rgb(theme::ACCENT)))
         .when(!active, |button| {
-            button.hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+            button.hover(|style| style.bg(rgba(theme::HOVER)))
         })
         .active(|style| style.opacity(0.7))
         .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))

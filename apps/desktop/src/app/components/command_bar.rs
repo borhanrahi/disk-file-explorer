@@ -1,8 +1,8 @@
 //! Toolbar: sort, view mode, hidden files, refresh and details.
 
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled, div,
-    prelude::*, px, rgb, rgba,
+    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
+    Styled, div, millis, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::ExplorerApp;
@@ -63,26 +63,21 @@ impl ExplorerApp {
                     .border_color(rgba(theme::BORDER))
                     .bg(rgb(theme::RAISED))
                     .child(
-                        ui::icon_button("view-list", icons::LIST, self.view == ViewMode::List)
+                        view_tab("view-list", icons::LIST, self.view == ViewMode::List)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.view = ViewMode::List;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        ui::icon_button(
-                            "view-grid",
-                            icons::LAYOUT_GRID,
-                            self.view == ViewMode::Grid,
-                        )
-                        .on_click(cx.listener(
-                            |this, _: &ClickEvent, _, cx| {
+                        view_tab("view-grid", icons::LAYOUT_GRID, self.view == ViewMode::Grid)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.view = ViewMode::Grid;
                                 cx.notify();
-                            },
-                        )),
+                            })),
                     ),
             )
+            .child(self.view_menu_button(cx))
             .child(ui::divider())
             .child(
                 div()
@@ -105,6 +100,11 @@ impl ExplorerApp {
                         button
                             .text_color(rgb(theme::MUTED))
                             .hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
+                    .transitions(|transitions| {
+                        transitions
+                            .bg(millis(theme::MOTION_FAST))
+                            .text_color(millis(theme::MOTION_FAST))
                     })
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.show_hidden = !this.show_hidden;
@@ -144,4 +144,31 @@ impl ExplorerApp {
                 ),
             )
     }
+}
+
+fn view_tab(id: &'static str, icon: &'static [u8], active: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(26.))
+        .px_2()
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .when(active, |button| button.bg(rgb(theme::ACCENT)))
+        .when(!active, |button| {
+            button.hover(|style| style.bg(rgba(theme::HOVER)))
+        })
+        .active(|style| style.opacity(0.85))
+        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
+        .child(icons::icon(
+            icon,
+            15.,
+            if active {
+                theme::ON_ACCENT
+            } else {
+                theme::MUTED
+            },
+        ))
 }

@@ -247,6 +247,8 @@ pub struct ExplorerApp {
     palette_query: String,
     palette_active: usize,
     sort_menu_open: bool,
+    view_menu_open: bool,
+    view_menu_pos: (f32, f32),
     sort_menu_pos: (f32, f32),
     name_edit: Option<NameEdit>,
     file_clipboard: Option<FileClipboard>,
@@ -339,6 +341,8 @@ impl ExplorerApp {
             palette_query: String::new(),
             palette_active: 0,
             sort_menu_open: false,
+            view_menu_open: false,
+            view_menu_pos: (12., 132.),
             sort_menu_pos: (12., 132.),
             name_edit: None,
             file_clipboard: None,
@@ -531,6 +535,7 @@ impl ExplorerApp {
         self.quick_filter = QuickFilter::All;
         self.path_editing = false;
         self.sort_menu_open = false;
+        self.view_menu_open = false;
         self.notice = None;
         // A new folder starts at the top; keeping the old offset can leave a
         // shorter listing scrolled past its end and looking empty.
@@ -695,6 +700,7 @@ impl ExplorerApp {
             self.sort_dir = 1;
         }
         self.sort_menu_open = false;
+        self.view_menu_open = false;
         self.refresh_visible();
         cx.notify();
     }
@@ -726,6 +732,7 @@ impl ExplorerApp {
             draft: entry.name,
         });
         self.sort_menu_open = false;
+        self.view_menu_open = false;
         self.path_editing = false;
         self.filter_editing = false;
         cx.notify();
@@ -1033,6 +1040,7 @@ impl ExplorerApp {
         self.path_editing = false;
         self.palette_open = false;
         self.sort_menu_open = false;
+        self.view_menu_open = false;
         self.context_menu = None;
         self.quick_look = None;
         self.scan_open = false;
@@ -1315,6 +1323,9 @@ impl Render for ExplorerApp {
             .child(self.dock(cx))
             .when(self.sort_menu_open, |root| {
                 root.child(deferred(self.sort_overlay(cx)))
+            })
+            .when(self.view_menu_open, |root| {
+                root.child(deferred(self.view_overlay(cx)))
             })
             .when(self.scan_open, |root| {
                 root.child(deferred(self.disk_usage_view(cx)))

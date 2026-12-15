@@ -82,6 +82,14 @@ impl ExplorerApp {
             return;
         }
 
+        if self.view_menu_open {
+            if key == "escape" {
+                self.view_menu_open = false;
+                cx.notify();
+            }
+            return;
+        }
+
         if self.name_edit.is_some() {
             match key {
                 "escape" => self.name_edit = None,

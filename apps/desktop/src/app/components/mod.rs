@@ -15,6 +15,7 @@ mod tab_strip;
 mod address_bar;
 mod command_bar;
 mod sort_menu;
+mod view_menu;
 mod file_heading;
 mod file_list;
 mod junk_cleaner;
