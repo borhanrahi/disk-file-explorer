@@ -27,6 +27,13 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
+        if let Some(cached) = dfe_vfs::folder_cache::load(&path) {
+            self.scan_cache.insert(path, cached.clone());
+            self.scan = Some(cached);
+            self.scan_running = false;
+            cx.notify();
+            return;
+        }
         self.spawn_scan(path, cx);
     }
 
@@ -34,6 +41,7 @@ impl ExplorerApp {
     pub(crate) fn rescan(&mut self, cx: &mut Context<Self>) {
         let path = self.current_path();
         self.scan_cache.remove(&path);
+        dfe_vfs::folder_cache::discard_all();
         self.spawn_scan(path, cx);
     }
 
@@ -46,6 +54,7 @@ impl ExplorerApp {
             let (result, snapshot) = cx
                 .background_spawn(async move {
                     let result = scan(&target);
+                    dfe_vfs::folder_cache::store(&target, &result);
                     let snapshot = dfe_vfs::snapshot::load(&target);
                     (result, snapshot)
                 })

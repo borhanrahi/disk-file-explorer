@@ -98,6 +98,14 @@ fn cache_file(path: &str) -> Option<PathBuf> {
     )
 }
 
+pub(crate) fn encode_public(result: &ScanResult) -> String {
+    encode(result)
+}
+
+pub(crate) fn decode_public(text: &str) -> Option<ScanResult> {
+    decode(text)
+}
+
 fn encode(result: &ScanResult) -> String {
     let mut text = String::from("dfe-scan-cache\t1\n");
     text.push_str(&format!("root\t{}\n", escape(&result.root.path)));

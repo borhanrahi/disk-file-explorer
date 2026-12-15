@@ -430,6 +430,7 @@ impl ExplorerApp {
                     let prefix = path.to_ascii_lowercase();
                     this.scan_cache
                         .retain(|key, _| !key.to_ascii_lowercase().starts_with(&prefix));
+                    dfe_vfs::folder_cache::discard_all();
                     cx.notify();
                 })
                 .ok();

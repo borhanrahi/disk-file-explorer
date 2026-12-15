@@ -9,6 +9,7 @@ pub mod cache;
 pub mod processes;
 pub mod cleanup;
 pub mod drives;
+pub mod folder_cache;
 pub mod elevate;
 pub mod leftovers;
 pub mod local;
