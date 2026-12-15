@@ -213,8 +213,6 @@ impl ExplorerApp {
                 .await;
             this.update(cx, |this, cx| {
                 this.leftover_deleting = false;
-                this.leftover_failed = failed.iter().cloned().collect();
-                this.leftover_holders = holders;
                 this.notice = Some(if failed.is_empty() {
                     format!("Removed {files_ok} file(s) and {keys_ok} registry key(s)")
                 } else {
@@ -223,8 +221,15 @@ impl ExplorerApp {
                         failed.len()
                     )
                 });
-                if let Some(target) = this.inspect_target.clone() {
-                    this.inspect_entry(target, cx);
+                if failed.is_empty() {
+                    // Nothing left to review: get out of the way.
+                    this.close_leftover(cx);
+                } else {
+                    this.leftover_failed = failed.iter().cloned().collect();
+                    this.leftover_holders = holders;
+                    if let Some(target) = this.inspect_target.clone() {
+                        this.inspect_entry(target, cx);
+                    }
                 }
                 cx.notify();
             })
