@@ -86,7 +86,7 @@ fn read_key(
             name: name.to_string(),
             version: clean(app.get_value("DisplayVersion").ok()),
             publisher: clean(app.get_value("Publisher").ok()),
-            install_location: clean(app.get_value("InstallLocation").ok()),
+            install_location: clean_path(app.get_value("InstallLocation").ok()),
             uninstall_string: clean(app.get_value("UninstallString").ok()),
             quiet_uninstall_string: clean(app.get_value("QuietUninstallString").ok()),
             install_date: clean(app.get_value("InstallDate").ok()),
@@ -99,6 +99,14 @@ fn read_key(
 #[cfg(not(windows))]
 pub fn installed_apps() -> Vec<InstalledApp> {
     Vec::new()
+}
+
+/// Paths in the registry are often wrapped in quotes; the filesystem API is not.
+#[cfg(windows)]
+fn clean_path(value: Option<String>) -> Option<String> {
+    clean(value)
+        .map(|value| value.trim_matches('"').trim().to_string())
+        .filter(|value| !value.is_empty())
 }
 
 #[cfg(windows)]

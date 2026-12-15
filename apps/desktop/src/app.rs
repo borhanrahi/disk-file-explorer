@@ -1182,23 +1182,33 @@ impl ExplorerApp {
                     .background_spawn(async move {
                         #[cfg(windows)]
                         {
-                            let status = match dfe_core::split_uninstall_command(&command) {
-                                Some((program, args)) => {
+                            let ok =
+                                if let Some((program, args)) =
+                                    dfe_core::split_uninstall_command(&command)
+                                {
                                     match std::process::Command::new(&program)
                                         .args(&args)
                                         .status()
                                     {
-                                        Ok(status) => Some(status),
-                                        Err(_) => std::process::Command::new("cmd")
-                                            .arg("/C")
-                                            .arg(&command)
-                                            .status()
-                                            .ok(),
+                                        Ok(status) => status.success(),
+                                        // The uninstaller demands administrator rights.
+                                        Err(error) if error.raw_os_error() == Some(740) => {
+                                            dfe_vfs::run_elevated(&program, &args)
+                                        }
+                                        Err(_) if command.contains('%') => {
+                                            std::process::Command::new("cmd")
+                                                .arg("/C")
+                                                .arg(&command)
+                                                .status()
+                                                .map(|status| status.success())
+                                                .unwrap_or(false)
+                                        }
+                                        Err(_) => false,
                                     }
-                                }
-                                None => None,
-                            };
-                            status.map(|status| status.success()).unwrap_or(false)
+                                } else {
+                                    false
+                                };
+                            ok
                         }
                         #[cfg(not(windows))]
                         {
@@ -1215,7 +1225,7 @@ impl ExplorerApp {
                 this.notice = Some(if failed == 0 {
                     format!("Uninstalled {count} app(s)")
                 } else {
-                    format!("{failed} of {count} uninstallers did not finish cleanly")
+                    format!("{failed} of {count} uninstallers did not finish cleanly - try Force remove")
                 });
                 this.app_task = None;
                 this.refresh_apps(cx);

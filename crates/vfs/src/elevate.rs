@@ -39,6 +39,46 @@ pub fn relaunch_elevated(_args: &[&str]) -> bool {
     false
 }
 
+/// Run another program elevated, showing the UAC prompt. Returns false when
+/// the user declines or the shell call fails.
+#[cfg(windows)]
+pub fn run_elevated(program: &str, args: &[String]) -> bool {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::HSTRING;
+
+    let parameters = args
+        .iter()
+        .map(|arg| {
+            if arg.contains(' ') {
+                format!("\"{arg}\"")
+            } else {
+                arg.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(program);
+    let parameters = HSTRING::from(parameters);
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            &verb,
+            &file,
+            &parameters,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    result.0 as usize > 32
+}
+
+#[cfg(not(windows))]
+pub fn run_elevated(_program: &str, _args: &[String]) -> bool {
+    false
+}
+
 /// True when this process already runs with administrator rights.
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
