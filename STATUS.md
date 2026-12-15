@@ -23,7 +23,7 @@ Every item in the README claim is implemented, not stubbed:
 | Rename | `app.rs` (`name_edit`), context menu, palette, `F2` |
 | New folder | `app.rs`, context menu, sidebar, palette |
 | Recycle Bin delete | `app.rs::delete_selected` (`trash` crate) |
-| Copy / cut / paste | `app.rs` (`copy_path`, `move_path`, `unique_target`) |
+| Copy / cut / paste | `crates/vfs/src/transfer.rs` (parallel copy, byte progress, cancel), `app.rs` (clipboard, `paste`, `unique_target`), dock progress pill |
 | Quick look (basic) | `components/quick_look.rs` |
 | Right-click menu | `components/context_menu.rs` |
 | Terminal here | `app.rs::open_terminal_at` (Windows Terminal, PowerShell fallback) |
@@ -91,6 +91,7 @@ Every item in the README claim is implemented, not stubbed:
   the journal-match and the TTL path).
 - Admin restart: UAC approve and cancel on debug and release; the old window closes
   itself once the elevated one starts.
+- File transfer: the dock progress pill, cancel mid-copy (no partial target left), and a cut clearing the clipboard only after success.
 - Right-click target menu from the analyzer and storage pages (Open, new tab,
   rename, delete, properties).
 - Junk cleanup: selection totals, Proceed, locked files skipped.
