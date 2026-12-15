@@ -98,6 +98,41 @@ pub fn junk_locations() -> Vec<Location> {
             local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("Cache"),
         );
 
+        push_dir(
+            &mut out,
+            "deep-windows-caches",
+            "Windows caches",
+            "system",
+            local.join("Microsoft").join("Windows").join("Caches"),
+        );
+        push_dir(
+            &mut out,
+            "deep-nuget",
+            "NuGet cache",
+            "dev",
+            local.join("NuGet").join("v3-cache"),
+        );
+        push_dir(
+            &mut out,
+            "deep-steam-htmlcache",
+            "Steam web cache",
+            "app",
+            local.join("Steam").join("htmlcache"),
+        );
+        push_dir(
+            &mut out,
+            "deep-crashpad",
+            "Crashpad reports",
+            "app",
+            local.join("Crashpad"),
+        );
+        push_dir(
+            &mut out,
+            "deep-dx-cache",
+            "DirectX pipeline cache",
+            "system",
+            local.join("Microsoft").join("DirectX Shader Cache"),
+        );
         push_dir(&mut out, "dev-npm", "npm cache", "dev", local.join("npm-cache"));
         push_dir(&mut out, "dev-pip", "pip cache", "dev", local.join("pip").join("Cache"));
         push_dir(&mut out, "dev-yarn", "Yarn cache", "dev", local.join("Yarn").join("Cache"));
@@ -220,52 +255,12 @@ pub fn junk_locations() -> Vec<Location> {
     out
 }
 
-/// Extra folders that only a deep clean touches.
-pub fn deep_junk_locations() -> Vec<Location> {
-    let mut out = Vec::new();
-    if let Some(local) = dirs::data_local_dir() {
-        push_dir(
-            &mut out,
-            "deep-windows-caches",
-            "Windows caches",
-            "system",
-            local.join("Microsoft").join("Windows").join("Caches"),
-        );
-        push_dir(
-            &mut out,
-            "deep-nuget",
-            "NuGet cache",
-            "dev",
-            local.join("NuGet").join("v3-cache"),
-        );
-        push_dir(
-            &mut out,
-            "deep-steam-htmlcache",
-            "Steam web cache",
-            "app",
-            local.join("Steam").join("htmlcache"),
-        );
-        push_dir(
-            &mut out,
-            "deep-crashpad",
-            "Crashpad reports",
-            "app",
-            local.join("Crashpad"),
-        );
-        push_dir(
-            &mut out,
-            "deep-dx-cache",
-            "DirectX pipeline cache",
-            "system",
-            local.join("Microsoft").join("DirectX Shader Cache"),
-        );
-    }
-    out
-}
-
 /// Whether a junk location is safe enough to select by default.
 pub fn junk_is_safe(id: &str) -> bool {
-    !(junk_requires_admin(id) || id.starts_with("cargo-") || id == "recent-items")
+    !(junk_requires_admin(id)
+        || id.starts_with("cargo-")
+        || id.starts_with("deep-")
+        || id == "recent-items")
 }
 
 /// Whether removing this location needs administrator rights.

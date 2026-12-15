@@ -63,41 +63,57 @@ impl ExplorerApp {
         if selected.is_empty() {
             return;
         }
-        if !dfe_vfs::is_elevated()
-            && selected
-                .iter()
-                .any(|location| dfe_vfs::junk_requires_admin(&location.id))
-        {
-            self.notice = Some("Some selected items need administrator rights".to_string());
-            self.elevate_prompt = true;
-            cx.notify();
-            return;
-        }
         let total: u64 = self
             .junk_stats
             .iter()
             .filter(|(_, path, _)| self.junk_selected.contains(path))
             .map(|(_, _, size)| *size)
             .sum();
+        let offer_elevation = !dfe_vfs::is_elevated()
+            && selected
+                .iter()
+                .any(|location| dfe_vfs::junk_requires_admin(&location.id));
         self.junk_selected.clear();
+        self.run_junk_clean(selected, total, false, offer_elevation, cx);
+    }
+
+    pub(crate) fn run_junk_clean(
+        &mut self,
+        locations: Vec<dfe_core::Location>,
+        total: u64,
+        empty_bin: bool,
+        offer_elevation: bool,
+        cx: &mut Context<Self>,
+    ) {
         let progress = dfe_vfs::CleanProgress::default();
         progress.total.store(total, Ordering::Relaxed);
         let result_progress = progress.clone();
         let ticker_progress = progress.clone();
         self.junk_progress = Some(progress.clone());
         self.junk_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_spawn(async move {
-                dfe_vfs::clean_junk_with_progress(&selected, &progress)
-            })
-            .await;
+            let (freed, recycled) = cx
+                .background_spawn(async move {
+                    let freed = dfe_vfs::clean_junk_with_progress(&locations, &progress);
+                    let recycled = empty_bin && dfe_vfs::empty_recycle_bin();
+                    (freed, recycled)
+                })
+                .await;
             this.update(cx, |this, cx| {
                 this.junk_progress = None;
                 this.notice = Some(format!(
-                    "Freed {} · {} items · {} skipped",
-                    format_bytes(result_progress.freed.load(Ordering::Relaxed)),
+                    "Freed {}{} · {} items · {} skipped",
+                    format_bytes(freed),
+                    if recycled {
+                        " and emptied the Recycle Bin"
+                    } else {
+                        ""
+                    },
                     result_progress.removed.load(Ordering::Relaxed),
                     result_progress.failed.load(Ordering::Relaxed)
                 ));
+                if offer_elevation && !dfe_vfs::is_elevated() {
+                    this.elevate_prompt = true;
+                }
                 this.scan_cache.clear();
                 this.start_junk_scan(cx);
                 cx.notify();

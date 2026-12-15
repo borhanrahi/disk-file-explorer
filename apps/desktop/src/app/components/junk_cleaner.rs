@@ -626,43 +626,13 @@ impl ExplorerApp {
             return;
         }
         self.deep_armed = false;
-        if !dfe_vfs::is_elevated() {
-            self.notice = Some("Deep clean needs administrator rights".to_string());
-            self.elevate_prompt = true;
-            cx.notify();
-            return;
-        }
         let locations = self.junk_locations.clone();
-        self.junk_task = Some(cx.spawn(async move |this, cx| {
-            let freed = cx
-                .background_spawn(async move {
-                    let mut freed = dfe_vfs::clean_junk(&locations);
-                    freed += dfe_vfs::clean_junk(&dfe_vfs::deep_junk_locations());
-                    freed
-                })
-                .await;
-            let recycled = cx
-                .background_spawn(async move { dfe_vfs::empty_recycle_bin() })
-                .await;
-            this.update(cx, |this, cx| {
-                this.notice = Some(format!(
-                    "Deep clean freed {}{}",
-                    format_bytes(freed),
-                    if recycled {
-                        " and emptied the Recycle Bin"
-                    } else {
-                        ""
-                    }
-                ));
-                this.scan_cache.clear();
-                this.junk_selected.clear();
-                this.start_junk_scan(cx);
-                cx.notify();
-            })
-            .ok();
-        }));
-        cx.notify();
-    }}
+        let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let offer_elevation = !dfe_vfs::is_elevated();
+        self.junk_selected.clear();
+        self.run_junk_clean(locations, total, true, offer_elevation, cx);
+    }
+}
 
 fn paths_selected(selected: &std::collections::HashSet<String>, paths: &[String]) -> bool {
     !paths.is_empty() && paths.iter().all(|path| selected.contains(path))
