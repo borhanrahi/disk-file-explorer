@@ -103,6 +103,7 @@ enum AppChip {
 enum AppsTab {
     Apps,
     System,
+    Startup,
 }
 
 #[derive(Clone, Copy)]
@@ -277,6 +278,8 @@ pub struct ExplorerApp {
     apps_filter_editing: bool,
     apps_chip: AppChip,
     apps_tab: AppsTab,
+    startup: Vec<dfe_core::StartupEntry>,
+    startup_loaded: bool,
     app_selection: Vec<String>,
     app_active: Option<String>,
     app_task: Option<Task<()>>,
@@ -285,6 +288,7 @@ pub struct ExplorerApp {
     leftover_task: Option<Task<()>>,
     leftover_selected: HashSet<String>,
     confirm_registry: bool,
+    confirm_force: bool,
     scan_open: bool,
     scan_running: bool,
     scan: Option<ScanResult>,
@@ -373,6 +377,8 @@ impl ExplorerApp {
             apps_filter_editing: false,
             apps_chip: AppChip::All,
             apps_tab: AppsTab::Apps,
+            startup: Vec::new(),
+            startup_loaded: false,
             app_selection: Vec::new(),
             app_active: None,
             app_task: None,
@@ -381,6 +387,7 @@ impl ExplorerApp {
             leftover_task: None,
             leftover_selected: HashSet::new(),
             confirm_registry: false,
+            confirm_force: false,
             scan_open: false,
             scan_running: false,
             scan: None,
@@ -1096,6 +1103,7 @@ impl ExplorerApp {
                 match self.apps_tab {
                     AppsTab::Apps => !dfe_core::is_system_app(app),
                     AppsTab::System => dfe_core::is_system_app(app),
+                    AppsTab::Startup => true,
                 }
             })
             .filter(|app| {

@@ -23,6 +23,7 @@ impl ExplorerApp {
         self.leftover_selected.clear();
         self.leftover_scanning = true;
         self.confirm_registry = false;
+        self.confirm_force = false;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
             let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
             this.update(cx, |this, cx| {
@@ -32,6 +33,63 @@ impl ExplorerApp {
                 this.leftover_scanning = false;
                 this.leftover_task = None;
                 cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn force_remove_app(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
+            return;
+        };
+        if self.app_task.is_some() {
+            self.notice = Some("An uninstall is already running".to_string());
+            cx.notify();
+            return;
+        }
+        if !self.confirm_force {
+            self.confirm_force = true;
+            self.notice = Some(format!(
+                "Force-removing {} deletes its files and matching registry keys - click again to confirm",
+                app.name
+            ));
+            cx.notify();
+            return;
+        }
+        self.confirm_force = false;
+        self.leftover = None;
+        self.app_task = Some(cx.spawn(async move |this, cx| {
+            let (files, keys, failed) = cx
+                .background_spawn(async move {
+                    let mut files = 0;
+                    let mut keys = 0;
+                    let mut failed = 0;
+                    if let Some(location) = app.install_location.clone() {
+                        if removable_location(&location) {
+                            match trash::delete(&location) {
+                                Ok(()) => files += 1,
+                                Err(_) => failed += 1,
+                            }
+                        }
+                    }
+                    let report = scan_leftovers(&app);
+                    for item in report.items.iter().filter(|item| {
+                        item.kind == LeftoverKind::Registry && item.confidence >= 70
+                    }) {
+                        match delete_registry_key(&item.path) {
+                            Ok(()) => keys += 1,
+                            Err(_) => failed += 1,
+                        }
+                    }
+                    (files, keys, failed)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(format!(
+                    "Force removed {files} folder(s) and {keys} registry key(s) · {failed} failed"
+                ));
+                this.refresh_apps(cx);
             })
             .ok();
         }));
@@ -123,6 +181,7 @@ impl ExplorerApp {
         let uninstall_id = app.id.clone();
         let can_uninstall =
             app.uninstall_string.is_some() || app.quiet_uninstall_string.is_some();
+        let broken = app_is_broken(app);
 
         div()
             .id(("app-row", index))
@@ -208,11 +267,32 @@ impl ExplorerApp {
                             .gap_0p5()
                             .child(
                                 div()
-                                    .truncate()
-                                    .text_size(px(theme::FONT_TITLE))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(name),
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(theme::FONT_TITLE))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(theme::TEXT))
+                                            .child(name),
+                                    )
+                                    .when(broken, |row| {
+                                        row.child(
+                                            div()
+                                                .flex_none()
+                                                .rounded_full()
+                                                .px_1p5()
+                                                .py_0p5()
+                                                .bg(rgb(theme::FOLDER_ROSE))
+                                                .text_size(px(theme::FONT_TINY))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                                .child("Broken"),
+                                        )
+                                    }),
                             )
                             .child(
                                 div()
@@ -305,6 +385,17 @@ impl ExplorerApp {
                 AppsTab::System,
                 cx,
             ))
+            .child(self.apps_tab_button(
+                2,
+                if self.startup_loaded {
+                    format!("Startup ({})", self.startup.len())
+                } else {
+                    "Startup".to_string()
+                },
+                self.apps_tab == AppsTab::Startup,
+                AppsTab::Startup,
+                cx,
+            ))
             .child(div().flex_1())
             .when(self.apps_tab == AppsTab::System, |row| {
                 row.child(
@@ -352,9 +443,146 @@ impl ExplorerApp {
             })
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.apps_tab = tab;
+                if tab == AppsTab::Startup {
+                    this.ensure_startup();
+                }
                 cx.notify();
             }))
             .child(label)
+    }
+
+    fn ensure_startup(&mut self) {
+        if !self.startup_loaded {
+            self.startup = dfe_vfs::startup_entries();
+            self.startup_loaded = true;
+        }
+    }
+
+    fn reload_startup(&mut self, cx: &mut Context<Self>) {
+        self.startup = dfe_vfs::startup_entries();
+        self.startup_loaded = true;
+        cx.notify();
+    }
+
+    fn startup_list(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut list = div()
+            .id("startup-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pb_3();
+        if self.startup.is_empty() {
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .py_8()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(rgb(theme::FAINT))
+                    .child(icons::icon(icons::TERMINAL, 24., theme::FAINT))
+                    .child("No startup entries found"),
+            );
+        }
+        for (index, entry) in self.startup.clone().into_iter().enumerate() {
+            let (tone, ink) = app_tone(index);
+            let removable = entry.clone();
+            list = list.child(
+                div()
+                    .id(("startup-row", index))
+                    .rounded(px(theme::RADIUS_XL))
+                    .bg(rgb(theme::WINDOW))
+                    .p_4()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .size(px(40.))
+                            .flex_none()
+                            .rounded(px(theme::RADIUS_LG))
+                            .bg(rgb(tone))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon(icons::TERMINAL, 18., ink)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_TITLE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(entry.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_family(theme::MONO_FONT)
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(entry.command.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .rounded_full()
+                            .px_2()
+                            .py_0p5()
+                            .bg(rgba(theme::BORDER_SOFT))
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(entry.source.clone()),
+                    )
+                    .child(
+                        div()
+                            .id(("startup-delete", index))
+                            .h(px(28.))
+                            .px_3()
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme::ROSE))
+                            .bg(rgb(theme::FOLDER_ROSE))
+                            .hover(|style| style.opacity(0.9))
+                            .active(|style| style.opacity(0.8))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                let location = removable.location.clone();
+                                match dfe_vfs::delete_startup_entry(&removable) {
+                                    Ok(()) => {
+                                        this.startup.retain(|entry| entry.location != location);
+                                        this.notice = Some("Startup entry removed".to_string());
+                                    }
+                                    Err(error) => {
+                                        this.notice =
+                                            Some(format!("Could not remove startup entry: {error}"));
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
+                            .child("Remove"),
+                    ),
+            );
+        }
+        list
     }
 
     pub(crate) fn app_chip_row(&mut self, cx: &mut Context<Self>) -> Div {
@@ -522,6 +750,8 @@ impl ExplorerApp {
             .uninstall_command(false)
             .unwrap_or_else(|| "No uninstaller registered".to_string());
         let active_id = self.app_active.clone();
+        let confirm_force = self.confirm_force;
+        let force_id = app.id.clone();
         let report = self
             .leftover
             .clone()
@@ -579,6 +809,52 @@ impl ExplorerApp {
                     .text_color(rgb(theme::FAINT))
                     .truncate()
                     .child(format!("uninstall: {command}")),
+            )
+            .child(
+                div()
+                    .pt_1()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .id("force-remove")
+                            .h(px(26.))
+                            .px_3()
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if confirm_force {
+                                0xffffff
+                            } else {
+                                theme::ROSE
+                            }))
+                            .bg(rgb(if confirm_force {
+                                theme::ROSE
+                            } else {
+                                theme::FOLDER_ROSE
+                            }))
+                            .hover(|style| style.opacity(0.9))
+                            .active(|style| style.opacity(0.8))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.force_remove_app(force_id.clone(), cx);
+                            }))
+                            .child(icons::icon(
+                                icons::SHIELD_ALERT,
+                                13.,
+                                if confirm_force { 0xffffff } else { theme::ROSE },
+                            ))
+                            .child(if confirm_force {
+                                "Confirm force remove"
+                            } else {
+                                "Force remove"
+                            }),
+                    ),
             )
             .when(self.leftover_scanning, |card| {
                 card.child(
@@ -918,7 +1194,7 @@ impl ExplorerApp {
             list = list.child(self.app_row(&app, index, selected, active, cx));
         }
 
-        div()
+        let mut page = div()
             .flex_1()
             .min_h_0()
             .flex()
@@ -966,25 +1242,86 @@ impl ExplorerApp {
                             .items_center()
                             .gap_2()
                             .flex_none()
-                            .child(self.app_search(cx))
-                            .child(self.batch_button(cx))
-                            .child(
-                                ui::icon_button("apps-refresh", icons::ROTATE_CW, false).on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.refresh_apps(cx);
-                                    }),
-                                ),
-                            ),
+                            .when(self.apps_tab == AppsTab::Startup, |row| {
+                                row.child(
+                                    ui::pill_button("startup-refresh", "Refresh", icons::ROTATE_CW)
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.reload_startup(cx);
+                                        })),
+                                )
+                            })
+                            .when(self.apps_tab != AppsTab::Startup, |row| {
+                                row.child(self.app_search(cx))
+                                    .child(self.batch_button(cx))
+                                    .child(
+                                        ui::icon_button("apps-refresh", icons::ROTATE_CW, false)
+                                            .on_click(cx.listener(
+                                                |this, _: &ClickEvent, _, cx| {
+                                                    this.refresh_apps(cx);
+                                                },
+                                            )),
+                                    )
+                            }),
                     ),
             )
-            .child(self.apps_tab_row(cx))
-            .child(self.app_chip_row(cx))
-            .child(list)
-            .when(self.app_active.is_some(), |view| {
-                view.child(self.active_app_details(cx))
-            })
+            .child(self.apps_tab_row(cx));
+        if self.apps_tab == AppsTab::Startup {
+            page = page.child(self.startup_list(cx));
+        } else {
+            page = page
+                .child(self.app_chip_row(cx))
+                .child(list)
+                .when(self.app_active.is_some(), |view| {
+                    view.child(self.active_app_details(cx))
+                });
+        }
+        page
     }
 
+}
+
+fn app_is_broken(app: &InstalledApp) -> bool {
+    let no_uninstaller =
+        app.uninstall_string.is_none() && app.quiet_uninstall_string.is_none();
+    let missing_dir = app
+        .install_location
+        .as_deref()
+        .map(|location| !std::path::Path::new(location).exists())
+        .unwrap_or(false);
+    no_uninstaller || missing_dir
+}
+
+/// Never hand a whole system root to the Recycle Bin.
+fn removable_location(location: &str) -> bool {
+    let path = std::path::Path::new(location);
+    if !path.is_absolute() || location.trim().is_empty() {
+        return false;
+    }
+    if dfe_vfs::is_drive_root(location) || path.components().count() < 3 {
+        return false;
+    }
+    let lower = location.trim_end_matches(['\\', '/']).to_lowercase();
+    let windows_dir = std::env::var("WINDIR")
+        .unwrap_or_else(|_| "C:\\Windows".to_string())
+        .to_lowercase();
+    if lower.starts_with(&windows_dir) {
+        return false;
+    }
+    for variable in [
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramData",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "USERPROFILE",
+    ] {
+        if let Ok(root) = std::env::var(variable) {
+            if lower == root.trim_end_matches(['\\', '/']).to_lowercase() {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn app_meta(app: &InstalledApp) -> String {

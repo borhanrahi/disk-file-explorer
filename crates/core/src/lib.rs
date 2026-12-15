@@ -8,6 +8,7 @@ pub mod apps;
 pub mod drive;
 pub mod entry;
 pub mod location;
+pub mod startup;
 
 pub use apps::{
     InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverReport, is_system_app,
@@ -16,3 +17,4 @@ pub use apps::{
 pub use drive::{DriveInfo, DriveKind};
 pub use entry::{DirListing, EntryInfo, EntryKind};
 pub use location::Location;
+pub use startup::StartupEntry;
