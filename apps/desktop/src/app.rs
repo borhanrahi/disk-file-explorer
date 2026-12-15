@@ -1316,10 +1316,43 @@ impl ExplorerApp {
                         this.apps.iter().any(|app| app.id == target.id)
                     };
                     if still_installed {
+                        // Bootstrappers exit early: give the real uninstaller a
+                        // few seconds, then review once the app is gone.
+                        let delayed = target.clone();
                         this.notice = Some(format!(
-                            "{} is still installed - the uninstaller may still be running",
+                            "{} is still installed - waiting for the uninstaller\u{2026}",
                             target.name
                         ));
+                        this.app_task = Some(cx.spawn(async move |this, cx| {
+                            cx.background_executor()
+                                .timer(std::time::Duration::from_secs(4))
+                                .await;
+                            this.update(cx, |this, cx| {
+                                this.refresh_apps(cx);
+                                let still_installed = if delayed.id.starts_with("unregistered:")
+                                {
+                                    delayed
+                                        .install_location
+                                        .as_deref()
+                                        .map(|location| std::path::Path::new(location).exists())
+                                        .unwrap_or(false)
+                                } else {
+                                    this.apps.iter().any(|app| app.id == delayed.id)
+                                };
+                                if still_installed {
+                                    this.notice = Some(format!(
+                                        "{} is still installed - use Inspect to review leftovers when it is gone",
+                                        delayed.name
+                                    ));
+                                } else {
+                                    this.inspect_entry(delayed.clone(), cx);
+                                    this.scan_leftovers_for(delayed, cx);
+                                }
+                                this.app_task = None;
+                                cx.notify();
+                            })
+                            .ok();
+                        }));
                     } else {
                         this.inspect_entry(target.clone(), cx);
                         this.scan_leftovers_for(target, cx);
