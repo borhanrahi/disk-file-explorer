@@ -99,6 +99,12 @@ enum AppChip {
     Machine,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AppsTab {
+    Apps,
+    System,
+}
+
 #[derive(Clone, Copy)]
 enum NavAction {
     Explorer,
@@ -270,12 +276,14 @@ pub struct ExplorerApp {
     apps_filter: String,
     apps_filter_editing: bool,
     apps_chip: AppChip,
+    apps_tab: AppsTab,
     app_selection: Vec<String>,
     app_active: Option<String>,
     app_task: Option<Task<()>>,
     leftover: Option<LeftoverReport>,
     leftover_scanning: bool,
     leftover_task: Option<Task<()>>,
+    leftover_selected: HashSet<String>,
     confirm_registry: bool,
     scan_open: bool,
     scan_running: bool,
@@ -364,12 +372,14 @@ impl ExplorerApp {
             apps_filter: String::new(),
             apps_filter_editing: false,
             apps_chip: AppChip::All,
+            apps_tab: AppsTab::Apps,
             app_selection: Vec::new(),
             app_active: None,
             app_task: None,
             leftover: None,
             leftover_scanning: false,
             leftover_task: None,
+            leftover_selected: HashSet::new(),
             confirm_registry: false,
             scan_open: false,
             scan_running: false,
@@ -1082,6 +1092,12 @@ impl ExplorerApp {
         let needle = self.apps_filter.trim().to_lowercase();
         self.apps
             .iter()
+            .filter(|app| {
+                match self.apps_tab {
+                    AppsTab::Apps => !dfe_core::is_system_app(app),
+                    AppsTab::System => dfe_core::is_system_app(app),
+                }
+            })
             .filter(|app| {
                 if !needle.is_empty() {
                     let haystack = format!(

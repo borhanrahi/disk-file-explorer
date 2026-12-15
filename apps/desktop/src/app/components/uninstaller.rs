@@ -3,11 +3,12 @@
 use dfe_core::{InstallScope, InstalledApp, LeftoverKind};
 use dfe_vfs::{delete_registry_key, scan_leftovers};
 use gpui::{
+    Animation, AnimationExt,
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, prelude::*, px, rgb, rgba,
+    Styled, div, millis, prelude::*, px, rgb, rgba,
 };
 
-use crate::app::{AppChip, ExplorerApp};
+use crate::app::{AppChip, AppsTab, ExplorerApp};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -19,11 +20,14 @@ impl ExplorerApp {
         };
         self.app_active = Some(id);
         self.leftover = None;
+        self.leftover_selected.clear();
         self.leftover_scanning = true;
         self.confirm_registry = false;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
             let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
             this.update(cx, |this, cx| {
+                this.leftover_selected =
+                    report.items.iter().map(|item| item.path.clone()).collect();
                 this.leftover = Some(report);
                 this.leftover_scanning = false;
                 this.leftover_task = None;
@@ -34,30 +38,71 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    pub(crate) fn clean_leftovers(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn delete_selected_leftovers(&mut self, cx: &mut Context<Self>) {
         let Some(report) = self.leftover.clone() else {
             return;
         };
-        let mut removed = 0;
-        let mut failed = 0;
-        for item in report
+        let chosen: Vec<dfe_core::Leftover> = report
             .items
             .iter()
+            .filter(|item| self.leftover_selected.contains(&item.path))
+            .cloned()
+            .collect();
+        if chosen.is_empty() {
+            return;
+        }
+        let keys: Vec<String> = chosen
+            .iter()
+            .filter(|item| item.kind == LeftoverKind::Registry)
+            .map(|item| item.path.clone())
+            .collect();
+        if !keys.is_empty() && !self.confirm_registry {
+            self.confirm_registry = true;
+            self.notice = Some("Registry keys will be deleted on the next click".to_string());
+            cx.notify();
+            return;
+        }
+        let files: Vec<String> = chosen
+            .iter()
             .filter(|item| item.kind == LeftoverKind::File)
-        {
-            match trash::delete(&item.path) {
-                Ok(()) => removed += 1,
-                Err(_) => failed += 1,
-            }
-        }
-        self.notice = Some(if failed == 0 {
-            format!("Moved {removed} leftover item(s) to the Recycle Bin")
-        } else {
-            format!("Moved {removed}, {failed} failed")
-        });
-        if let Some(id) = self.app_active.clone() {
-            self.inspect_app(id, cx);
-        }
+            .map(|item| item.path.clone())
+            .collect();
+        self.confirm_registry = false;
+        let app_id = self.app_active.clone();
+        self.leftover_task = Some(cx.spawn(async move |this, cx| {
+            let (files_ok, files_failed, keys_ok, keys_failed) = cx
+                .background_spawn(async move {
+                    let mut files_ok = 0;
+                    let mut files_failed = 0;
+                    let mut keys_ok = 0;
+                    let mut keys_failed = 0;
+                    for path in files {
+                        match trash::delete(&path) {
+                            Ok(()) => files_ok += 1,
+                            Err(_) => files_failed += 1,
+                        }
+                    }
+                    for key in keys {
+                        match delete_registry_key(&key) {
+                            Ok(()) => keys_ok += 1,
+                            Err(_) => keys_failed += 1,
+                        }
+                    }
+                    (files_ok, files_failed, keys_ok, keys_failed)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(format!(
+                    "Removed {files_ok} file(s) and {keys_ok} registry key(s) · {} failed",
+                    files_failed + keys_failed
+                ));
+                if let Some(id) = app_id {
+                    this.inspect_app(id, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
         cx.notify();
     }
 
@@ -234,6 +279,84 @@ impl ExplorerApp {
             )
     }
 
+    fn apps_tab_row(&mut self, cx: &mut Context<Self>) -> Div {
+        let system = self
+            .apps
+            .iter()
+            .filter(|app| dfe_core::is_system_app(app))
+            .count();
+        let normal = self.apps.len().saturating_sub(system);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(self.apps_tab_button(
+                0,
+                format!("Apps ({normal})"),
+                self.apps_tab == AppsTab::Apps,
+                AppsTab::Apps,
+                cx,
+            ))
+            .child(self.apps_tab_button(
+                1,
+                format!("System apps ({system})"),
+                self.apps_tab == AppsTab::System,
+                AppsTab::System,
+                cx,
+            ))
+            .child(div().flex_1())
+            .when(self.apps_tab == AppsTab::System, |row| {
+                row.child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::ROSE))
+                        .child("Removing these can break Windows or other apps"),
+                )
+            })
+    }
+
+    fn apps_tab_button(
+        &mut self,
+        index: usize,
+        label: String,
+        active: bool,
+        tab: AppsTab,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(("apps-tab", index))
+            .h(px(32.))
+            .px_4()
+            .rounded_full()
+            .flex()
+            .items_center()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .font_weight(FontWeight::MEDIUM)
+            .when(active, |button| {
+                button
+                    .bg(rgb(theme::ACCENT))
+                    .text_color(rgb(theme::ON_ACCENT))
+            })
+            .when(!active, |button| {
+                button
+                    .text_color(rgb(theme::MUTED))
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+            })
+            .active(|style| style.opacity(0.85))
+            .transitions(|transitions| {
+                transitions
+                    .bg(millis(theme::MOTION_FAST))
+                    .text_color(millis(theme::MOTION_FAST))
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.apps_tab = tab;
+                cx.notify();
+            }))
+            .child(label)
+    }
+
     pub(crate) fn app_chip_row(&mut self, cx: &mut Context<Self>) -> Div {
         let chips = [
             (AppChip::All, format!("All Apps ({})", self.apps.len())),
@@ -386,41 +509,6 @@ impl ExplorerApp {
             .child(format!("Batch Remove ({count})"))
     }
 
-    pub(crate) fn clean_registry(&mut self, cx: &mut Context<Self>) {
-        let Some(report) = self.leftover.clone() else {
-            return;
-        };
-        if !self.confirm_registry {
-            self.confirm_registry = true;
-            cx.notify();
-            return;
-        }
-        let keys: Vec<String> = report
-            .items
-            .iter()
-            .filter(|item| item.kind == LeftoverKind::Registry)
-            .map(|item| item.path.clone())
-            .collect();
-        let mut removed = 0;
-        let mut failed = 0;
-        for key in &keys {
-            match delete_registry_key(key) {
-                Ok(()) => removed += 1,
-                Err(_) => failed += 1,
-            }
-        }
-        self.confirm_registry = false;
-        self.notice = Some(if failed == 0 {
-            format!("Removed {removed} registry key(s)")
-        } else {
-            format!("Removed {removed} registry key(s), {failed} failed (try running as administrator)")
-        });
-        if let Some(id) = self.app_active.clone() {
-            self.inspect_app(id, cx);
-        }
-        cx.notify();
-    }
-
     pub(crate) fn active_app_details(&mut self, cx: &mut Context<Self>) -> Div {
         let Some(app) = self
             .app_active
@@ -434,7 +522,6 @@ impl ExplorerApp {
             .uninstall_command(false)
             .unwrap_or_else(|| "No uninstaller registered".to_string());
         let active_id = self.app_active.clone();
-        let confirm_registry = self.confirm_registry;
         let report = self
             .leftover
             .clone()
@@ -496,22 +583,80 @@ impl ExplorerApp {
             .when(self.leftover_scanning, |card| {
                 card.child(
                     div()
-                        .pt_1()
+                        .pt_2()
                         .flex()
-                        .items_center()
+                        .flex_col()
                         .gap_2()
-                        .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
-                        .child(icons::icon(icons::SEARCH, 12., theme::FAINT))
-                        .child("Scanning leftovers…"),
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::MUTED))
+                                .child(
+                                    div()
+                                        .with_animation(
+                                            "leftover-pulse",
+                                            Animation::new(millis(800)).repeat(),
+                                            |icon, delta| icon.opacity(0.4 + 0.6 * delta),
+                                        )
+                                        .child(icons::icon(icons::SEARCH, 15., theme::ACCENT)),
+                                )
+                                .child("Scanning leftovers…"),
+                        )
+                        .children((0..3).map(|index| {
+                            div()
+                                .id(("leftover-skeleton", index as usize))
+                                .h(px(22.))
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .size(px(12.))
+                                        .rounded(px(theme::RADIUS_XS))
+                                        .bg(rgba(theme::TRACK)),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .h(px(8.))
+                                        .rounded_full()
+                                        .bg(rgba(theme::TRACK)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(36.))
+                                        .h(px(8.))
+                                        .rounded_full()
+                                        .bg(rgba(theme::TRACK)),
+                                )
+                        })),
                 )
             })
             .when_some(report, |card, report| {
-                let registry = report
+                let selected_count = report
                     .items
                     .iter()
-                    .filter(|item| item.kind == LeftoverKind::Registry)
+                    .filter(|item| self.leftover_selected.contains(&item.path))
                     .count();
+                let selected: u64 = report
+                    .items
+                    .iter()
+                    .filter(|item| self.leftover_selected.contains(&item.path))
+                    .map(|item| item.size)
+                    .sum();
+                let all_selected = selected_count == report.items.len();
+                let registry_selected = report
+                    .items
+                    .iter()
+                    .filter(|item| {
+                        item.kind == LeftoverKind::Registry
+                            && self.leftover_selected.contains(&item.path)
+                    })
+                    .count();
+                let confirm_registry = self.confirm_registry;
                 card.child(
                     div()
                         .pt_2()
@@ -539,117 +684,201 @@ impl ExplorerApp {
                                         .font_features(ui::tnum())
                                         .text_size(px(theme::FONT_TINY))
                                         .text_color(rgb(theme::MUTED))
-                                        .child(format_bytes(report.total_size)),
+                                        .child(format!(
+                                            "{selected_count} selected · {}",
+                                            format_bytes(selected)
+                                        )),
                                 ),
                         )
                         .child(
                             div()
                                 .id("leftover-list")
-                                .max_h(px(126.))
+                                .max_h(px(150.))
                                 .overflow_y_scroll()
                                 .flex()
                                 .flex_col()
                                 .gap_0p5()
-                                .children(report.items.iter().take(24).map(|item| {
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap_2()
-                                        .py_0p5()
-                                        .child(icons::icon(
-                                            if item.kind == LeftoverKind::Registry {
-                                                icons::DATABASE
-                                            } else {
-                                                icons::FOLDER
-                                            },
-                                            12.,
-                                            theme::FAINT,
-                                        ))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .truncate()
-                                                .font_family(theme::MONO_FONT)
-                                                .text_size(px(theme::FONT_TINY))
-                                                .text_color(rgb(theme::MUTED))
-                                                .child(item.path.clone()),
-                                        )
-                                        .when(item.kind == LeftoverKind::File, |row| {
-                                            row.child(
+                                .children(report.items.iter().take(40).enumerate().map(
+                                    |(index, item)| {
+                                        let checked = self.leftover_selected.contains(&item.path);
+                                        let toggle = item.path.clone();
+                                        div()
+                                            .id(("leftover-row", index))
+                                            .h(px(24.))
+                                            .px_1()
+                                            .rounded(px(theme::RADIUS_XS))
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .cursor_pointer()
+                                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                                            .on_click(cx.listener(
+                                                move |this, _: &ClickEvent, _, cx| {
+                                                    if !this.leftover_selected.remove(&toggle) {
+                                                        this.leftover_selected
+                                                            .insert(toggle.clone());
+                                                    }
+                                                    cx.notify();
+                                                },
+                                            ))
+                                            .child(
                                                 div()
-                                                    .font_features(ui::tnum())
-                                                    .text_size(px(theme::FONT_TINY))
-                                                    .text_color(rgb(theme::FAINT))
-                                                    .child(format_bytes(item.size)),
+                                                    .size(px(14.))
+                                                    .flex_none()
+                                                    .rounded(px(theme::RADIUS_XS))
+                                                    .border_1()
+                                                    .border_color(if checked {
+                                                        rgb(theme::ACCENT)
+                                                    } else {
+                                                        rgba(theme::BORDER_STRONG)
+                                                    })
+                                                    .bg(if checked {
+                                                        rgb(theme::ACCENT)
+                                                    } else {
+                                                        rgba(0x00000000)
+                                                    })
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .when(checked, |check| {
+                                                        check.child(icons::icon(
+                                                            icons::CHECK,
+                                                            9.,
+                                                            theme::ON_ACCENT,
+                                                        ))
+                                                    }),
                                             )
-                                        })
-                                        .child(confidence_badge(item.confidence))
-                                })),
+                                            .child(icons::icon(
+                                                if item.kind == LeftoverKind::Registry {
+                                                    icons::DATABASE
+                                                } else {
+                                                    icons::FOLDER
+                                                },
+                                                12.,
+                                                theme::FAINT,
+                                            ))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .font_family(theme::MONO_FONT)
+                                                    .text_size(px(theme::FONT_TINY))
+                                                    .text_color(rgb(theme::MUTED))
+                                                    .child(item.path.clone()),
+                                            )
+                                            .when(item.kind == LeftoverKind::File, |row| {
+                                                row.child(
+                                                    div()
+                                                        .font_features(ui::tnum())
+                                                        .text_size(px(theme::FONT_TINY))
+                                                        .text_color(rgb(theme::FAINT))
+                                                        .child(format_bytes(item.size)),
+                                                )
+                                            })
+                                            .child(confidence_badge(item.confidence))
+                                    },
+                                )),
                         )
                         .child(
                             div()
                                 .flex()
                                 .items_center()
                                 .gap_2()
+                                .child(
+                                    ui::pill_button(
+                                        "leftover-toggle-all",
+                                        if all_selected { "Select none" } else { "Select all" },
+                                        icons::CHECK,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |this, _: &ClickEvent, _, cx| {
+                                            if all_selected {
+                                                this.leftover_selected.clear();
+                                            } else {
+                                                this.leftover_selected = this
+                                                    .leftover
+                                                    .as_ref()
+                                                    .map(|report| {
+                                                        report
+                                                            .items
+                                                            .iter()
+                                                            .map(|item| item.path.clone())
+                                                            .collect()
+                                                    })
+                                                    .unwrap_or_default();
+                                            }
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
                                 .child(div().flex_1())
-                                .when(registry > 0, |row| {
-                                    row.child(
-                                        div()
-                                            .id("clean-registry")
-                                            .h(px(28.))
-                                            .px_3()
-                                            .rounded_full()
-                                            .flex()
-                                            .items_center()
-                                            .gap_1()
-                                            .cursor_pointer()
-                                            .text_size(px(theme::FONT_UI))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(rgb(if confirm_registry {
-                                                theme::ROSE
-                                            } else {
-                                                theme::ACCENT
-                                            }))
-                                            .bg(rgba(if confirm_registry {
-                                                theme::accent_alpha(0x24)
-                                            } else {
-                                                theme::ACCENT_WASH
-                                            }))
-                                            .hover(|style| {
-                                                style.bg(rgba(theme::accent_alpha(0x24)))
-                                            })
-                                            .active(|style| style.opacity(0.8))
-                                            .on_click(cx.listener(
-                                                |this, _: &ClickEvent, _, cx| {
-                                                    this.clean_registry(cx);
-                                                },
-                                            ))
-                                            .child(icons::icon(
-                                                icons::DATABASE,
-                                                13.,
-                                                if confirm_registry {
+                                .child(
+                                    ui::pill_button("leftover-skip", "Skip", icons::X)
+                                        .on_click(cx.listener(
+                                            |this, _: &ClickEvent, _, cx| {
+                                                this.leftover = None;
+                                                this.leftover_scanning = false;
+                                                this.confirm_registry = false;
+                                                cx.notify();
+                                            },
+                                        )),
+                                )
+                                .child(
+                                    div()
+                                        .id("leftover-delete")
+                                        .h(px(28.))
+                                        .px_3()
+                                        .rounded_full()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .text_size(px(theme::FONT_UI))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .when(selected_count > 0, |button| {
+                                            button
+                                                .cursor_pointer()
+                                                .text_color(rgb(if confirm_registry {
+                                                    0xffffff
+                                                } else {
+                                                    theme::ON_ACCENT
+                                                }))
+                                                .bg(rgb(if confirm_registry {
                                                     theme::ROSE
                                                 } else {
                                                     theme::ACCENT
-                                                },
-                                            ))
-                                            .child(if confirm_registry {
-                                                format!("Confirm {registry} key(s)")
+                                                }))
+                                                .hover(|style| style.opacity(0.9))
+                                                .active(|style| style.opacity(0.8))
+                                                .on_click(cx.listener(
+                                                    |this, _: &ClickEvent, _, cx| {
+                                                        this.delete_selected_leftovers(cx);
+                                                    },
+                                                ))
+                                        })
+                                        .when(selected_count == 0, |button| {
+                                            button
+                                                .text_color(rgb(theme::FAINT))
+                                                .bg(rgba(theme::BORDER_SOFT))
+                                        })
+                                        .child(icons::icon(
+                                            icons::TRASH_2,
+                                            13.,
+                                            if selected_count == 0 {
+                                                theme::FAINT
+                                            } else if confirm_registry {
+                                                0xffffff
                                             } else {
-                                                "Remove registry keys".to_string()
-                                            }),
-                                    )
-                                })
-                                .child(
-                                    ui::pill_button(
-                                        "clean-leftovers",
-                                        "Clean files",
-                                        icons::TRASH_2,
-                                    )
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.clean_leftovers(cx);
-                                    })),
+                                                theme::ON_ACCENT
+                                            },
+                                        ))
+                                        .child(
+                                            if confirm_registry && registry_selected > 0 {
+                                                format!("Confirm delete ({selected_count})")
+                                            } else {
+                                                format!("Delete selected ({selected_count})")
+                                            },
+                                        ),
                                 ),
                         ),
                 )
@@ -748,6 +977,7 @@ impl ExplorerApp {
                             ),
                     ),
             )
+            .child(self.apps_tab_row(cx))
             .child(self.app_chip_row(cx))
             .child(list)
             .when(self.app_active.is_some(), |view| {
@@ -804,4 +1034,3 @@ fn confidence_badge(confidence: u8) -> Div {
         .text_color(rgb(foreground))
         .child(format!("{confidence}%"))
 }
-
