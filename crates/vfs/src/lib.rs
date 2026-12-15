@@ -16,6 +16,7 @@ pub mod health;
 pub mod leftovers;
 pub mod local;
 pub mod locations;
+pub mod quarantine;
 pub mod scan;
 pub mod transfer;
 pub mod snapshot;

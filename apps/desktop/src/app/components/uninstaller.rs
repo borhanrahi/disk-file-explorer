@@ -17,6 +17,7 @@ impl ExplorerApp {
     pub(crate) fn open_uninstaller(&mut self, cx: &mut Context<Self>) {
         self.set_page(AppPage::Uninstaller, cx);
         self.ensure_apps();
+        self.quarantine_batches = dfe_vfs::quarantine::list_batches();
         if cfg!(windows) && !dfe_vfs::is_elevated() && !self.elevate_asked {
             self.elevate_asked = true;
             self.elevate_prompt = true;
@@ -184,43 +185,44 @@ impl ExplorerApp {
         self.confirm_registry = false;
         self.leftover_deleting = true;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let (files_ok, keys_ok, failed, holders) = cx
+            let (files_ok, _keys_ok, failed, holders) = cx
                 .background_spawn(async move {
-                    let mut files_ok = 0;
-                    let mut keys_ok = 0;
-                    let mut failed: Vec<String> = Vec::new();
+                    use dfe_vfs::quarantine::{QuarantineItem, QuarantineKind};
+
+                    let mut items = Vec::new();
                     for path in files {
-                        if !std::path::Path::new(&path).exists() {
-                            files_ok += 1;
-                            continue;
-                        }
-                        match trash::delete(&path) {
-                            Ok(()) => files_ok += 1,
-                            // One retry: antivirus and indexers let go quickly.
-                            Err(_) if trash::delete(&path).is_ok() => files_ok += 1,
-                            Err(_) => failed.push(path),
+                        if std::path::Path::new(&path).exists() {
+                            items.push(QuarantineItem {
+                                path,
+                                kind: QuarantineKind::File,
+                            });
                         }
                     }
                     for key in keys {
-                        match delete_registry_key(&key) {
-                            Ok(()) => keys_ok += 1,
-                            Err(_) => failed.push(key),
-                        }
+                        items.push(QuarantineItem {
+                            path: key,
+                            kind: QuarantineKind::Registry,
+                        });
                     }
+                    let (moved, failed) = match dfe_vfs::quarantine::quarantine(&items) {
+                        Ok(batch) => (batch.items as u64, Vec::new()),
+                        Err(error) => (0, vec![error]),
+                    };
                     let holders = dfe_vfs::file_holders(&failed);
-                    (files_ok, keys_ok, failed, holders)
+                    (moved, 0, failed, holders)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.leftover_deleting = false;
                 this.notice = Some(if failed.is_empty() {
-                    format!("Removed {files_ok} file(s) and {keys_ok} registry key(s)")
+                    format!("Moved {files_ok} item(s) to Quarantine")
                 } else {
                     format!(
-                        "Removed {files_ok} file(s) and {keys_ok} registry key(s) · {} failed - close the app and retry",
+                        "Moved {files_ok} item(s) to Quarantine · {} failed - close the app and retry",
                         failed.len()
                     )
                 });
+                this.quarantine_batches = dfe_vfs::quarantine::list_batches();
                 if failed.is_empty() {
                     // Nothing left to review: get out of the way.
                     this.close_leftover(cx);
@@ -1454,7 +1456,74 @@ impl ExplorerApp {
         } else {
             page = page.child(self.app_chip_row(cx)).child(list);
         }
+        if !self.quarantine_batches.is_empty() {
+            page = page.child(self.quarantine_card(cx));
+        }
         page
+    }
+
+    /// Removed items waiting for a Restore or a permanent Delete.
+    fn quarantine_card(&mut self, cx: &mut Context<Self>) -> Div {
+        let batches = self.quarantine_batches.clone();
+        let mut card = div()
+            .flex_none()
+            .rounded(px(theme::RADIUS_XL))
+            .bg(rgb(theme::WINDOW))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(ui::section_label("QUARANTINE"));
+        for (index, batch) in batches.iter().take(4).enumerate() {
+            let restore_id = batch.id.clone();
+            let delete_id = batch.id.clone();
+            card = card.child(
+                div()
+                    .id(("quarantine-row", index))
+                    .h(px(32.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(icons::icon(icons::DATABASE, 13., theme::SLATE))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child(format!(
+                                "{} item(s) \u{b7} {} \u{b7} {}",
+                                batch.items,
+                                format_bytes(batch.size),
+                                batch.id
+                            )),
+                    )
+                    .child(
+                        ui::pill_button(("quarantine-restore", index), "Restore", icons::ROTATE_CW)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.notice = Some(match dfe_vfs::quarantine::restore_batch(&restore_id) {
+                                    Ok(count) => format!("Restored {count} item(s)"),
+                                    Err(error) => format!("Restore failed: {error}"),
+                                });
+                                this.quarantine_batches = dfe_vfs::quarantine::list_batches();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        ui::pill_button(("quarantine-delete", index), "Delete", icons::TRASH_2)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.notice = Some(match dfe_vfs::quarantine::delete_batch(&delete_id) {
+                                    Ok(()) => "Quarantine batch deleted".to_string(),
+                                    Err(error) => format!("Could not delete batch: {error}"),
+                                });
+                                this.quarantine_batches = dfe_vfs::quarantine::list_batches();
+                                cx.notify();
+                            })),
+                    ),
+            );
+        }
+        card
     }
 
 }
