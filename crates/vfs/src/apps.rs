@@ -10,7 +10,81 @@ use dfe_core::InstalledApp;
 const SIZE_FRESH_SECONDS: u64 = 24 * 60 * 60;
 const SIZE_USABLE_SECONDS: u64 = 30 * SIZE_FRESH_SECONDS;
 
-/// Look in an install folder for an uninstaller the registry forgot to name.
+/// Chocolatey packages, read from Chocolatey's own library folder.
+#[cfg(windows)]
+fn chocolatey_apps(out: &mut Vec<InstalledApp>) {
+    use dfe_core::InstallScope;
+
+    let root = std::env::var_os("ChocolateyInstall")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData\chocolatey"));
+    let Ok(packages) = std::fs::read_dir(root.join("lib")) else {
+        return;
+    };
+    for package in packages.flatten() {
+        if !package.path().is_dir() {
+            continue;
+        }
+        let Some(nuspec) = find_nuspec(&package.path()) else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(nuspec) else {
+            continue;
+        };
+        let folder_name = package.file_name().to_string_lossy().to_string();
+        let id = xml_tag(&text, "id").unwrap_or_else(|| folder_name.clone());
+        out.push(InstalledApp {
+            id: format!("choco:{id}"),
+            name: xml_tag(&text, "title").unwrap_or_else(|| id.clone()),
+            version: xml_tag(&text, "version"),
+            publisher: xml_tag(&text, "authors"),
+            install_location: Some(package.path().to_string_lossy().to_string()),
+            uninstall_string: Some(format!("choco uninstall {id} -y")),
+            quiet_uninstall_string: None,
+            install_date: None,
+            estimated_size: None,
+            scope: InstallScope::Machine,
+        });
+    }
+}
+
+/// The `.nuspec` of a Chocolatey package: beside the folder or one level in.
+#[cfg(windows)]
+fn find_nuspec(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut dirs = vec![folder.to_path_buf()];
+    if let Ok(entries) = std::fs::read_dir(folder) {
+        for entry in entries.flatten() {
+            if entry.path().is_dir() {
+                dirs.push(entry.path());
+            }
+        }
+    }
+    for dir in dirs {
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path
+                    .extension()
+                    .map(|extension| extension.eq_ignore_ascii_case("nuspec"))
+                    .unwrap_or(false)
+                {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// The text of the first `<tag>...</tag>` in a small XML document.
+pub(crate) fn xml_tag(text: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = text.find(&open)? + open.len();
+    let end = text[start..].find(&close)? + start;
+    let value = text[start..end].trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
 /// Only the top level is read, and only exe names that clearly mean
 /// "uninstaller" (unins000.exe, Uninstall Foo.exe, uninstaller.exe).
 pub fn find_uninstaller(install_location: Option<&str>) -> Option<String> {
@@ -162,6 +236,7 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     store_apps(&mut apps);
     unregistered_apps(&mut apps);
     extension_apps(&mut apps);
+    chocolatey_apps(&mut apps);
     // Some entries never name their uninstaller; the app's own folder usually has one.
     for app in apps.iter_mut() {
         if app.uninstall_string.is_none() && app.quiet_uninstall_string.is_none() {
@@ -667,5 +742,19 @@ mod uninstaller_tests {
         assert!(found.ends_with("unins000.exe"));
         assert!(find_uninstaller(Some(r"C:\does-not-exist")).is_none());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod xml_tests {
+    use super::xml_tag;
+
+    #[test]
+    fn xml_tags_are_read() {
+        let text = "<package><id>Foo.Bar</id><version>1.2.3</version><title></title></package>";
+        assert_eq!(xml_tag(text, "id"), Some("Foo.Bar".to_string()));
+        assert_eq!(xml_tag(text, "version"), Some("1.2.3".to_string()));
+        assert_eq!(xml_tag(text, "title"), None);
+        assert_eq!(xml_tag(text, "missing"), None);
     }
 }
