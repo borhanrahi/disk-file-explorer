@@ -1,6 +1,9 @@
 //! Junk Cleaner: one place for every reclaimable cache and temp folder.
 
+use std::sync::atomic::Ordering;
+
 use gpui::{
+    Animation, AnimationExt, millis, relative,
     ClickEvent, Context, Div, FontWeight, ParentElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 
@@ -272,7 +275,7 @@ impl ExplorerApp {
             );
         }
 
-        div()
+        let mut page = div()
             .flex_1()
             .min_h_0()
             .flex()
@@ -477,10 +480,145 @@ impl ExplorerApp {
                                 format!("{} items found", self.junk_stats.len())
                             }),
                     ),
-            )
-            .child(list)
+            );
+        if let Some(progress) = &self.junk_progress {
+            page = page.child(self.cleaning_panel(progress));
+        } else if self.junk_scanning && self.junk_stats.is_empty() {
+            page = page.child(self.scanning_panel());
+        } else {
+            page = page.child(list);
+        }
+        page
     }
 
+    fn scanning_panel(&self) -> Div {
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_4()
+            .child(
+                div()
+                    .with_animation(
+                        "junk-scan-pulse",
+                        Animation::new(millis(900)).repeat(),
+                        |icon, delta| icon.opacity(0.45 + 0.55 * delta),
+                    )
+                    .child(icons::icon(icons::SEARCH, 34., theme::ACCENT)),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_HEADLINE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child("Scanning for junk…"),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(format!(
+                        "{} locations · temp, caches, logs and app data",
+                        self.junk_locations.len()
+                    )),
+            )
+            .child(
+                div()
+                    .w(px(420.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(self.junk_locations.iter().take(6).map(|location| {
+                        div()
+                            .h(px(34.))
+                            .px_3()
+                            .rounded(px(theme::RADIUS_SM))
+                            .bg(rgb(theme::PANEL))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(icons::icon(icons::TRASH_2, 13., theme::FAINT))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_META))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(location.label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .w(px(54.))
+                                    .h(px(8.))
+                                    .rounded_full()
+                                    .bg(rgba(theme::TRACK)),
+                            )
+                    })),
+            )
+    }
+
+    fn cleaning_panel(&self, progress: &dfe_vfs::CleanProgress) -> Div {
+        let total = progress.total.load(Ordering::Relaxed);
+        let freed = progress.freed.load(Ordering::Relaxed);
+        let removed = progress.removed.load(Ordering::Relaxed);
+        let failed = progress.failed.load(Ordering::Relaxed);
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_4()
+            .child(
+                div()
+                    .with_animation(
+                        "junk-clean-pulse",
+                        Animation::new(millis(700)).repeat(),
+                        |icon, delta| icon.opacity(0.45 + 0.55 * delta),
+                    )
+                    .child(icons::icon(icons::TRASH_2, 34., theme::ROSE)),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_HEADLINE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child("Cleaning…"),
+            )
+            .child(
+                div()
+                    .w(px(420.))
+                    .h(px(10.))
+                    .rounded_full()
+                    .overflow_hidden()
+                    .bg(rgba(theme::TRACK))
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .bg(rgb(theme::ACCENT))
+                            .w(relative(progress.ratio())),
+                    ),
+            )
+            .child(
+                div()
+                    .font_family(theme::MONO_FONT)
+                    .font_features(ui::tnum())
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child(format!(
+                        "{} of {} · {} items removed · {} skipped",
+                        format_bytes(freed),
+                        format_bytes(total),
+                        removed,
+                        failed
+                    )),
+            )
+    }
     pub(crate) fn deep_clean(&mut self, cx: &mut Context<Self>) {
         if !self.deep_armed {
             self.deep_armed = true;

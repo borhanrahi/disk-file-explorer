@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use dfe_core::Location;
 
@@ -65,9 +67,35 @@ pub fn junk_sizes(locations: &[Location]) -> Vec<(String, String, u64)> {
         .collect()
 }
 
+/// Live counters for a cleanup, shared between the deleting task and the UI.
+#[derive(Clone, Default)]
+pub struct CleanProgress {
+    pub total: Arc<AtomicU64>,
+    pub freed: Arc<AtomicU64>,
+    pub removed: Arc<AtomicU64>,
+    pub failed: Arc<AtomicU64>,
+    pub finished: Arc<AtomicBool>,
+}
+
+impl CleanProgress {
+    pub fn ratio(&self) -> f32 {
+        let total = self.total.load(Ordering::Relaxed);
+        if total == 0 {
+            return 0.;
+        }
+        (self.freed.load(Ordering::Relaxed) as f32 / total as f32).clamp(0., 1.)
+    }
+}
+
 /// Delete the contents of the junk folders (the folders themselves stay) and
 /// return the bytes actually freed. Locked files are skipped.
 pub fn clean_junk(locations: &[Location]) -> u64 {
+    clean_junk_with_progress(locations, &CleanProgress::default())
+}
+
+/// Same as [`clean_junk`], reporting live counts and tolerating locked or
+/// read-only files instead of abandoning a whole folder.
+pub fn clean_junk_with_progress(locations: &[Location], progress: &CleanProgress) -> u64 {
     let mut freed = 0u64;
     for location in locations {
         let path = Path::new(&location.path);
@@ -75,6 +103,7 @@ pub fn clean_junk(locations: &[Location]) -> u64 {
             continue;
         }
         let Ok(read_dir) = std::fs::read_dir(path) else {
+            progress.failed.fetch_add(1, Ordering::Relaxed);
             continue;
         };
         for entry in read_dir.flatten() {
@@ -84,17 +113,53 @@ pub fn clean_junk(locations: &[Location]) -> u64 {
             } else {
                 entry.metadata().map(|metadata| metadata.len()).unwrap_or(0)
             };
-            let removed = if entry_path.is_dir() {
-                std::fs::remove_dir_all(&entry_path).is_ok()
-            } else {
-                std::fs::remove_file(&entry_path).is_ok()
-            };
-            if removed {
+            if remove_entry(&entry_path) {
                 freed = freed.saturating_add(size);
+                progress.freed.fetch_add(size, Ordering::Relaxed);
+                progress.removed.fetch_add(1, Ordering::Relaxed);
+            } else {
+                progress.failed.fetch_add(1, Ordering::Relaxed);
             }
         }
     }
+    progress.finished.store(true, Ordering::Relaxed);
     freed
+}
+
+/// Remove a file or a tree, clearing the read-only bit and keeping going when a
+/// single locked child cannot be deleted.
+fn remove_entry(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if metadata.file_type().is_symlink() {
+        return std::fs::remove_file(path)
+            .or_else(|_| std::fs::remove_dir(path))
+            .is_ok();
+    }
+    if metadata.is_dir() {
+        let mut clean = true;
+        if let Ok(read_dir) = std::fs::read_dir(path) {
+            for entry in read_dir.flatten() {
+                if !remove_entry(&entry.path()) {
+                    clean = false;
+                }
+            }
+        }
+        let removed = std::fs::remove_dir(path).is_ok();
+        removed && clean
+    } else {
+        if std::fs::remove_file(path).is_ok() {
+            return true;
+        }
+        let mut permissions = metadata.permissions();
+        if permissions.readonly() {
+            #[allow(clippy::permissions_set_readonly_false)]
+            permissions.set_readonly(false);
+            let _ = std::fs::set_permissions(path, permissions);
+        }
+        std::fs::remove_file(path).is_ok()
+    }
 }
 
 /// Empty the Windows Recycle Bin without a confirmation dialog.
@@ -298,6 +363,42 @@ mod tests {
         assert_eq!(freed, 150);
         assert!(junk.is_dir());
         assert_eq!(dir_size(&junk), 0);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn a_clean_removes_read_only_files_and_reports_progress() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("dfe-clean-{nanos}"));
+        let cache = root.join("cache");
+        std::fs::create_dir_all(cache.join("nested")).unwrap();
+        std::fs::write(cache.join("a.bin"), b"12345").unwrap();
+        std::fs::write(cache.join("nested").join("b.bin"), b"123").unwrap();
+        let mut permissions = std::fs::metadata(cache.join("a.bin"))
+            .unwrap()
+            .permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(cache.join("a.bin"), permissions).unwrap();
+
+        let location = Location {
+            id: "test".into(),
+            label: "Test".into(),
+            path: cache.to_string_lossy().into(),
+            kind: "app".into(),
+        };
+        let progress = CleanProgress::default();
+        progress.total.store(8, Ordering::Relaxed);
+        let freed = clean_junk_with_progress(&[location], &progress);
+
+        assert_eq!(freed, 8);
+        assert_eq!(progress.removed.load(Ordering::Relaxed), 2);
+        assert_eq!(progress.failed.load(Ordering::Relaxed), 0);
+        assert!(progress.finished.load(Ordering::Relaxed));
+        assert_eq!(std::fs::read_dir(&cache).unwrap().count(), 0);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

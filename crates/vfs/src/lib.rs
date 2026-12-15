@@ -23,7 +23,7 @@ use std::path::Path;
 use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
-pub use cleanup::{DuplicateGroup, clean_junk, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, remove_empty_folders};
+pub use cleanup::{CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_progress, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, remove_empty_folders};
 pub use elevate::{is_elevated, relaunch_elevated};
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};

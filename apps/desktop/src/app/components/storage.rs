@@ -1,6 +1,9 @@
 //! Storage page: drive overview, space categories, junk cleanup, large files
 //! and duplicate detection.
 
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
 use dfe_vfs::{DuplicateGroup, ScanResult};
 use gpui::{
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
@@ -70,18 +73,56 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
+        let total: u64 = self
+            .junk_stats
+            .iter()
+            .filter(|(_, path, _)| self.junk_selected.contains(path))
+            .map(|(_, _, size)| *size)
+            .sum();
         self.junk_selected.clear();
+        let progress = dfe_vfs::CleanProgress::default();
+        progress.total.store(total, Ordering::Relaxed);
+        let result_progress = progress.clone();
+        let ticker_progress = progress.clone();
+        self.junk_progress = Some(progress.clone());
         self.junk_task = Some(cx.spawn(async move |this, cx| {
-            let freed = cx
-                .background_spawn(async move { dfe_vfs::clean_junk(&selected) })
-                .await;
+            cx.background_spawn(async move {
+                dfe_vfs::clean_junk_with_progress(&selected, &progress)
+            })
+            .await;
             this.update(cx, |this, cx| {
-                this.notice = Some(format!("Freed {}", format_bytes(freed)));
+                this.junk_progress = None;
+                this.notice = Some(format!(
+                    "Freed {} · {} items · {} skipped",
+                    format_bytes(result_progress.freed.load(Ordering::Relaxed)),
+                    result_progress.removed.load(Ordering::Relaxed),
+                    result_progress.failed.load(Ordering::Relaxed)
+                ));
                 this.scan_cache.clear();
                 this.start_junk_scan(cx);
                 cx.notify();
             })
             .ok();
+        }));
+        self.junk_ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                let finished = ticker_progress.finished.load(Ordering::Relaxed);
+                let keep = this
+                    .update(cx, |this, cx| {
+                        cx.notify();
+                        if finished && this.junk_progress.is_none() {
+                            this.junk_ticker = None;
+                        }
+                        !finished
+                    })
+                    .unwrap_or(false);
+                if !keep {
+                    break;
+                }
+            }
         }));
         cx.notify();
     }
