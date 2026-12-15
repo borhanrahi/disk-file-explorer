@@ -487,7 +487,7 @@ impl ExplorerApp {
                         .py_2()
                         .text_size(px(theme::FONT_TINY))
                         .text_color(rgb(theme::ON_FOLDER_ROSE))
-                        .child("Everything above is selected. Uncheck anything you want to keep, then click Confirm deep clean. This also empties the Recycle Bin."),
+                        .child("Everything except browser data is selected. Uncheck anything you want to keep, then click Confirm deep clean. This also empties the Recycle Bin."),
                 )
             })            .child(
                 div()
@@ -714,6 +714,13 @@ impl ExplorerApp {
             self.junk_selected = self
                 .junk_stats
                 .iter()
+                .filter(|(_, path, _)| {
+                    self.junk_locations
+                        .iter()
+                        .find(|location| &location.path == path)
+                        .map(|location| dfe_vfs::junk_browser(&location.id).is_none())
+                        .unwrap_or(true)
+                })
                 .map(|(_, path, _)| path.clone())
                 .collect();
             cx.notify();

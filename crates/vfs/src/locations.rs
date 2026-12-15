@@ -284,6 +284,7 @@ pub fn junk_locations() -> Vec<Location> {
 /// Whether a junk location is safe enough to select by default.
 pub fn junk_is_safe(id: &str) -> bool {
     !(junk_requires_admin(id)
+        || id.starts_with("browser-")
         || id.starts_with("cargo-")
         || id.starts_with("deep-")
         || id.starts_with("trace-")
