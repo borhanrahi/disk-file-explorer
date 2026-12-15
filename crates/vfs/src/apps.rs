@@ -43,6 +43,7 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     );
     store_apps(&mut apps);
     unregistered_apps(&mut apps);
+    extension_apps(&mut apps);
 
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name) && a.version == b.version);
@@ -86,7 +87,151 @@ fn unregistered_apps(out: &mut Vec<InstalledApp>) {
     }
 }
 
-/// (path, folder name) for each program-looking folder no claim covers.
+/// Browser extensions, which no uninstall registry mentions.
+#[cfg(windows)]
+fn extension_apps(out: &mut Vec<InstalledApp>) {
+    use dfe_core::InstallScope;
+
+    let mut roots: Vec<(&str, std::path::PathBuf)> = Vec::new();
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let local = std::path::PathBuf::from(local);
+        roots.push((
+            "Chrome",
+            local.join("Google").join("Chrome").join("User Data"),
+        ));
+        roots.push((
+            "Edge",
+            local.join("Microsoft").join("Edge").join("User Data"),
+        ));
+        roots.push((
+            "Brave",
+            local
+                .join("BraveSoftware")
+                .join("Brave-Browser")
+                .join("User Data"),
+        ));
+    }
+
+    for (browser, root) in roots {
+        let mut seen: Vec<String> = Vec::new();
+        for extension in chromium_extensions(&root) {
+            if seen.contains(&extension.id) {
+                continue;
+            }
+            seen.push(extension.id.clone());
+            out.push(InstalledApp {
+                id: format!("extension:{browser}:{}", extension.id),
+                name: format!("{} ({browser} extension)", extension.name),
+                version: Some(extension.version).filter(|version| !version.is_empty()),
+                publisher: Some(browser.to_string()),
+                install_location: Some(extension.path),
+                uninstall_string: None,
+                quiet_uninstall_string: None,
+                install_date: None,
+                estimated_size: None,
+                scope: InstallScope::User,
+            });
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) struct ExtensionRow {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub path: String,
+}
+
+/// Extensions of every profile under a Chromium `User Data` folder.
+#[cfg(windows)]
+fn chromium_extensions(user_data: &std::path::Path) -> Vec<ExtensionRow> {
+    let mut found = Vec::new();
+    let Ok(profiles) = std::fs::read_dir(user_data) else {
+        return found;
+    };
+    for profile in profiles.flatten() {
+        let profile_path = profile.path();
+        if !profile_path.is_dir() {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(profile_path.join("Extensions")) else {
+            continue;
+        };
+        for extension in entries.flatten() {
+            if !extension.path().is_dir() {
+                continue;
+            }
+            let id = extension.file_name().to_string_lossy().to_string();
+            let Some(version_dir) = newest_version(&extension.path()) else {
+                continue;
+            };
+            let Ok(manifest) = std::fs::read_to_string(version_dir.join("manifest.json")) else {
+                continue;
+            };
+            let mut name = json_string(&manifest, "name").unwrap_or_else(|| id.clone());
+            if name.starts_with("__MSG_") {
+                // The real name is behind an i18n resource.
+                name = id.clone();
+            }
+            let version = json_string(&manifest, "version").unwrap_or_default();
+            found.push(ExtensionRow {
+                id,
+                name,
+                version,
+                path: version_dir.to_string_lossy().to_string(),
+            });
+        }
+    }
+    found
+}
+
+/// The highest version folder, by plain numeric comparison of its parts.
+#[cfg(windows)]
+fn newest_version(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    let entries = std::fs::read_dir(folder).ok()?;
+    let mut best: Option<(Vec<u64>, std::path::PathBuf)> = None;
+    for entry in entries.flatten() {
+        if !entry.path().is_dir() {
+            continue;
+        }
+        let parts: Vec<u64> = entry
+            .file_name()
+            .to_string_lossy()
+            .split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect();
+        if best.as_ref().map(|(current, _)| parts > *current).unwrap_or(true) {
+            best = Some((parts, entry.path()));
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
+/// First string value for `key` in a small JSON document.
+#[cfg(windows)]
+fn json_string(text: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let start = text.find(&needle)? + needle.len();
+    let rest = &text[start..];
+    let rest = rest[rest.find(':')? + 1..].trim_start();
+    let chars = rest.strip_prefix('"')?.chars();
+    let mut value = String::new();
+    let mut escaped = false;
+    for character in chars {
+        if escaped {
+            value.push(character);
+            escaped = false;
+            continue;
+        }
+        match character {
+            '\\' => escaped = true,
+            '"' => return Some(value),
+            other => value.push(other),
+        }
+    }
+    None
+}
 #[cfg(windows)]
 fn unregistered_in(
     roots: &[std::path::PathBuf],
@@ -271,7 +416,29 @@ fn clean(value: Option<String>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_folder, parse_store_line, unregistered_in};
+    use super::{chromium_extensions, normalize_folder, parse_store_line, unregistered_in};
+
+    #[test]
+    fn chromium_extensions_are_found_with_their_newest_version() {
+        let root = std::env::temp_dir().join(format!("dfe-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let profile = root.join("Default").join("Extensions").join("abcdef");
+        std::fs::create_dir_all(profile.join("1.0.0")).unwrap();
+        std::fs::create_dir_all(profile.join("2.1.0")).unwrap();
+        std::fs::write(
+            profile.join("2.1.0").join("manifest.json"),
+            r#"{ "name": "Ad Blocker", "version": "2.1.0" }"#,
+        )
+        .unwrap();
+
+        let found = chromium_extensions(&root);
+
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Ad Blocker");
+        assert_eq!(found[0].version, "2.1.0");
+        assert!(found[0].path.ends_with("2.1.0"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn unclaimed_program_folders_are_found() {
