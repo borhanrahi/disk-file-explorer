@@ -16,7 +16,8 @@ use crate::{theme, ui};
 impl ExplorerApp {
     pub(crate) fn open_uninstaller(&mut self, cx: &mut Context<Self>) {
         self.set_page(AppPage::Uninstaller, cx);
-        self.ensure_apps();
+        self.ensure_apps(cx);
+        self.running_paths = dfe_vfs::running_process_paths();
         self.quarantine_batches = dfe_vfs::quarantine::list_batches();
         if cfg!(windows) && !dfe_vfs::is_elevated() && !self.elevate_asked {
             self.elevate_asked = true;
@@ -109,6 +110,11 @@ impl ExplorerApp {
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
         };
+        if let Some(reason) = dfe_vfs::protected_reason(&app) {
+            self.notice = Some(format!("{} is protected: {reason}", app.name));
+            cx.notify();
+            return;
+        }
         if self.app_task.is_some() {
             self.notice = Some("An uninstall is already running".to_string());
             cx.notify();
@@ -258,15 +264,23 @@ impl ExplorerApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let (tone, ink) = app_tone(index);
-        let meta = app_meta(app);
+        let measured = self.app_sizes.get(&app.id).copied();
+        let meta = app_meta(app, measured);
         let name = app.name.clone();
         let row_id = app.id.clone();
         let check_id = app.id.clone();
         let inspect_id = app.id.clone();
         let uninstall_id = app.id.clone();
-        let can_uninstall =
-            app.uninstall_string.is_some() || app.quiet_uninstall_string.is_some();
+        let protected = dfe_vfs::protected_reason(app);
+        let can_uninstall = (app.uninstall_string.is_some()
+            || app.quiet_uninstall_string.is_some())
+            && protected.is_none();
         let broken = app_is_broken(app);
+        let running = app
+            .install_location
+            .as_deref()
+            .map(|location| dfe_vfs::app_is_running(location, &self.running_paths))
+            .unwrap_or(false);
 
         div()
             .id(("app-row", index))
@@ -365,18 +379,25 @@ impl ExplorerApp {
                                             .child(name),
                                     )
                                     .when(broken, |row| {
-                                        row.child(
-                                            div()
-                                                .flex_none()
-                                                .rounded_full()
-                                                .px_1p5()
-                                                .py_0p5()
-                                                .bg(rgb(theme::FOLDER_ROSE))
-                                                .text_size(px(theme::FONT_TINY))
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(rgb(theme::ON_FOLDER_ROSE))
-                                                .child("Broken"),
-                                        )
+                                        row.child(tone_badge(
+                                            "Broken",
+                                            theme::FOLDER_ROSE,
+                                            theme::ON_FOLDER_ROSE,
+                                        ))
+                                    })
+                                    .when(running, |row| {
+                                        row.child(tone_badge(
+                                            "Running",
+                                            theme::FOLDER_AMBER,
+                                            theme::ON_FOLDER_AMBER,
+                                        ))
+                                    })
+                                    .when_some(protected, |row, reason| {
+                                        row.child(tone_badge(
+                                            reason,
+                                            theme::FOLDER_PERIWINKLE,
+                                            theme::ON_FOLDER_PERIWINKLE,
+                                        ))
                                     }),
                             )
                             .child(
@@ -965,6 +986,18 @@ impl ExplorerApp {
                     .truncate()
                     .child(format!("uninstall: {command}")),
             )
+            .when(app_is_broken(&app), |column| {
+                column.child(
+                    div()
+                        .rounded(px(theme::RADIUS_MD))
+                        .bg(rgb(theme::FOLDER_AMBER))
+                        .px_3()
+                        .py_2()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::ON_FOLDER_AMBER))
+                        .child("Its uninstaller is missing or unreadable. Windows keeps listing it until the entry is removed - use Force remove."),
+                )
+            })
             .child(
                 div()
                     .pt_1()
@@ -1558,15 +1591,42 @@ impl ExplorerApp {
 
 }
 
+fn tone_badge(label: &str, background: u32, foreground: u32) -> Div {
+    div()
+        .flex_none()
+        .rounded_full()
+        .px_1p5()
+        .py_0p5()
+        .bg(rgb(background))
+        .text_size(px(theme::FONT_TINY))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(foreground))
+        .child(label.to_string())
+}
+
 fn app_is_broken(app: &InstalledApp) -> bool {
-    let no_uninstaller =
-        app.uninstall_string.is_none() && app.quiet_uninstall_string.is_none();
-    let missing_dir = app
-        .install_location
+    // An entry with no command, an unparseable one, or one whose executable is
+    // gone is broken even if a registry entry exists.
+    let command = app
+        .quiet_uninstall_string
+        .as_deref()
+        .or(app.uninstall_string.as_deref());
+    let Some(command) = command else {
+        return true;
+    };
+    let Some((program, _)) = dfe_core::split_uninstall_command(command) else {
+        return true;
+    };
+    let program = std::path::Path::new(program.trim_matches('"'));
+    // A bare name ("msiexec") resolves through PATH; only an absolute path can
+    // be checked here.
+    if program.is_absolute() && !program.exists() {
+        return true;
+    }
+    app.install_location
         .as_deref()
         .map(|location| !std::path::Path::new(location).exists())
-        .unwrap_or(false);
-    no_uninstaller || missing_dir
+        .unwrap_or(false)
 }
 
 /// Never hand a whole system root to the Recycle Bin.
@@ -1602,9 +1662,9 @@ fn removable_location(location: &str) -> bool {
     true
 }
 
-fn app_meta(app: &InstalledApp) -> String {
+fn app_meta(app: &InstalledApp, measured: Option<u64>) -> String {
     let mut parts = Vec::new();
-    if let Some(size) = app.estimated_size {
+    if let Some(size) = measured.or(app.estimated_size) {
         parts.push(format_bytes(size));
     }
     if let Some(version) = &app.version {

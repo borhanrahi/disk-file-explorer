@@ -283,6 +283,9 @@ pub struct ExplorerApp {
     app_selection: Vec<String>,
     app_active: Option<String>,
     app_task: Option<Task<()>>,
+    app_sizes: HashMap<String, u64>,
+    app_sizes_task: Option<Task<()>>,
+    running_paths: Vec<String>,
     leftover: Option<LeftoverReport>,
     inspect_target: Option<InstalledApp>,
     leftover_scanning: bool,
@@ -394,6 +397,9 @@ impl ExplorerApp {
             app_selection: Vec::new(),
             app_active: None,
             app_task: None,
+            app_sizes: HashMap::new(),
+            app_sizes_task: None,
+            running_paths: Vec::new(),
             leftover: None,
             inspect_target: None,
             leftover_scanning: false,
@@ -1098,11 +1104,32 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    fn ensure_apps(&mut self) {
+    fn ensure_apps(&mut self, cx: &mut Context<Self>) {
         if !self.apps_loaded {
             self.apps = installed_apps();
             self.apps_loaded = true;
+            self.start_app_size_scan(cx);
         }
+    }
+
+    /// Measure install folders in the background; rows pick the sizes up when
+    /// they arrive.
+    fn start_app_size_scan(&mut self, cx: &mut Context<Self>) {
+        if self.app_sizes_task.is_some() {
+            return;
+        }
+        let apps = self.apps.clone();
+        self.app_sizes_task = Some(cx.spawn(async move |this, cx| {
+            let sizes = cx
+                .background_spawn(async move { dfe_vfs::measure_app_sizes(&apps) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.app_sizes = sizes.into_iter().collect();
+                this.app_sizes_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
@@ -1120,7 +1147,7 @@ impl ExplorerApp {
         self.junk_selected.clear();
         self.deep_armed = false;
         if page == AppPage::Uninstaller {
-            self.ensure_apps();
+            self.ensure_apps(cx);
         }
         cx.notify();
     }

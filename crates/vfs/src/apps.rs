@@ -10,6 +10,35 @@ use dfe_core::InstalledApp;
 const SIZE_FRESH_SECONDS: u64 = 24 * 60 * 60;
 const SIZE_USABLE_SECONDS: u64 = 30 * SIZE_FRESH_SECONDS;
 
+/// Look in an install folder for an uninstaller the registry forgot to name.
+/// Only the top level is read, and only exe names that clearly mean
+/// "uninstaller" (unins000.exe, Uninstall Foo.exe, uninstaller.exe).
+pub fn find_uninstaller(install_location: Option<&str>) -> Option<String> {
+    let folder = std::path::Path::new(install_location?);
+    let entries = std::fs::read_dir(folder).ok()?;
+    let mut candidates: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .map(|extension| extension.eq_ignore_ascii_case("exe"))
+                .unwrap_or(false)
+        })
+        .filter(|path| {
+            let stem = path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            stem.starts_with("unins") || stem.contains("uninstall")
+        })
+        .collect();
+    candidates.sort();
+    candidates
+        .into_iter()
+        .next()
+        .map(|path| path.to_string_lossy().to_string())
+}
+
 /// Measure each app's install folder, reusing remembered sizes.
 /// Returns (app id, bytes) for the apps that have a folder.
 pub fn measure_app_sizes(apps: &[InstalledApp]) -> Vec<(String, u64)> {
@@ -133,6 +162,14 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     store_apps(&mut apps);
     unregistered_apps(&mut apps);
     extension_apps(&mut apps);
+    // Some entries never name their uninstaller; the app's own folder usually has one.
+    for app in apps.iter_mut() {
+        if app.uninstall_string.is_none() && app.quiet_uninstall_string.is_none() {
+            if let Some(found) = find_uninstaller(app.install_location.as_deref()) {
+                app.uninstall_string = Some(found);
+            }
+        }
+    }
 
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name) && a.version == b.version);
@@ -610,6 +647,25 @@ mod size_tests {
         std::fs::write(app_dir.join("b.bin"), vec![0u8; 50]).unwrap();
         let second = measure_app_sizes_in(&store, std::slice::from_ref(&entry));
         assert_eq!(second[0].1, 100);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod uninstaller_tests {
+    use super::find_uninstaller;
+
+    #[test]
+    fn an_unnamed_uninstaller_is_found_in_the_folder() {
+        let root = std::env::temp_dir().join(format!("dfe-unins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("app.exe"), b"x").unwrap();
+        std::fs::write(root.join("unins000.exe"), b"x").unwrap();
+
+        let found = find_uninstaller(Some(&root.to_string_lossy())).unwrap();
+        assert!(found.ends_with("unins000.exe"));
+        assert!(find_uninstaller(Some(r"C:\does-not-exist")).is_none());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
