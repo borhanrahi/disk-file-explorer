@@ -326,3 +326,239 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
 - Guards before deleting: protected-path list, age guard, user exclusions additive.
 - Quarantine-first deletion, undo as a first-class feature.
 - Tests: the reference has 6,000+ automated tests; its own README calls them the trust mechanism.
+
+---
+
+## 8. Verified internals (line-by-line pass)
+
+Everything below was read from the source, so the `_ref` clone can be deleted once this
+document is trusted. File paths are relative to `_ref/prune`.
+
+### 8.1 The MFT reader (`backend/src/lib/ntfs`)
+
+**Raw volume reads (`mftWorker.js`).** Volume handles are stricter than files: reads must be
+whole sectors at aligned offsets, and a short read is normal. The reader aligns the requested
+window, loops until it is full, and copies out the asked-for slice. A zero-byte read (end of
+volume) **throws** instead of returning a half-filled buffer that would parse as empty records.
+
+**One elevated job for many drives (`mftJob.js`).** Each elevated process is its own UAC
+prompt, so C: and D: are read in one job. A drive that fails (FAT32 stick, locked volume) becomes
+`{ driveLetter, error }` for that drive only. Results can stream out per drive (`onDrive`) so two
+drives' trees are never held at once. `openVolume` is injected, so everything except the raw
+handle is tested against synthetic volumes.
+
+**Record parsing (`record.js`).**
+- Fixups are applied **in place and validated**: a sector tail that does not carry the expected
+  check value means a torn write; the record is dropped. Parsing on regardless yields realistic
+  names and sizes that are simply wrong.
+- `$ATTRIBUTE_LIST` extension records are real: the base record has a non-zero base reference at
+  `0x20`. Measured before this was handled: 99,660 files had no `$DATA` in their base record and
+  the extension records held 290 GB.
+- Parent reference: low 48 bits are the record number, high 16 are the sequence number.
+- `$FILE_NAME` layout was verified against a real volume: parent at 0x00, times from 0x08,
+  allocated 0x28, real 0x30, flags 0x38, name length 0x40, namespace 0x41, UTF-16 name 0x42.
+  (Reading it 16 bytes off passed every synthetic test - both halves encoded the same mistake.)
+- Namespace: never prefer the DOS 8.3 alias over the real name.
+- Modified time comes from `$STANDARD_INFORMATION`, read as two `u32` halves (millions of calls,
+  no BigInt), with a plausibility window (1980..2100) so a corrupt record shows a dash, not 1601.
+- Logical size: unnamed `$DATA` only (named streams are not part of a file's size), and only the
+  fragment at VCN 0 carries the whole file's size.
+- Allocated size: **from the runlist**, never the attribute header's allocated field - that field
+  counts holes of sparse/compressed streams (once produced 1270 GB on a 952.9 GB volume). Streams
+  and folder index allocation are summed separately.
+- Hard links: the header's link count (`0x12`); a file is one entry with several names, counted once.
+
+**Runlist (`runlist.js`).** Header byte packs length-bytes (low nibble) and offset-bytes (high
+nibble). Offsets are **signed deltas** from the previous run. A run with zero offset bytes is
+sparse: it does not move the running LCN. Truncated lists return what was read instead of throwing.
+
+**Tree building (`buildTree.js`).**
+- Children are linked to parents in one pass, then sizes are summed upward once - never walking
+  parent pointers per file (quadratic on 800k records).
+- Must terminate on malformed input: parent cycles exist in corrupt MFTs; the walk is depth-bounded.
+- Bytes never silently vanish: entries whose parent is missing (normal on a live volume read over
+  several seconds) or in a cycle go into a visible "Unknown (orphaned entries)" bucket.
+- Exclusions (user's folders/extensions) are kept as marked empty placeholders and reported.
+- `maxDepth` bounds only the shape; totals still descend to the leaves.
+
+**Bounding memory (`foldFiles.js`).**
+- Directories are always kept; files are folded. 200 largest files per folder stay as nodes,
+  the rest become one `folded` block with count/size/allocation and a per-extension breakdown
+  (written when a fold has ≥ 8 files). Totals stay exact.
+- A fold of fewer than 3 files is not made - it would cost as much as it saves.
+- The serialized tree has a 280 MB byte budget (well below V8's ~512 MB string limit). When the
+  budget cannot be met, `FoldPlanner` searches for a size floor: files smaller than the floor are
+  folded too. Estimated node costs: folder 165 B, file 115 B, fold 90 B.
+- The largest-files list stays exact: a file in the global top N is in its folder's top N.
+
+**Honest stats.** The scan reports records read, extension-completed records, records skipped,
+logical total, allocated total split into file/stream/index, sparse-or-compressed count,
+hard-linked files and extra names, excluded items and bytes, folded files and bytes, the volume's
+own `$Bitmap` used space as ground truth, and whether the MFT runlist covered the whole table.
+
+### 8.2 Caching (`staleWhileRevalidate.js`, `snapshotStore.js`, `liveTree.js`)
+
+- **Snapshot store**: versioned JSON (`{ version, at, value }`) beside settings.json; written to a
+  temp file and renamed (a crash leaves the previous snapshot, never half of one); unreadable or
+  corrupt means "no snapshot"; no path means it keeps nothing (tests unchanged).
+- **Stale-while-revalidate factory**: the first call of a process returns last launch's snapshot
+  at once and starts the real computation behind it; later calls get the fresh value. Once
+  something is held, a call never waits: past the TTL it returns what it has and refreshes.
+- **Single flight**: concurrent callers share one in-flight computation.
+- **Accept predicate**: a failed or unwanted refresh never replaces a good cached value (an empty
+  Store scan must not erase 80 icons). With nothing held, a rejection reaches the caller.
+- **Live tree**: a second, small tree fed by the same per-file events during a long walk -
+  depth-limited (default 2), top 60 children per folder, the rest folded into one counted block,
+  marked `partial`. The UI has something true to show for minutes-long scans.
+
+### 8.3 The Rust Applications engine (`native/crates/prune-core/src/programs`)
+
+The complete module map (this is the part of the reference that is already Rust - the best style
+reference for our own engine):
+
+| Module | Job |
+| --- | --- |
+| `registry.rs` | The three Uninstall hives (HKLM 64, HKLM 32 WOW6432Node, HKCU); `is_listed` rules; raw entries → `Program` |
+| `accounts.rs` | Other people's accounts: per-user uninstall entries for every profile |
+| `store.rs` | Microsoft Store/AppX packages from manifests (friendly names, publishers, arch) |
+| `chocolatey.rs` | Chocolatey's own folder + `.nuspec` parsing + registry snapshot |
+| `extensions.rs` | Browser extensions from Chrome/Edge/Firefox profiles (`profiles.ini`) |
+| `unregistered.rs` | Program Files folders nothing registered claims, with in-use/MSI heuristics |
+| `windows_items.rs` | Windows optional features and installed updates as rows |
+| `launchers.rs` | Steam app manifests, library paths, game launchers |
+| `sizes.rs` | Size plan: folder jobs, Steam/launcher aware, outcomes |
+| `folder_sizes.rs` | Persisted measured sizes: fresh 24 h, usable 30 days, exclusions by key |
+| `walk.rs` | Bounded folder measurement (`max_entries`, `Duration` budget), executable probing |
+| `versions.rs` | Main-executable discovery and file versions when the registry has none |
+| `dates.rs` | Install dates from registry value or file times when not declared |
+| `icons.rs` | Real row icons (exe/lnk/Store/extension), type icons, product families |
+| `package_icons.rs` | Store-app and extension icons, raster decoding |
+| `signatures.rs` | Authenticode status of the program's own files |
+| `running.rs` | Process path listing to know what is running |
+| `protection.rs` | Never-remove rules (OS components, protected paths) |
+| `hidden.rs` | Programs the person hid from the list |
+| `paths.rs` | Parsing uninstaller command lines into executable + arguments |
+| `collate.rs` | Locale-aware, natural text ordering for the table |
+| `view.rs` | Filter, search, sort, recently installed |
+| `loader.rs` | Staged merge of answers arriving at different times |
+
+Design lesson: the list is assembled from many partial answers (sizes, versions, dates, signatures,
+icons) that arrive asynchronously; `loader.rs` merges them into rows instead of blocking one big
+query.
+
+### 8.4 Uninstall and leftover flow (UI)
+
+`LeftoverReview.jsx`:
+
+- Leftovers are grouped by kind (files, registry keys, scheduled tasks). Each group can be `ok` or
+  failed; failed groups are named.
+- Rows are **tiered**: certain / likely / possible. The `possible` tier is collapsed by default
+  and deliberately has **no select-all** - it is the tier that exists to be looked at.
+- Bulk select is offered per tier (not for `possible`).
+- The header states: total items, selected count and selected bytes, how many protected items were
+  withheld, how many were excluded by the user's settings, and whether the search was truncated.
+- Destination copy differs for quarantine vs permanent deletion; with no items the modal says it
+  is clean and offers Done.
+- `BatchUninstallModal.jsx`: queues several uninstalls, shows a stall warning after 30 s
+  (`STALL_MS`) with a Stop button, and an outcome tone per batch.
+
+### 8.5 Deep Clean and its workers
+
+- Rules are data (`cleaners.json`), each normalized to an `actions` array; new action types are a
+  new dispatch case, never a data migration of every rule.
+- Every action has a **scan** (size only, touches nothing) and an **execute** half; the UI always
+  previews measured sizes first.
+- Actions in use: delete (glob-aware), shell, sqlite.vacuum, winreg, json, cookie,
+  chrome.autofill / keywords / history, mozilla.url.history / favicons, deepscan, wipe free space.
+- Rules for software that is not installed are hidden, so the list is short and honest.
+- The job runs on a worker thread (`cleanWorkerHost.js`) with rule and progress messages
+  streamed back. Cancelling a scan ends the thread at once; cancelling a clean lets the current
+  rule finish (a batch half-moved into quarantine is worse than a finished one) with a 30 s
+  grace timer as the backstop. The thread is always terminated afterwards.
+- The elevated worker (`elevatedCleanWorker.js`) is deliberately thin: it runs the same
+  `executeRules` for the rules a normal scan already marked inaccessible. Guards are computed by
+  the unelevated parent and handed over in a file - `Start-Process -Verb RunAs` does not inherit
+  the environment, and re-deriving guards elevated would be the one place they could drift from
+  what the confirm screen promised. Its output is always written to a file: the parent cannot see
+  an elevated process's stderr.
+
+### 8.6 Startup
+
+- Seven sources: Run, RunOnce in HKLM/HKCU (both views), policy `Run`, both Startup folders,
+  scheduled tasks (non-Microsoft filtered), automatic services (non-system32 filtered), and Store
+  startup tasks.
+- Enabled/disabled is not the Run key: Windows records the decision in
+  `Explorer\StartupApproved\{Run, Run32, StartupFolder}` as a 12-byte REG_BINARY per entry; the
+  **low bit of the first byte** is the flag (even = enabled, odd = disabled). No value = enabled.
+  A list reading only Run keys calls disabled entries "running at sign-in".
+- The decision lives in three different keys by entry type, and per hive - looking in the wrong
+  one silently reads "enabled". RunOnce and policy entries have no StartupApproved decision at all.
+- Only StartupApproved is writable by the app; scheduled tasks, services and Store tasks are shown
+  with a note about where to switch them.
+- Details: publisher/signature and whether the target is already running; icons are cached.
+
+### 8.7 Drive health
+
+- `Get-PhysicalDisk` works unelevated: model, media/bus type, size, Windows' HealthStatus.
+- `Get-StorageReliabilityCounter` is admin-only: wear, temperature, power-on hours, uncorrected
+  read/write errors. It is wrapped in its own try/catch inside the script, so an unelevated query
+  still returns identity plus a health verdict with null counters.
+- The NVMe SMART/health log page is read directly from the drive (unelevated) as enrichment.
+- `lifeRemainingPercent` is only derived from a real wear reading; otherwise the UI shows the real
+  HealthStatus. Never invent an SSD life number.
+
+### 8.8 Quarantine
+
+- API: `quarantineAndDelete({ programName, files, registryKeys, deleteLockedFilesOnRestart })`,
+  `quarantineFileEdit`, `listQuarantineBatches`, `restoreQuarantine(batchDir)`,
+  `deletePermanently(batchDir)`, `emptyQuarantine`.
+- Files are **renamed** into the batch (atomic; no window with a copy in both places), registry
+  keys are exported **before** anything is deleted, and the batch keeps a manifest of exactly what
+  was taken. Restore puts files and registry keys back together.
+- Retention: batches can expire after N days (off by default), and a size cap enforces total
+  quarantine size; locked files can be scheduled for deletion on reboot.
+
+### 8.9 Duplicates
+
+Three passes, each making the next affordable:
+
+1. Walk and stat - sizes only, nothing opened.
+2. Drop every size that nothing else shares - most files are unique by size alone and are never read.
+3. Hash the first 64 KB of survivors, then fully hash only what still collides.
+
+Bounded by a 200k-file ceiling and an abort signal checked between files (not only in I/O).
+Grouping is pure and separate (`duplicateGroups.js`): what counts as a candidate, what a group
+wastes (not what it occupies), and which copy survives (`KEEP` strategies, oldest by default).
+
+### 8.10 Speed lessons to adopt, in priority order
+
+1. **Allocated size from runlists** and the `$Bitmap` cross-check - our MFT scan only has logical
+   sizes today.
+2. **Merge `$ATTRIBUTE_LIST` extension records** - otherwise files with out-of-record `$DATA`
+   silently count as zero.
+3. **Persist measured sizes and decorations with SWR** instead of gating on a journal check -
+   answer instantly from the last snapshot, refresh behind it.
+4. **Atomic cache writes** (temp + rename) - we write our scan index directly.
+5. **Fold the tree to a byte budget** - we cap at 128 children but have no serialized-size budget
+   or per-extension fold breakdown.
+6. **Live progress tree** for long HDD scans - the UI currently shows nothing until the end.
+7. **Stream work to the UI** (per-rule/per-drive messages) instead of one final payload.
+8. **Elevated work stays in a thin worker** that receives its inputs via files and writes its
+   result to a file - never trust an elevated process's stderr.
+9. **Cancel semantics by operation**: instant for read-only scans, finish-the-current-rule for
+   destructive cleans, with a grace backstop.
+10. **Honest stats everywhere**: excluded/withheld/folded/unknown counts are displayed, never
+    dropped.
+
+### 8.11 Mapping to our upgrade steps (section 6)
+
+- Step 1 gets the module map from 8.3 (registry/accounts/store/chocolatey/extensions/unregistered).
+- Step 2 gets the size store policy from 8.3 (`folder_sizes.rs`: 24 h fresh, 30 days usable).
+- Step 5 gets the tiered review from 8.4 (possible tier unticked, no bulk select).
+- Step 6 gets quarantine semantics from 8.8 (rename, export before delete, manifest, restore).
+- Step 7 gets 8.1 and 8.10 items 1, 2, 5, 6.
+- Step 8 gets 8.5 (rule schema, scan/execute split, worker, cancel semantics, guard handoff).
+- Step 9 gets 8.6 (seven sources, StartupApproved bit, three keys, read-only notes).
+- Step 10 gets 8.7 (two tiers, honest nulls, NVMe SMART).
+- Step 11 gets 8.2 and 8.10 items 3, 4.
+- Step 12 gets 8.9 (three-pass duplicates, keep strategy).
