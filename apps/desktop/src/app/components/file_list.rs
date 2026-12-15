@@ -410,9 +410,9 @@ impl ExplorerApp {
 fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
     div()
         .id(("row", index))
+        .w_full()
         .h(px(theme::ROW_H))
-        .mx_2()
-        .px_2()
+        .px_4()
         .rounded(px(theme::RADIUS_MD))
         .flex_none()
         .flex()
