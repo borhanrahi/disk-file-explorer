@@ -49,6 +49,11 @@ pub fn is_drive_root(path: &str) -> bool {
     mft::drive_root(path).is_some()
 }
 
+/// Where the app keeps its own data (scan index, quarantine, reports).
+pub fn data_dir() -> Option<std::path::PathBuf> {
+    dirs::data_local_dir().map(|dir| dir.join("disk-file-explorer"))
+}
+
 /// True when this process can read the raw volume for `path`, i.e. it runs
 /// with administrator rights (or the volume is otherwise accessible).
 pub fn has_volume_access(path: &str) -> bool {

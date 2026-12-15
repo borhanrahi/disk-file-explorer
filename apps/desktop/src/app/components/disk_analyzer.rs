@@ -363,6 +363,32 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn export_csv(&mut self, cx: &mut Context<Self>) {
+        let Some(scan) = self.scan.as_ref() else {
+            return;
+        };
+        let csv = scan_csv(scan);
+        let Some(dir) = dfe_vfs::data_dir().map(|dir| dir.join("reports")) else {
+            self.notice = Some("No data directory to export into".to_string());
+            cx.notify();
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        let path = dir.join(format!(
+            "{}-{stamp}.csv",
+            scan.root.name.replace([':', '\\', '/'], "_")
+        ));
+        match std::fs::write(&path, csv) {
+            Ok(()) => self.notice = Some(format!("Exported to {}", path.to_string_lossy())),
+            Err(error) => self.notice = Some(format!("Export failed: {error}")),
+        }
+        cx.notify();
+    }
+
     fn save_snapshot(&mut self, cx: &mut Context<Self>) {
         let Some(scan) = self.scan.as_ref() else {
             return;
@@ -471,6 +497,11 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .child(self.view_switcher(cx))
+                    .child(
+                        ui::pill_button("analyzer-export", "Export CSV", icons::DOWNLOAD).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.export_csv(cx)),
+                        ),
+                    )
                     .child(
                         ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| this.save_snapshot(cx)),
@@ -1285,6 +1316,27 @@ fn shell_argument(path: &str) -> String {
     }
 }
 
+/// Every folder in the tree as CSV: path, logical size, allocated, files.
+fn scan_csv(scan: &ScanResult) -> String {
+    fn row(text: &mut String, node: &ScanNode) {
+        text.push_str(&format!(
+            "\"{}\",{},{},{}\n",
+            node.path.replace('"', "\"\""),
+            node.size,
+            node.allocated,
+            node.files
+        ));
+        for child in &node.children {
+            if child.is_dir {
+                row(text, child);
+            }
+        }
+    }
+    let mut text = String::from("path,size,allocated,files\n");
+    row(&mut text, &scan.root);
+    text
+}
+
 fn signed_bytes(delta: i64) -> String {
     if delta >= 0 {
         format!("+{}", format_bytes(delta as u64))
@@ -1406,6 +1458,21 @@ fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> 
 #[cfg(test)]
 mod tests {
     use super::shell_argument;
+
+    #[test]
+    fn the_folder_table_exports_as_csv() {
+        let root = std::env::temp_dir().join(format!("dfe-csv-{}", std::process::id()));
+        let nested = root.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(root.join("a.txt"), b"12345").unwrap();
+        std::fs::write(nested.join("b.txt"), b"123").unwrap();
+        let scan = dfe_vfs::scan(root.to_str().unwrap());
+        let csv = super::scan_csv(&scan);
+        assert!(csv.starts_with("path,size,allocated,files\n"));
+        assert!(csv.contains(&root.to_string_lossy().to_string()));
+        assert!(csv.contains("nested"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn paths_are_quoted_for_the_relaunch() {
