@@ -75,12 +75,21 @@ impl ExplorerApp {
 
     pub(crate) fn inspect_entry(&mut self, app: InstalledApp, cx: &mut Context<Self>) {
         self.app_active = Some(app.id.clone());
-        self.inspect_target = Some(app.clone());
+        self.inspect_target = Some(app);
+        self.leftover = None;
+        self.leftover_selected.clear();
+        self.leftover_scanning = false;
+        self.confirm_registry = false;
+        self.confirm_force = false;
+        cx.notify();
+    }
+
+    /// Scan what an uninstall left behind for the app in the modal.
+    pub(crate) fn scan_leftovers_for(&mut self, app: InstalledApp, cx: &mut Context<Self>) {
         self.leftover = None;
         self.leftover_selected.clear();
         self.leftover_scanning = true;
         self.confirm_registry = false;
-        self.confirm_force = false;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
             let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
             this.update(cx, |this, cx| {
@@ -230,7 +239,7 @@ impl ExplorerApp {
                     this.leftover_failed = failed.iter().cloned().collect();
                     this.leftover_holders = holders;
                     if let Some(target) = this.inspect_target.clone() {
-                        this.inspect_entry(target, cx);
+                        this.scan_leftovers_for(target, cx);
                     }
                 }
                 cx.notify();
@@ -1278,6 +1287,27 @@ impl ExplorerApp {
                                         )),
                                     )
                                 })
+                                .when(
+                                    self.leftover.is_none() && !self.leftover_scanning,
+                                    |row| {
+                                        row.child(
+                                            ui::pill_button(
+                                                "leftover-scan",
+                                                "Scan leftovers",
+                                                icons::SEARCH,
+                                            )
+                                            .on_click(cx.listener(
+                                                |this, _: &ClickEvent, _, cx| {
+                                                    if let Some(target) =
+                                                        this.inspect_target.clone()
+                                                    {
+                                                        this.scan_leftovers_for(target, cx);
+                                                    }
+                                                },
+                                            )),
+                                        )
+                                    },
+                                )
                                 .child(
                                     ui::pill_button("leftover-skip", "Skip", icons::X)
                                         .on_click(cx.listener(

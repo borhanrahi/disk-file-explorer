@@ -2,7 +2,7 @@
 
 use gpui::{
     ClickEvent, Context, Div, ParentElement, Stateful, StatefulInteractiveElement, Styled,
-    anchored, div, millis, point, prelude::*, px, rgb, rgba,
+    anchored, div, point, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::ExplorerApp;
@@ -31,7 +31,7 @@ impl ExplorerApp {
             .cursor_pointer()
             .hover(|style| style.bg(rgba(theme::HOVER)))
             .active(|style| style.opacity(0.8))
-            .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
+            
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                 let position = event.position();
                 this.view_menu_pos = (f32::from(position.x), f32::from(position.y));

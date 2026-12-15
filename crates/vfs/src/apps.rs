@@ -6,6 +6,95 @@
 
 use dfe_core::InstalledApp;
 
+/// A measured folder size is trusted as-is for a day, and reused for a month.
+const SIZE_FRESH_SECONDS: u64 = 24 * 60 * 60;
+const SIZE_USABLE_SECONDS: u64 = 30 * SIZE_FRESH_SECONDS;
+
+/// Measure each app's install folder, reusing remembered sizes.
+/// Returns (app id, bytes) for the apps that have a folder.
+pub fn measure_app_sizes(apps: &[InstalledApp]) -> Vec<(String, u64)> {
+    match crate::data_dir().map(|dir| dir.join("app-sizes.txt")) {
+        Some(store) => measure_app_sizes_in(&store, apps),
+        None => Vec::new(),
+    }
+}
+
+/// Same, with the store file given (tests choose their own).
+pub fn measure_app_sizes_in(
+    store: &std::path::Path,
+    apps: &[InstalledApp],
+) -> Vec<(String, u64)> {
+    use std::collections::BTreeMap;
+
+    let now = now_seconds();
+    let mut remembered: BTreeMap<String, (u64, u64)> = load_sizes(store, now);
+    let mut out = Vec::new();
+    for app in apps {
+        let Some(location) = app.install_location.as_deref() else {
+            continue;
+        };
+        if location.trim().is_empty() {
+            continue;
+        }
+        let key = location
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase();
+        let size = match remembered.get(&key) {
+            Some((size, at)) if now.saturating_sub(*at) < SIZE_FRESH_SECONDS => *size,
+            _ => {
+                let size = crate::cleanup::dir_size(std::path::Path::new(location));
+                remembered.insert(key, (size, now));
+                size
+            }
+        };
+        out.push((app.id.clone(), size));
+    }
+    save_sizes(store, &remembered);
+    out
+}
+
+fn load_sizes(
+    store: &std::path::Path,
+    now: u64,
+) -> std::collections::BTreeMap<String, (u64, u64)> {
+    let mut map = std::collections::BTreeMap::new();
+    let Ok(text) = std::fs::read_to_string(store) else {
+        return map;
+    };
+    for line in text.lines() {
+        let mut parts = line.splitn(3, '\t');
+        let (Some(size), Some(at), Some(path)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let (Ok(size), Ok(at)) = (size.parse::<u64>(), at.parse::<u64>()) else {
+            continue;
+        };
+        if now.saturating_sub(at) <= SIZE_USABLE_SECONDS {
+            map.insert(path.to_string(), (size, at));
+        }
+    }
+    map
+}
+
+fn save_sizes(store: &std::path::Path, sizes: &std::collections::BTreeMap<String, (u64, u64)>) {
+    if let Some(parent) = store.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let text: String = sizes
+        .iter()
+        .map(|(path, (size, at))| format!("{size}\t{at}\t{path}\n"))
+        .collect();
+    let _ = std::fs::write(store, text);
+}
+
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
 #[cfg(windows)]
 pub fn installed_apps() -> Vec<InstalledApp> {
     use dfe_core::InstallScope;
@@ -482,5 +571,45 @@ mod tests {
         let line = "Vendor.App\tVendor.App_1.0.0.0_x64__abc\t1.0.0.0\tCN=Vendor\t\tms-resource:AppName";
         let app = parse_store_line(line).unwrap();
         assert_eq!(app.name, "Vendor.App");
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::measure_app_sizes_in;
+
+    fn app(location: &str) -> dfe_core::InstalledApp {
+        dfe_core::InstalledApp {
+            id: "test".to_string(),
+            name: "Test".to_string(),
+            version: None,
+            publisher: None,
+            install_location: Some(location.to_string()),
+            uninstall_string: None,
+            quiet_uninstall_string: None,
+            install_date: None,
+            estimated_size: None,
+            scope: dfe_core::InstallScope::User,
+        }
+    }
+
+    #[test]
+    fn measured_sizes_are_remembered() {
+        let root = std::env::temp_dir().join(format!("dfe-sizes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let app_dir = root.join("app");
+        std::fs::create_dir_all(&app_dir).unwrap();
+        std::fs::write(app_dir.join("a.bin"), vec![0u8; 100]).unwrap();
+        let store = root.join("sizes.txt");
+        let entry = app(&app_dir.to_string_lossy());
+
+        let first = measure_app_sizes_in(&store, std::slice::from_ref(&entry));
+        assert_eq!(first[0].1, 100);
+
+        // A second run answers from the store, even though the folder changed.
+        std::fs::write(app_dir.join("b.bin"), vec![0u8; 50]).unwrap();
+        let second = measure_app_sizes_in(&store, std::slice::from_ref(&entry));
+        assert_eq!(second[0].1, 100);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

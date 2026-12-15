@@ -12,6 +12,7 @@ pub mod drives;
 pub mod folder_cache;
 pub mod elevate;
 pub mod holders;
+pub mod protection;
 pub mod health;
 pub mod leftovers;
 pub mod local;
@@ -28,8 +29,8 @@ use std::path::Path;
 
 use dfe_core::{DirListing, EntryInfo};
 
-pub use apps::installed_apps;
-pub use processes::{junk_app, running_apps};
+pub use apps::{installed_apps, measure_app_sizes};
+pub use processes::{app_is_running, junk_app, running_apps, running_process_paths};
 pub use startup::{delete_startup_entry, set_startup_enabled, startup_entries};
 pub use cleanup::{CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_progress, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, recycle_bin_size, remove_empty_folders};
 pub use elevate::{is_elevated, relaunch_elevated, run_elevated};
@@ -86,3 +87,4 @@ impl VfsError {
         }
     }
 }
+

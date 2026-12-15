@@ -1275,7 +1275,8 @@ impl ExplorerApp {
                 this.app_task = None;
                 this.refresh_apps(cx);
                 if let Some(target) = review {
-                    this.inspect_entry(target, cx);
+                    this.inspect_entry(target.clone(), cx);
+                    this.scan_leftovers_for(target, cx);
                 }
                 cx.notify();
             })

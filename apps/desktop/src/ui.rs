@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     Div, ElementId, FontFeatures, FontWeight, InteractiveElement, ParentElement, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, div, millis, prelude::FluentBuilder, px, rgb,
+    Stateful, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rgb,
     rgba,
 };
 
@@ -125,7 +125,7 @@ pub fn icon_button(
             button.hover(|style| style.bg(rgba(theme::HOVER)))
         })
         .active(|style| style.opacity(0.7))
-        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
+        
         .child(icons::icon(
             data,
             16.,
@@ -155,7 +155,7 @@ pub fn nav_button(
                 .cursor_pointer()
                 .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
                 .active(|style| style.opacity(0.7))
-                .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
+                
         })
         .child(icons::icon(
             data,

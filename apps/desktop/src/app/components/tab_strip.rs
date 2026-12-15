@@ -2,7 +2,7 @@
 
 use gpui::{
     ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, millis, prelude::*, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::ExplorerApp;
@@ -91,11 +91,7 @@ impl ExplorerApp {
                     })
                 })
                 .active(|style| style.opacity(0.85))
-                .transitions(|transitions| {
-                    transitions
-                        .bg(millis(theme::MOTION_FAST))
-                        .text_color(millis(theme::MOTION_FAST))
-                })
+                
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.activate_tab(index, cx);
                 }))

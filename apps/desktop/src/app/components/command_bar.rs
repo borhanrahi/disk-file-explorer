@@ -2,7 +2,7 @@
 
 use gpui::{
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, millis, prelude::*, px, rgb, rgba,
+    Styled, div, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::ExplorerApp;
@@ -101,11 +101,7 @@ impl ExplorerApp {
                             .text_color(rgb(theme::MUTED))
                             .hover(|style| style.bg(rgba(theme::HOVER)))
                     })
-                    .transitions(|transitions| {
-                        transitions
-                            .bg(millis(theme::MOTION_FAST))
-                            .text_color(millis(theme::MOTION_FAST))
-                    })
+                    
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.show_hidden = !this.show_hidden;
                         this.refresh_visible();
@@ -161,7 +157,7 @@ fn view_tab(id: &'static str, icon: &'static [u8], active: bool) -> Stateful<Div
             button.hover(|style| style.bg(rgba(theme::HOVER)))
         })
         .active(|style| style.opacity(0.85))
-        .transitions(|transitions| transitions.bg(millis(theme::MOTION_FAST)))
+        
         .child(icons::icon(
             icon,
             15.,
