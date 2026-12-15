@@ -2,112 +2,132 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: `cargo check --workspace` passes on the whole workspace.
+Last verified: 2026-12-15 - `cargo check --workspace`, `cargo test --workspace` (33 passing),
+`cargo build -p disk-file-explorer` and a launch smoke test on Windows.
+
 ## Shipping
 
-### Explorer shell (native GPUI)
+### Kestrel shell (native GPUI)
 
-Every item in the README claim is implemented, not stubbed:
+Kestrel v3 design system (`DESIGN.md`): lavender light workspace, periwinkle accent, pastel
+category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar icons.
 
 | Feature | Where |
 | --- | --- |
-| Tabs (new / close / cycle) | `state.rs` (`Tab`), `components/tab_strip.rs`, `components/keys.rs` |
+| Tabs (new / close / cycle / `Ctrl 1-9`) | `state.rs` (`Tab`), `components/tab_strip.rs`, `components/keys.rs` |
 | Breadcrumbs + path editing | `components/address_bar.rs` |
-| Back / forward history | `state.rs` (`Tab::history`), `components/address_bar.rs` |
+| Back / forward / up history | `state.rs` (`Tab::history`), `components/address_bar.rs` |
 | Sortable virtualized list | `components/file_list.rs` (`uniform_list`), `components/sort_menu.rs` |
-| Grid view + image thumbnails | `state.rs` (`ViewMode`), `components/file_list.rs` (`img` previews for image files), `components/command_bar.rs` |
+| Grid view + image thumbnails | `state.rs` (`ViewMode`), `components/file_list.rs` (`img` previews) |
 | Instant search | `components/address_bar.rs`, `filter` in `app.rs` |
 | Command palette | `components/palette.rs`, `components/palette_items.rs` |
-| Details inspector | `components/details.rs` |
+| Details inspector (overlay) | `components/details.rs` |
 | Drives with live capacity | `crates/vfs/src/drives.rs`, `components/sidebar.rs` |
 | Rename | `app.rs` (`name_edit`), context menu, palette, `F2` |
 | New folder / new text file | `app.rs` (`new_folder`, `new_file`), context menu, sidebar, palette |
-| Select all | `components/keys.rs` (`Ctrl A`) |
+| Multi-select (Ctrl / Shift click) + `Ctrl A` | `app.rs` (`select_click`, `select_all`), `components/keys.rs` |
 | Recycle Bin delete | `app.rs::delete_selected` (`trash` crate) |
 | Copy / cut / paste | `crates/vfs/src/transfer.rs` (parallel copy, byte progress, cancel), `app.rs` (clipboard, `paste`, `unique_target`), dock progress pill |
 | Quick look (basic) | `components/quick_look.rs` |
 | Right-click menu | `components/context_menu.rs` |
 | Terminal here | `app.rs::open_terminal_at` (Windows Terminal, PowerShell fallback) |
-| Junk Cleaner page | `components/junk_cleaner.rs`, `junk_locations`/`junk_is_safe` in `crates/vfs/src/locations.rs` |
 | Realtime refresh + scan cache | `app.rs` (`start_watcher`, `scan_cache`) |
+| Floating dock | `components/dock.rs` |
+
+### Junk Cleaner
+
+- `components/junk_cleaner.rs` - grouped catalog (Windows system, application temp,
+  browser caches, developer caches, usage traces), Safe/Advanced badges, per-group and
+  per-item selection, `Recommended` / `Select all` / `Clear`, Recycle Bin row with its real
+  size, live scanning state and live cleaning panel (freed bytes, items removed, skipped).
+- `crates/vfs/src/locations.rs` - the catalog: temp, Windows temp/logs/Prefetch/update and
+  Delivery Optimization caches, thumbnails, error reports, Defender leftovers, minidumps,
+  `Windows.old`, upgrade leftovers, shader caches, Chrome/Edge/Brave/Firefox, VS Code,
+  Discord/Slack/Teams, Cargo/Gradle/npm/pip/Yarn/Go, NuGet, Steam web cache, Crashpad,
+  recent items and browser/system usage traces.
+- `crates/vfs/src/cleanup.rs` - tolerant deletion (read-only cleared, locked files skipped
+  and counted), `CleanProgress` atomics, Recycle Bin size and emptying.
+- `crates/vfs/src/processes.rs` - detects running browsers and apps so their files are
+  never deleted underneath them.
+- Deep Clean: two-step confirm, admin-restart modal when protected items are involved,
+  reopens on the Junk Cleaner after elevation (`--junk-cleaner`), empties the Recycle Bin.
+
+### Deep uninstaller (v1)
+
+- `crates/vfs/src/apps.rs` + `leftovers.rs` produce an installed-app inventory (registry,
+  both views, machine and user) and a leftover report with confidence scoring.
+- `components/uninstaller.rs` renders the page: search, chips, multi-select, batch and
+  single uninstall, background uninstall with refresh, leftover inspection, file cleanup
+  to the Recycle Bin and confirmed registry-key removal.
 
 ## In progress
 
 ### Disk analyzer
 
-- `crates/vfs/src/scan.rs` walks a folder tree without following links and
-  parallelizes child folders at every level; there is no entry cap - each folder's
-  child list is trimmed incrementally so huge folders stay bounded.
+- `crates/vfs/src/scan.rs` walks a folder tree without following links and parallelizes
+  child folders at every level; there is no entry cap - each folder's child list is
+  trimmed incrementally so huge folders stay bounded.
 - `components/disk_usage.rs` keeps the quick modal: total size, stacked bar and the
   12 largest items.
-- `components/disk_analyzer.rs` is the full page: drive pills with free space,
-  folder table, extension breakdown, treemap, sunburst, largest files, junk presets,
-  snapshot save/diff, and an admin offer only when a drive really cannot be read.
-- The `$MFT` fast path (`crates/vfs/src/mft.rs`) reads the whole table for drive
-  roots when the process is elevated, with the recursive walk as fallback. Measured
-  on this machine: `C:\` (SSD, 1.54M files, 329k folders, 215.5 GB) in ~1.3-3 s
-  depending on cache state; `F:\` (HDD, 2M files, 206 GB) in 33 s - WizTree needs
-  39 s on the same drive. Disk-bound on HDDs by nature.
-- Folder walks are fully parallel: `C:\Users\...` with 1.15M files went from 4.67 s
-  to 1.93 s.
-- The scan index (`crates/vfs/src/cache.rs`) keeps the last `$MFT` tree on disk with
-  the NTFS USN journal position. It is reused when the journal is unchanged, or for
-  up to 5 minutes when it moved. **Needs more testing**: journal deltas are not
-  applied to the stored tree yet, so a busy drive still falls back to a full scan
-  after the grace period, and a reused index can be minutes stale.
+- `components/disk_analyzer.rs` is the full page: drive pills with free space, folder
+  table, extension breakdown, treemap, sunburst, largest files, junk presets, snapshot
+  save/diff, and an admin offer only when a drive really cannot be read.
+- The `$MFT` fast path (`crates/vfs/src/mft.rs`) reads the whole table for drive roots when
+  elevated, with the recursive walk as fallback. Measured: `C:\` (SSD, 1.54M files) in
+  ~1.3-3 s; `F:\` (HDD, 2M files) in 33 s vs WizTree's 39 s.
+- The scan index (`crates/vfs/src/cache.rs`) keeps the last `$MFT` tree with the USN journal
+  position. Reused when the journal is unchanged, or for 5 minutes when it moved.
+  **Needs more testing**: journal deltas are not applied yet.
 
-### Storage & cleanup
+### Storage page
 
-- `components/storage.rs`: drive cards (click opens the drive in the file manager),
-  space breakdown by category, junk cleanup with checkbox selection, a duplicate
-  finder with Recycle-Bin delete, large and old file lists, and empty-folder
-  removal.
-
-### Deep uninstaller
-
-- `crates/vfs/src/apps.rs` + `leftovers.rs` produce an installed-app inventory and a
-  leftover report with confidence scoring.
-- `components/uninstaller.rs` renders the page and runs uninstall commands.
-- Remaining: batch-removal polish, registry leftovers review flow.
+- `components/storage.rs`: drive cards (click opens the drive), space categories,
+  duplicate finder with Recycle-Bin delete, large and old file lists, empty-folder
+  removal. Junk cleanup moved to the Junk Cleaner page.
 
 ### Quick look
 
 - Images, text/code, Markdown and metadata render today.
 - Remaining: PDF, fonts, audio/video (needs the media engine).
 
-## Not started (README roadmap)
+### Uninstaller remaining
 
-- **Archive VFS** - browse `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting also create suppoort for extrat them.
+- Microsoft Store / AppX / MSIX inventory.
+- Steam / Epic / GOG libraries and portable apps.
+- Force-uninstall flow for broken uninstallers, startup/service manager.
+
+## Not started
+
+- **Archive VFS** - browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting first.
 - **Media engine** - hardware-decoded playback, waveform scrubber, PiP.
-- **Incremental scan index** - apply USN journal deltas to the stored tree instead of
-  rescanning once the 5-minute grace expires (the `$MFT` read and snapshots exist).
-- **Richer visualizations** - treemap drill-down and an animated sunburst (the first
-  treemap and canvas sunburst exist).
-- **Windows shell integration** - native context menus, drag & drop, `IFileOperation`,
-  undo history, properties dialog.
-- **Bulk rename / "set as default file manager"**.
+- **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning.
+- **Richer visualizations** - treemap drill-down and an animated sunburst.
+- **Windows shell integration** - native context menus, drag & drop, `CF_HDROP` clipboard
+  (copy files between this app and Explorer), `IFileOperation`, undo history, properties dialog.
+- **Bulk rename**.
+- **Set as default file manager**.
 
 ## Needs testing
 
-- Scan index reuse: a cached drive reopens instantly, and rescans after edits (both
-  the journal-match and the TTL path).
-- Admin restart: UAC approve and cancel on debug and release; the old window closes
-  itself once the elevated one starts.
-- File transfer: the dock progress pill, cancel mid-copy (no partial target left), and a cut clearing the clipboard only after success.
-- Right-click target menu from the analyzer and storage pages (Open, new tab,
-  rename, delete, properties).
-- Junk cleanup: selection totals, Proceed, locked files skipped.
+- Junk Cleaner: Deep Clean admin restart (approve and cancel), browser/app-open skip,
+  Recycle Bin empty, huge caches with locked or read-only files.
+- File transfer: dock progress pill, cancel mid-copy (no partial target left), cut clearing
+  the clipboard only after success, cross-volume moves.
+- Scan index reuse: a cached drive reopens instantly, rescans after edits (journal match and TTL).
+- Admin restart from the disk analyzer: UAC approve and cancel; the old window closes once
+  the elevated one starts.
+- Right-click target menu from the analyzer and storage pages.
 - Duplicate delete: the first copy is kept, the rest go to the Recycle Bin.
 
 ## Architecture
 
 - One crate for the desktop app: `apps/desktop` with `Cargo.toml`.
 - UI components are Rust modules in `apps/desktop/src/app/components/`, registered in
-  `components/mod.rs`, each owning its own `impl ExplorerApp` block.
+  `components/mod.rs`, each owning its own `impl ExplorerApp` block (`AGENTS.md`).
 - `app.rs` owns shared state (`ExplorerApp`), cross-module value types and `render`.
-- `crates/core` holds domain types (entries, drives, locations, apps).
-- `crates/vfs` holds the file-system layer (local listing, drives, scan, apps,
-  leftovers).
+- `crates/core` holds domain types (entries, drives, locations, installed apps, leftovers).
+- `crates/vfs` holds the filesystem layer: local listing, drives, scan, `$MFT`, cache,
+  transfers, processes, apps, leftovers and cleanup.
 
 ## Quality gates
 
