@@ -258,8 +258,54 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     }
 
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name) && a.version == b.version);
-    apps
+    merge_duplicates(apps)
+}
+
+/// One row per app: the same program is often registered in both hives, in
+/// both views, or once with and once without a version.
+fn merge_duplicates(apps: Vec<InstalledApp>) -> Vec<InstalledApp> {
+    let mut out: Vec<InstalledApp> = Vec::new();
+    for app in apps {
+        if let Some(existing) = out.iter_mut().find(|other| same_app(other, &app)) {
+            merge_into(existing, app);
+        } else {
+            out.push(app);
+        }
+    }
+    out
+}
+
+fn same_app(a: &InstalledApp, b: &InstalledApp) -> bool {
+    if !a.name.eq_ignore_ascii_case(&b.name) {
+        return false;
+    }
+    match (&a.version, &b.version) {
+        (Some(left), Some(right)) => left == right,
+        // A missing version is the same app, just less informed.
+        _ => true,
+    }
+}
+
+fn merge_into(into: &mut InstalledApp, from: InstalledApp) {
+    if into.version.is_none() {
+        into.version = from.version;
+    }
+    if into.publisher.is_none() {
+        into.publisher = from.publisher;
+    }
+    if into.install_location.is_none() {
+        into.install_location = from.install_location;
+    }
+    if into.uninstall_string.is_none() {
+        into.uninstall_string = from.uninstall_string;
+    }
+    if into.quiet_uninstall_string.is_none() {
+        into.quiet_uninstall_string = from.quiet_uninstall_string;
+    }
+    if into.install_date.is_none() {
+        into.install_date = from.install_date;
+    }
+    into.estimated_size = into.estimated_size.max(from.estimated_size);
 }
 
 /// Program folders under Program Files that no registry entry claims. They are
@@ -602,5 +648,50 @@ mod xml_tests {
         assert_eq!(xml_tag(text, "version"), Some("1.2.3".to_string()));
         assert_eq!(xml_tag(text, "title"), None);
         assert_eq!(xml_tag(text, "missing"), None);
+    }
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use dfe_core::{InstallScope, InstalledApp};
+
+    fn app(id: &str, name: &str, version: Option<&str>) -> InstalledApp {
+        InstalledApp {
+            id: id.to_string(),
+            name: name.to_string(),
+            version: version.map(str::to_string),
+            publisher: None,
+            install_location: None,
+            uninstall_string: None,
+            quiet_uninstall_string: None,
+            install_date: None,
+            estimated_size: None,
+            scope: InstallScope::Machine,
+        }
+    }
+
+    #[test]
+    fn the_same_app_from_two_hives_merges_into_one_row() {
+        let mut machine = app("HKLM\\x\\Prune", "Prune", None);
+        machine.estimated_size = Some(100);
+        let mut user = app("HKCU\\x\\Prune", "Prune", Some("3.3.0"));
+        user.uninstall_string = Some("uninstall.exe".to_string());
+        user.estimated_size = Some(200);
+
+        let merged = super::merge_duplicates(vec![machine, user]);
+
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].version.as_deref(), Some("3.3.0"));
+        assert!(merged[0].uninstall_string.is_some());
+        assert_eq!(merged[0].estimated_size, Some(200));
+    }
+
+    #[test]
+    fn different_versions_stay_separate_rows() {
+        let merged = super::merge_duplicates(vec![
+            app("a", "Python", Some("3.11")),
+            app("b", "Python", Some("3.12")),
+        ]);
+        assert_eq!(merged.len(), 2);
     }
 }
