@@ -116,7 +116,7 @@ impl ExplorerApp {
                                             this.junk_selected.insert(path.clone());
                                         }
                                     }
-                                    cx.notify();
+                                    this.note_open_selection(cx);
                                 }))
                                 .when(all_selected, |check| {
                                     check.child(icons::icon(
@@ -168,7 +168,7 @@ impl ExplorerApp {
                             if !this.junk_selected.remove(&toggle) {
                                 this.junk_selected.insert(toggle.clone());
                             }
-                            cx.notify();
+                            this.note_open_selection(cx);
                         }))
                         .child(
                             div()
@@ -448,7 +448,7 @@ impl ExplorerApp {
                                     .when(deep_armed, |button| {
                                         button
                                             .bg(rgb(theme::ROSE))
-                                            .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                            .text_color(rgb(0xffffff))
                                             .hover(|style| style.opacity(0.9))
                                     })
                                     .when(!deep_armed, |button| {
@@ -466,7 +466,7 @@ impl ExplorerApp {
                                         icons::TRASH_2,
                                         13.,
                                         if deep_armed {
-                                            theme::ON_FOLDER_ROSE
+                                            0xffffff
                                         } else {
                                             theme::ROSE
                                         },
@@ -485,9 +485,30 @@ impl ExplorerApp {
                         .bg(rgb(theme::FOLDER_ROSE))
                         .px_3()
                         .py_2()
-                        .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::ON_FOLDER_ROSE))
-                        .child("Everything except browser data is selected. Uncheck anything you want to keep, then click Confirm deep clean. This also empties the Recycle Bin."),
+                        .flex()
+                        .items_start()
+                        .gap_2()
+                        .child(icons::icon(icons::SHIELD_ALERT, 14., theme::ON_FOLDER_ROSE))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_UI))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                        .child("Confirm the deep clean"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_META))
+                                        .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                        .opacity(0.85)
+                                        .child("Everything except browser data is selected. Uncheck what you want to keep. This also empties the Recycle Bin."),
+                                ),
+                        ),
                 )
             })            .child(
                 div()
@@ -498,7 +519,7 @@ impl ExplorerApp {
                     .child(
                         ui::pill_button("junk-recommended", "Recommended", icons::CHECK)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.junk_selected = this
+                                let mut recommended: std::collections::HashSet<String> = this
                                     .junk_stats
                                     .iter()
                                     .filter(|(_, path, _)| {
@@ -510,7 +531,11 @@ impl ExplorerApp {
                                     })
                                     .map(|(_, path, _)| path.clone())
                                     .collect();
-                                cx.notify();
+                                if this.recycle_size > 0 {
+                                    recommended.insert(crate::app::RECYCLE_BIN.to_string());
+                                }
+                                this.junk_selected = recommended;
+                                this.note_open_selection(cx);
                             })),
                     )
                     .child(
@@ -518,7 +543,8 @@ impl ExplorerApp {
                             cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.junk_selected =
                                     this.junk_stats.iter().map(|(_, path, _)| path.clone()).collect();
-                                cx.notify();
+                                this.junk_selected.insert(crate::app::RECYCLE_BIN.to_string());
+                                this.note_open_selection(cx);
                             }),
                         ),
                     )
@@ -542,22 +568,6 @@ impl ExplorerApp {
                             }),
                     ),
             );
-        if !self.open_browsers.is_empty() {
-            page = page.child(
-                div()
-                    .flex_none()
-                    .rounded(px(theme::RADIUS_SM))
-                    .bg(rgb(theme::FOLDER_AMBER))
-                    .px_3()
-                    .py_2()
-                    .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::ON_FOLDER_AMBER))
-                    .child(format!(
-                        "{} open - its cache and history are skipped until you close it.",
-                        self.open_browsers.join(" and ")
-                    )),
-            );
-        }
         if let Some(progress) = &self.junk_progress {
             page = page.child(self.cleaning_panel(progress));
         } else if self.junk_scanning && self.junk_stats.is_empty() {
@@ -696,6 +706,33 @@ impl ExplorerApp {
                     )),
             )
     }
+    fn note_open_selection(&mut self, cx: &mut Context<Self>) {
+        if self.open_apps.is_empty() {
+            cx.notify();
+            return;
+        }
+        let mut busy: Vec<&'static str> = self
+            .junk_selected
+            .iter()
+            .filter_map(|path| {
+                self.junk_locations
+                    .iter()
+                    .find(|location| &location.path == path)
+                    .and_then(|location| dfe_vfs::junk_app(&location.id))
+            })
+            .filter(|app| self.open_apps.iter().any(|open| open == app))
+            .collect();
+        busy.sort_unstable();
+        busy.dedup();
+        if !busy.is_empty() {
+            self.notice = Some(format!(
+                "{} is open - close it or its files will be skipped",
+                busy.join(" and ")
+            ));
+        }
+        cx.notify();
+    }
+
     pub(crate) fn deep_clean(&mut self, cx: &mut Context<Self>) {
         if !self.deep_armed {
             let needs_admin = !dfe_vfs::is_elevated()
@@ -718,12 +755,12 @@ impl ExplorerApp {
                     self.junk_locations
                         .iter()
                         .find(|location| &location.path == path)
-                        .map(|location| dfe_vfs::junk_browser(&location.id).is_none())
+                        .map(|location| dfe_vfs::junk_app(&location.id).is_none())
                         .unwrap_or(true)
                 })
                 .map(|(_, path, _)| path.clone())
                 .collect();
-            cx.notify();
+            self.note_open_selection(cx);
             return;
         }
         self.deep_armed = false;

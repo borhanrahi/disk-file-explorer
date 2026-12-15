@@ -30,16 +30,16 @@ impl ExplorerApp {
                     (
                         dfe_vfs::junk_sizes(&locations),
                         dfe_vfs::recycle_bin_size(),
-                        dfe_vfs::running_browsers(),
+                        dfe_vfs::running_apps(),
                     )
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.junk_stats = stats;
                 this.recycle_size = recycle;
-                this.open_browsers = browsers.into_iter().map(str::to_string).collect();
+                this.open_apps = browsers.into_iter().map(str::to_string).collect();
                 if this.junk_selected.is_empty() {
-                    let recommended: std::collections::HashSet<String> = this
+                    let mut recommended: std::collections::HashSet<String> = this
                         .junk_stats
                         .iter()
                         .filter(|(_, path, _)| {
@@ -51,6 +51,9 @@ impl ExplorerApp {
                         })
                         .map(|(_, path, _)| path.clone())
                         .collect();
+                    if this.recycle_size > 0 {
+                        recommended.insert(crate::app::RECYCLE_BIN.to_string());
+                    }
                     this.junk_selected = recommended;
                 }
                 this.junk_scanning = false;
@@ -95,17 +98,17 @@ impl ExplorerApp {
         offer_elevation: bool,
         cx: &mut Context<Self>,
     ) {
-        let open = dfe_vfs::running_browsers();
+        let open = dfe_vfs::running_apps();
         let (locked, locations): (Vec<_>, Vec<_>) = locations
             .into_iter()
             .partition(|location: &dfe_core::Location| {
-                dfe_vfs::junk_browser(&location.id)
+                dfe_vfs::junk_app(&location.id)
                     .map(|browser| open.contains(&browser))
                     .unwrap_or(false)
             });
         let mut locked: Vec<&'static str> = locked
             .iter()
-            .filter_map(|location| dfe_vfs::junk_browser(&location.id))
+            .filter_map(|location| dfe_vfs::junk_app(&location.id))
             .collect();
         locked.sort_unstable();
         locked.dedup();

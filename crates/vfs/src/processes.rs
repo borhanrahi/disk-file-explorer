@@ -49,30 +49,41 @@ pub fn running_processes() -> Vec<String> {
     out
 }
 
-const BROWSERS: [(&str, &str); 4] = [
+const APPS: [(&str, &str); 8] = [
     ("Chrome", "chrome.exe"),
     ("Edge", "msedge.exe"),
     ("Brave", "brave.exe"),
     ("Firefox", "firefox.exe"),
+    ("VS Code", "code.exe"),
+    ("Discord", "discord.exe"),
+    ("Slack", "slack.exe"),
+    ("Teams", "teams.exe"),
 ];
 
-/// Display names of the browsers that are currently running.
-pub fn running_browsers() -> Vec<&'static str> {
+/// Display names of the tracked apps that are currently running.
+pub fn running_apps() -> Vec<&'static str> {
     let processes = running_processes();
-    BROWSERS
+    let mut apps: Vec<&'static str> = APPS
         .iter()
         .filter(|(_, exe)| processes.iter().any(|process| process == exe))
         .map(|(label, _)| *label)
-        .collect()
+        .collect();
+    apps.sort_unstable();
+    apps.dedup();
+    apps
 }
 
-/// The browser a junk location belongs to, if any.
-pub fn junk_browser(id: &str) -> Option<&'static str> {
+/// The app a junk location belongs to, if any.
+pub fn junk_app(id: &str) -> Option<&'static str> {
     match id {
         "browser-chrome" | "trace-chrome-history" => Some("Chrome"),
         "browser-edge" | "trace-edge-history" => Some("Edge"),
         "browser-brave" | "trace-brave-history" => Some("Brave"),
         "browser-firefox" => Some("Firefox"),
+        "discord-cache" => Some("Discord"),
+        "slack-cache" => Some("Slack"),
+        "teams-cache" => Some("Teams"),
+        id if id.starts_with("vscode-") => Some("VS Code"),
         _ => None,
     }
 }
