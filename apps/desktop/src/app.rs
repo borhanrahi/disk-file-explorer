@@ -248,6 +248,8 @@ pub(crate) struct UninstallWizard {
     pub(crate) mode: ScanMode,
     pub(crate) summary: String,
     pub(crate) quarantined: usize,
+    pub(crate) deleted: usize,
+    pub(crate) batch: Option<String>,
     pub(crate) failed: usize,
     pub(crate) bytes: u64,
     pub(crate) scanned: bool,

@@ -135,6 +135,8 @@ impl ExplorerApp {
             mode: self.leftover_mode,
             summary: String::new(),
             quarantined: 0,
+            deleted: 0,
+            batch: None,
             failed: 0,
             bytes: 0,
             scanned: false,
@@ -163,62 +165,54 @@ impl ExplorerApp {
         let Some(wizard) = self.wizard.as_mut() else {
             return;
         };
-        // The interactive string, not the quiet one: vendor /S switches often
-        // return before the files are gone, which reads as "still installed".
-        let Some(command) = wizard.app.uninstall_command(false) else {
+        // Silent first, like Prune: when the vendor offers a quiet switch the
+        // user should not have to click through its own wizard.
+        let Some(command) = wizard.app.uninstall_command(true) else {
             self.notice = Some("No uninstaller is registered for that app".to_string());
             cx.notify();
             return;
         };
         let app = wizard.app.clone();
+        let probe = app.clone();
         wizard.step = UninstallStep::Running;
         self.app_task = Some(cx.spawn(async move |this, cx| {
-            let ok = cx
-                .background_spawn(async move { dfe_vfs::run_uninstaller(&command) })
+            let (ran, gone) = cx
+                .background_spawn(async move {
+                    let ran = dfe_vfs::run_uninstaller(&command);
+                    if !ran {
+                        return (false, false);
+                    }
+                    // The bootstrap can exit before files and keys are gone.
+                    for _ in 0..120 {
+                        if !dfe_vfs::app_is_registered(&probe) {
+                            return (true, true);
+                        }
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                    (true, false)
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.app_task = None;
                 this.refresh_apps(cx);
-                if !ok {
+                if !ran {
                     this.notice = Some(format!(
                         "{}'s uninstaller did not finish cleanly",
                         app.name
                     ));
                 }
-                if app_still_installed(this, &app) {
-                    if let Some(wizard) = this.wizard.as_mut() {
-                        wizard.step = UninstallStep::StillInstalled;
-                    }
-                    // Bootstrappers exit while their real window is still open.
-                    this.wizard_recheck(app, cx);
-                } else {
+                if gone || !app_still_installed(this, &app) {
                     this.wizard_after_uninstall(cx);
+                    return;
+                }
+                if let Some(wizard) = this.wizard.as_mut() {
+                    wizard.step = UninstallStep::StillInstalled;
                 }
                 cx.notify();
             })
             .ok();
         }));
         cx.notify();
-    }
-
-    /// Wait for a slow uninstaller, then continue once the app is really gone.
-    fn wizard_recheck(&mut self, app: InstalledApp, cx: &mut Context<Self>) {
-        self.app_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_secs(4)).await;
-            this.update(cx, |this, cx| {
-                this.app_task = None;
-                this.refresh_apps(cx);
-                if app_still_installed(this, &app) {
-                    if let Some(wizard) = this.wizard.as_mut() {
-                        wizard.step = UninstallStep::StillInstalled;
-                    }
-                } else {
-                    this.wizard_after_uninstall(cx);
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
     }
 
     fn wizard_after_uninstall(&mut self, cx: &mut Context<Self>) {
@@ -287,7 +281,7 @@ impl ExplorerApp {
                     })
                     .unwrap_or(false);
                 if auto_remove {
-                    this.wizard_quarantine(cx);
+                    this.wizard_remove(false, cx);
                     return;
                 }
                 cx.notify();
@@ -297,7 +291,7 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    fn wizard_quarantine(&mut self, cx: &mut Context<Self>) {
+    fn wizard_remove(&mut self, permanent: bool, cx: &mut Context<Self>) {
         let Some(report) = self.leftover.clone() else {
             self.close_wizard(cx);
             return;
@@ -315,7 +309,7 @@ impl ExplorerApp {
         let bytes: u64 = chosen.iter().map(|item| item.size).sum();
         self.leftover_deleting = true;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let (moved, failed) = cx
+            let (moved, failed, batch) = cx
                 .background_spawn(async move {
                     use dfe_vfs::quarantine::{QuarantineItem, QuarantineKind};
 
@@ -336,8 +330,20 @@ impl ExplorerApp {
                         }
                     }
                     match dfe_vfs::quarantine::quarantine(&items) {
-                        Ok(batch) => (batch.items, Vec::new()),
-                        Err(error) => (0, vec![error]),
+                        Ok(batch) => {
+                            let id = batch.id.clone();
+                            if permanent {
+                                // Quarantine first, then throw the batch away:
+                                // a failed delete leaves a restorable batch.
+                                match dfe_vfs::quarantine::delete_batch(&id) {
+                                    Ok(()) => (batch.items, Vec::new(), None),
+                                    Err(error) => (batch.items, vec![error], Some(id)),
+                                }
+                            } else {
+                                (batch.items, Vec::new(), Some(id))
+                            }
+                        }
+                        Err(error) => (0, vec![error], None),
                     }
                 })
                 .await;
@@ -345,7 +351,7 @@ impl ExplorerApp {
                 this.leftover_deleting = false;
                 this.leftover_task = None;
                 this.quarantine_batches = dfe_vfs::quarantine::list_batches();
-                this.wizard_after_removal(moved, failed.len(), bytes, cx);
+                this.wizard_after_removal(moved, failed.len(), bytes, permanent, batch, cx);
             })
             .ok();
         }));
@@ -357,20 +363,34 @@ impl ExplorerApp {
         moved: usize,
         failed: usize,
         bytes: u64,
+        permanent: bool,
+        batch: Option<String>,
         cx: &mut Context<Self>,
     ) {
         self.leftover = None;
         self.leftover_selected.clear();
+        let deleted = if permanent && failed == 0 { moved } else { 0 };
+        let quarantined = moved.saturating_sub(deleted);
         if let Some(wizard) = self.wizard.as_mut() {
             wizard.step = UninstallStep::Done;
-            wizard.quarantined = moved;
+            wizard.deleted = deleted;
+            wizard.quarantined = quarantined;
+            wizard.batch = batch;
             wizard.failed = failed;
             wizard.bytes = bytes;
         }
         self.notice = Some(match (moved, failed) {
+            (0, 0) if permanent => "Nothing was deleted".to_string(),
             (0, 0) => "Nothing was quarantined".to_string(),
+            (0, failed) if permanent => {
+                format!("{failed} item(s) could not be deleted")
+            }
             (0, failed) => format!("{failed} item(s) could not be moved to Quarantine"),
+            (moved, 0) if permanent => format!("{moved} item(s) deleted permanently"),
             (moved, 0) => format!("{moved} item(s) moved to Quarantine"),
+            (moved, failed) if permanent => {
+                format!("{moved} item(s) deleted · {failed} left in Quarantine")
+            }
             (moved, failed) => {
                 format!("{moved} item(s) moved to Quarantine · {failed} failed")
             }
@@ -387,7 +407,27 @@ impl ExplorerApp {
                     self.force_remove_app(app.id, cx);
                 }
             }
-            WizardAction::Quarantine => self.wizard_quarantine(cx),
+            WizardAction::Quarantine => self.wizard_remove(false, cx),
+            WizardAction::Delete => self.wizard_remove(true, cx),
+            WizardAction::DeleteBatch => {
+                let id = self.wizard.as_ref().and_then(|wizard| wizard.batch.clone());
+                if let Some(id) = id {
+                    let message = match dfe_vfs::quarantine::delete_batch(&id) {
+                        Ok(()) => {
+                            if let Some(wizard) = self.wizard.as_mut() {
+                                wizard.deleted = wizard.quarantined;
+                                wizard.quarantined = 0;
+                                wizard.batch = None;
+                            }
+                            "Quarantined items deleted - space freed".to_string()
+                        }
+                        Err(error) => format!("Could not delete the batch: {error}"),
+                    };
+                    self.notice = Some(message);
+                    self.quarantine_batches = dfe_vfs::quarantine::list_batches();
+                    cx.notify();
+                }
+            }
             WizardAction::Scan => {
                 if let Some(wizard) = self.wizard.as_mut() {
                     wizard.step = UninstallStep::Review;
@@ -1163,6 +1203,19 @@ impl ExplorerApp {
             WizardAction::Close,
             cx,
         );
+        let delete = self.wizard_button(
+            "wizard-delete",
+            if deleting {
+                "Deleting…".to_string()
+            } else {
+                format!("Delete selected ({selected_count})")
+            },
+            icons::TRASH_2,
+            false,
+            selected_count > 0 && !deleting && !scanning,
+            WizardAction::Delete,
+            cx,
+        );
         let quarantine = self.wizard_button(
             "wizard-quarantine",
             if deleting {
@@ -1170,7 +1223,7 @@ impl ExplorerApp {
             } else {
                 format!("Quarantine selected ({selected_count})")
             },
-            icons::TRASH_2,
+            icons::SHIELD_ALERT,
             true,
             selected_count > 0 && !deleting && !scanning,
             WizardAction::Quarantine,
@@ -1185,6 +1238,7 @@ impl ExplorerApp {
                 .child(select)
                 .child(div().flex_1())
                 .child(skip)
+                .child(delete)
                 .child(quarantine),
         )
     }
@@ -1256,18 +1310,19 @@ impl ExplorerApp {
     }
 
     fn wizard_done(&mut self, app: &InstalledApp, cx: &mut Context<Self>) -> Div {
-        let (quarantined, failed, bytes, scanned) = self
+        let (quarantined, deleted, failed, bytes, scanned) = self
             .wizard
             .as_ref()
             .map(|wizard| {
                 (
                     wizard.quarantined,
+                    wizard.deleted,
                     wizard.failed,
                     wizard.bytes,
                     wizard.scanned,
                 )
             })
-            .unwrap_or((0, 0, 0, false));
+            .unwrap_or((0, 0, 0, 0, false));
         let scan = self.wizard_button(
             "wizard-done-scan",
             "Scan leftovers".to_string(),
@@ -1275,6 +1330,15 @@ impl ExplorerApp {
             false,
             scanned == false,
             WizardAction::Scan,
+            cx,
+        );
+        let purge = self.wizard_button(
+            "wizard-purge",
+            "Delete quarantined items".to_string(),
+            icons::TRASH_2,
+            false,
+            quarantined > 0,
+            WizardAction::DeleteBatch,
             cx,
         );
         let done = self.wizard_button(
@@ -1320,7 +1384,18 @@ impl ExplorerApp {
                         .text_size(px(theme::FONT_META))
                         .text_color(rgb(theme::MUTED))
                         .child(format!(
-                            "{quarantined} item(s) · {} moved to Quarantine. Restore them any time from the Uninstaller page.",
+                            "{quarantined} item(s) · {} moved to Quarantine. They still use disk space until the batch is deleted.",
+                            format_bytes(bytes)
+                        )),
+                )
+            })
+            .when(deleted > 0, |column| {
+                column.child(
+                    div()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format!(
+                            "{deleted} item(s) · {} deleted permanently.",
                             format_bytes(bytes)
                         )),
                 )
@@ -1354,6 +1429,7 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .child(div().flex_1())
+                    .child(purge)
                     .child(scan)
                     .child(done),
             )
@@ -2821,6 +2897,8 @@ enum WizardAction {
     Close,
     ForceRemove,
     Quarantine,
+    Delete,
+    DeleteBatch,
     Scan,
     CheckAgain,
     SelectAll,

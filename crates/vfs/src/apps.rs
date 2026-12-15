@@ -92,11 +92,49 @@ pub fn uninstall_registry_key(app: &InstalledApp) -> Option<String> {
     is_registry.then(|| app.id.clone())
 }
 
+/// Cheap check used while a vendor uninstaller runs: is this app still listed?
+#[cfg(windows)]
+pub fn app_is_registered(app: &InstalledApp) -> bool {
+    if let Some(key) = uninstall_registry_key(app) {
+        return registry_key_exists(&key);
+    }
+    app.install_location
+        .as_deref()
+        .map(|location| !location.trim().is_empty() && std::path::Path::new(location).exists())
+        .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn registry_key_exists(key: &str) -> bool {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    if let Some(path) = key.strip_prefix("HKLM\\") {
+        RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey(path)
+            .is_ok()
+    } else if let Some(path) = key.strip_prefix("HKCU\\") {
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(path)
+            .is_ok()
+    } else {
+        false
+    }
+}
+
+#[cfg(not(windows))]
+pub fn app_is_registered(app: &InstalledApp) -> bool {
+    app.install_location
+        .as_deref()
+        .map(std::path::Path::new)
+        .map(std::path::Path::exists)
+        .unwrap_or(false)
+}
+
 /// Run an app's uninstall command. Windows may demand administrator rights
 /// (error 740): relaunch it elevated, the way Add/Remove Programs would.
 #[cfg(windows)]
-pub fn run_uninstaller(command: &str) -> bool {
-    let Some((program, args)) = dfe_core::split_uninstall_command(command) else {
+pub fn run_uninstaller(command: &str) -> bool {    let Some((program, args)) = dfe_core::split_uninstall_command(command) else {
         return false;
     };
     match std::process::Command::new(&program).args(&args).status() {
