@@ -44,6 +44,7 @@ impl ExplorerApp {
             + if bin_selected { 1 } else { 0 };
         let scanning = self.junk_scanning;
         let deep_armed = self.deep_armed;
+        let elevated = dfe_vfs::is_elevated();
 
         let mut list = div()
             .id("junk-scroll")
@@ -389,6 +390,31 @@ impl ExplorerApp {
                             .items_center()
                             .gap_2()
                             .flex_none()
+                            .when(!elevated, |row| {
+                                row.child(
+                                    div()
+                                        .id("junk-admin")
+                                        .h(px(28.))
+                                        .px_3()
+                                        .rounded_full()
+                                        .border_1()
+                                        .border_color(rgba((theme::ACCENT << 8) | 0x66))
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .text_size(px(theme::FONT_UI))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(theme::ACCENT))
+                                        .cursor_pointer()
+                                        .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                                        .active(|style| style.opacity(0.8))
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.restart_elevated(cx)
+                                        }))
+                                        .child(icons::icon(icons::SHIELD_ALERT, 13., theme::ACCENT))
+                                        .child("Run as administrator"),
+                                )
+                            })
                             .child(
                                 ui::pill_button("junk-analyze", "Analyze", icons::ROTATE_CW).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| {

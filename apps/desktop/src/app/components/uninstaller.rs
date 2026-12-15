@@ -2592,6 +2592,7 @@ impl ExplorerApp {
 
     pub(crate) fn uninstaller_view(&mut self, cx: &mut Context<Self>) -> Div {
         let apps = self.filtered_apps();
+        let elevated = dfe_vfs::is_elevated();
         let shown = apps.len();
         let mut list = div()
             .id("apps-scroll")
@@ -2671,6 +2672,31 @@ impl ExplorerApp {
                             .items_center()
                             .gap_2()
                             .flex_none()
+                            .when(!elevated, |row| {
+                                row.child(
+                                    div()
+                                        .id("apps-admin")
+                                        .h(px(28.))
+                                        .px_3()
+                                        .rounded_full()
+                                        .border_1()
+                                        .border_color(rgba((theme::ACCENT << 8) | 0x66))
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .text_size(px(theme::FONT_UI))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(theme::ACCENT))
+                                        .cursor_pointer()
+                                        .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                                        .active(|style| style.opacity(0.8))
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.restart_elevated(cx)
+                                        }))
+                                        .child(icons::icon(icons::SHIELD_ALERT, 13., theme::ACCENT))
+                                        .child("Run as administrator"),
+                                )
+                            })
                             .when(self.apps_tab == AppsTab::Startup, |row| {
                                 row.child(
                                     ui::pill_button("startup-refresh", "Refresh", icons::ROTATE_CW)
