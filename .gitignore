@@ -1,6 +1,9 @@
 # Local notes & specs (kept on disk, out of the repo)
 /docs/
 
+# Cloned reference repos (MIT sources kept for reading, never committed)
+/_ref/
+
 # Local agent skills
 /d3motion-pro/
 
