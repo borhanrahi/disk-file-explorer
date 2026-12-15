@@ -5,15 +5,57 @@ use dfe_vfs::{delete_registry_key, scan_leftovers};
 use gpui::{
     Animation, AnimationExt,
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, millis, prelude::*, px, rgb, rgba,
+    Styled, div, millis, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AppChip, AppsTab, ExplorerApp};
+use crate::app::{AppChip, AppPage, AppsTab, ExplorerApp};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
 
 impl ExplorerApp {
+    pub(crate) fn open_uninstaller(&mut self, cx: &mut Context<Self>) {
+        self.set_page(AppPage::Uninstaller, cx);
+        self.ensure_apps();
+        if cfg!(windows) && !dfe_vfs::is_elevated() && !self.elevate_asked {
+            self.elevate_asked = true;
+            self.elevate_prompt = true;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn leftover_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("leftover-modal")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.app_active = None;
+                this.inspect_target = None;
+                this.leftover = None;
+                this.leftover_scanning = false;
+                this.confirm_registry = false;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .id("leftover-modal-panel")
+                    .w(px(760.))
+                    .max_h(relative(0.86))
+                    .overflow_y_scroll()
+                    .rounded(px(theme::RADIUS_XL))
+                    .shadow_lg()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(self.active_app_details(cx)),
+            )
+    }
+
     pub(crate) fn inspect_app(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
@@ -1305,12 +1347,7 @@ impl ExplorerApp {
         if self.apps_tab == AppsTab::Startup {
             page = page.child(self.startup_list(cx));
         } else {
-            page = page
-                .child(self.app_chip_row(cx))
-                .child(list)
-                .when(self.app_active.is_some(), |view| {
-                    view.child(self.active_app_details(cx))
-                });
+            page = page.child(self.app_chip_row(cx)).child(list);
         }
         page
     }

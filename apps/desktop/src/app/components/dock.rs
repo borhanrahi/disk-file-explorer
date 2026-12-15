@@ -149,7 +149,7 @@ impl ExplorerApp {
                             self.page == AppPage::Uninstaller,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.set_page(AppPage::Uninstaller, cx);
+                            this.open_uninstaller(cx);
                         })),
                     ),
             )

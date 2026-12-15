@@ -312,6 +312,7 @@ impl ExplorerApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let args: Vec<String> = std::env::args().collect();
         let junk_cleaner = args.iter().any(|arg| arg == "--junk-cleaner");
+        let uninstaller = args.iter().any(|arg| arg == "--uninstaller");
         let analyzer_target = args
             .iter()
             .position(|arg| arg == "--disk-analyzer")
@@ -411,6 +412,8 @@ impl ExplorerApp {
         // Relaunched with elevation: land back on the page that asked for it.
         if junk_cleaner {
             app.open_junk_cleaner(cx);
+        } else if uninstaller {
+            app.open_uninstaller(cx);
         } else if let Some(target) = analyzer_target {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
@@ -1417,6 +1420,10 @@ impl Render for ExplorerApp {
             .when(self.palette_open, |root| {
                 root.child(deferred(self.palette(cx)))
             })
+            .when(
+                self.app_active.is_some() && self.page == AppPage::Uninstaller,
+                |root| root.child(deferred(self.leftover_modal(cx))),
+            )
     }
 }
 

@@ -117,7 +117,7 @@ impl ExplorerApp {
                 NavAction::Storage => this.open_storage(cx),
                 NavAction::JunkCleaner => this.open_junk_cleaner(cx),
                 NavAction::Media => this.open_quick_look(cx),
-                NavAction::Uninstaller => this.set_page(AppPage::Uninstaller, cx),
+                NavAction::Uninstaller => this.open_uninstaller(cx),
             }))
             .child(icons::icon(
                 icon,

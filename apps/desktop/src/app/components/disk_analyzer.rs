@@ -203,6 +203,7 @@ impl ExplorerApp {
     /// drive without admin rights.
     pub(crate) fn elevate_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let junk = self.page == AppPage::JunkCleaner;
+        let uninstaller = self.page == AppPage::Uninstaller;
         div()
             .id("elevate-scrim")
             .absolute()
@@ -255,11 +256,11 @@ impl ExplorerApp {
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT))
-                                    .child(if junk {
-                                    "Restart with administrator rights?"
-                                } else {
-                                    "Read this drive with $MFT?"
-                                }),
+                                    .child(if junk || uninstaller {
+                                        "Restart with administrator rights?"
+                                    } else {
+                                        "Read this drive with $MFT?"
+                                    }),
                             ),
                     )
                     .child(
@@ -268,6 +269,8 @@ impl ExplorerApp {
                             .text_color(rgb(theme::MUTED))
                             .child(if junk {
                                 "Some cleanup targets are protected: Windows update cache, logs, Prefetch, Windows.old and Defender leftovers. Administrator rights let the Junk Cleaner remove them; the app reopens on the same page."
+                            } else if uninstaller {
+                                "Some leftovers live in protected places: registry keys under HKLM, Program Files and other users AppData. Administrator rights let the Deep Uninstaller remove them; the app reopens on the same page."
                             } else {
                                 "The analyzer can read the NTFS Master File Table directly: every file, hidden and system ones included, in seconds. That needs administrator rights."
                             }),
@@ -277,10 +280,12 @@ impl ExplorerApp {
                             .text_size(px(theme::FONT_TINY))
                             .text_color(rgb(theme::FAINT))
                             .child(if junk {
-                                        "Without them those protected items are skipped."
-                                    } else {
-                                        "Without them the drive is walked folder by folder - slower, and protected system files are skipped."
-                                    }),
+                                "Without them those protected items are skipped."
+                            } else if uninstaller {
+                                "Without them those protected leftovers are skipped."
+                            } else {
+                                "Without them the drive is walked folder by folder - slower, and protected system files are skipped."
+                            }),
                     )
                     .child(
                         div()
@@ -314,6 +319,7 @@ impl ExplorerApp {
 
     fn restart_elevated(&mut self, cx: &mut Context<Self>) {
         let junk_cleaner = self.page == AppPage::JunkCleaner;
+        let uninstaller = self.page == AppPage::Uninstaller;
         let target = shell_argument(&self.current_path());
         self.elevate_prompt = false;
         self.notice = Some("Requesting administrator rights\u{2026}".to_string());
@@ -324,6 +330,8 @@ impl ExplorerApp {
                 .background_spawn(async move {
                     if junk_cleaner {
                         dfe_vfs::relaunch_elevated(&["--junk-cleaner"])
+                    } else if uninstaller {
+                        dfe_vfs::relaunch_elevated(&["--uninstaller"])
                     } else {
                         dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target])
                     }
