@@ -113,6 +113,32 @@ impl CleanProgress {
     }
 }
 
+/// Folders nothing may be removed from, whatever a rule says. Lowercase
+/// substrings of a forward-slashed path.
+const PROTECTED: [&str; 8] = [
+    "/system volume information/",
+    "/$recycle.bin/",
+    "/windows/system32/",
+    "/windows/servicing/",
+    "/windows/winsxs/",
+    "/windows/security/",
+    "/windows/installer/",
+    "/config.msi/",
+];
+
+/// Files touched within this window are left alone: something may be using
+/// them, and deleting a cache that is being written helps nobody.
+const AGE_GUARD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// True when `path` sits inside a folder no cleaner may touch.
+pub fn is_protected(path: &Path) -> bool {
+    let normalized = format!(
+        "/{}/",
+        path.to_string_lossy().replace('\\', "/").to_lowercase()
+    );
+    PROTECTED.iter().any(|pattern| normalized.contains(pattern))
+}
+
 /// Delete the contents of the junk folders (the folders themselves stay) and
 /// return the bytes actually freed. Locked files are skipped.
 pub fn clean_junk(locations: &[Location]) -> u64 {
@@ -125,17 +151,11 @@ pub fn clean_junk_with_progress(locations: &[Location], progress: &CleanProgress
     let mut freed = 0u64;
     for location in locations {
         let path = Path::new(&location.path);
+        if is_protected(path) {
+            continue;
+        }
         if path.is_file() {
-            let size = std::fs::metadata(path)
-                .map(|metadata| metadata.len())
-                .unwrap_or(0);
-            if remove_entry(path) {
-                freed = freed.saturating_add(size);
-                progress.freed.fetch_add(size, Ordering::Relaxed);
-                progress.removed.fetch_add(1, Ordering::Relaxed);
-            } else {
-                progress.failed.fetch_add(1, Ordering::Relaxed);
-            }
+            freed = freed.saturating_add(remove_old(path, progress));
             continue;
         }
         if !path.is_dir() {
@@ -147,58 +167,78 @@ pub fn clean_junk_with_progress(locations: &[Location], progress: &CleanProgress
         };
         for entry in read_dir.flatten() {
             let entry_path = entry.path();
-            let size = if entry_path.is_dir() {
-                dir_size(&entry_path)
-            } else {
-                entry.metadata().map(|metadata| metadata.len()).unwrap_or(0)
-            };
-            if remove_entry(&entry_path) {
-                freed = freed.saturating_add(size);
-                progress.freed.fetch_add(size, Ordering::Relaxed);
-                progress.removed.fetch_add(1, Ordering::Relaxed);
-            } else {
-                progress.failed.fetch_add(1, Ordering::Relaxed);
+            if is_protected(&entry_path) {
+                continue;
             }
+            freed = freed.saturating_add(remove_old(&entry_path, progress));
         }
     }
     progress.finished.store(true, Ordering::Relaxed);
     freed
 }
 
-/// Remove a file or a tree, clearing the read-only bit and keeping going when a
-/// single locked child cannot be deleted.
-fn remove_entry(path: &Path) -> bool {
+/// Remove files older than the age guard under `path`, keeping recent ones
+/// (something may be using them). Returns the bytes really freed; read-only
+/// files get their bit cleared and a retry.
+fn remove_old(path: &Path, progress: &CleanProgress) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
-        return false;
+        progress.failed.fetch_add(1, Ordering::Relaxed);
+        return 0;
     };
     if metadata.file_type().is_symlink() {
-        return std::fs::remove_file(path)
+        let removed = std::fs::remove_file(path)
             .or_else(|_| std::fs::remove_dir(path))
             .is_ok();
+        if removed {
+            progress.removed.fetch_add(1, Ordering::Relaxed);
+        } else {
+            progress.failed.fetch_add(1, Ordering::Relaxed);
+        }
+        return 0;
     }
     if metadata.is_dir() {
-        let mut clean = true;
+        let mut freed = 0u64;
         if let Ok(read_dir) = std::fs::read_dir(path) {
             for entry in read_dir.flatten() {
-                if !remove_entry(&entry.path()) {
-                    clean = false;
+                let child = entry.path();
+                if is_protected(&child) {
+                    continue;
                 }
+                freed = freed.saturating_add(remove_old(&child, progress));
             }
         }
-        let removed = std::fs::remove_dir(path).is_ok();
-        removed && clean
-    } else {
-        if std::fs::remove_file(path).is_ok() {
-            return true;
-        }
+        // Only succeeds once nothing recent or locked is left inside.
+        let _ = std::fs::remove_dir(path);
+        return freed;
+    }
+    if is_recent(&metadata) {
+        return 0;
+    }
+    let size = metadata.len();
+    if std::fs::remove_file(path).is_err() {
         let mut permissions = metadata.permissions();
         if permissions.readonly() {
             #[allow(clippy::permissions_set_readonly_false)]
             permissions.set_readonly(false);
             let _ = std::fs::set_permissions(path, permissions);
         }
-        std::fs::remove_file(path).is_ok()
+        if std::fs::remove_file(path).is_err() {
+            progress.failed.fetch_add(1, Ordering::Relaxed);
+            return 0;
+        }
     }
+    progress.freed.fetch_add(size, Ordering::Relaxed);
+    progress.removed.fetch_add(1, Ordering::Relaxed);
+    size
+}
+
+fn is_recent(metadata: &std::fs::Metadata) -> bool {
+    metadata
+        .modified()
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .map(|age| age < AGE_GUARD)
+        .unwrap_or(false)
 }
 
 /// Empty the Windows Recycle Bin without a confirmation dialog.
@@ -381,12 +421,50 @@ mod tests {
     }
 
     #[test]
+    fn recently_touched_junk_is_left_alone() {
+        let root = scratch("guard");
+        let junk = root.join("junk");
+        std::fs::create_dir_all(&junk).unwrap();
+        std::fs::write(junk.join("fresh.bin"), vec![0u8; 10]).unwrap();
+        let location = Location {
+            id: "junk".to_string(),
+            label: "Junk".to_string(),
+            path: junk.to_string_lossy().to_string(),
+            kind: "junk".to_string(),
+        };
+
+        let freed = clean_junk(std::slice::from_ref(&location));
+
+        assert_eq!(freed, 0);
+        assert!(junk.join("fresh.bin").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn protected_folders_are_never_cleaned() {
+        assert!(is_protected(Path::new(r"C:\Windows\WinSxS\tmp")));
+        assert!(is_protected(Path::new(r"C:\$Recycle.Bin\S-1-5")));
+        assert!(is_protected(Path::new(
+            r"D:\System Volume Information\tracking.log"
+        )));
+        assert!(!is_protected(Path::new(
+            r"C:\Users\me\AppData\Local\Temp"
+        )));
+    }
+
+    #[test]
     fn junk_sizes_and_clean_respect_the_folder() {
         let root = scratch("junk");
         let junk = root.join("junk");
         std::fs::create_dir_all(junk.join("nested")).unwrap();
         std::fs::write(junk.join("nested").join("a.bin"), vec![0u8; 100]).unwrap();
         std::fs::write(junk.join("b.bin"), vec![0u8; 50]).unwrap();
+        // Older than the age guard, or the cleaner would leave them alone.
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
+        for file in [junk.join("nested").join("a.bin"), junk.join("b.bin")] {
+            let handle = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+            handle.set_modified(old).unwrap();
+        }
         let location = Location {
             id: "junk".to_string(),
             label: "Junk".to_string(),
@@ -417,6 +495,12 @@ mod tests {
         std::fs::create_dir_all(cache.join("nested")).unwrap();
         std::fs::write(cache.join("a.bin"), b"12345").unwrap();
         std::fs::write(cache.join("nested").join("b.bin"), b"123").unwrap();
+        // Older than the age guard, or the cleaner would leave them alone.
+        let old = SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
+        for file in [cache.join("a.bin"), cache.join("nested").join("b.bin")] {
+            let handle = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+            handle.set_modified(old).unwrap();
+        }
         let mut permissions = std::fs::metadata(cache.join("a.bin"))
             .unwrap()
             .permissions();
