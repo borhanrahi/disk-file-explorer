@@ -61,6 +61,8 @@ pub struct ScanResult {
     pub total: u64,
     /// Sum of allocated bytes when the source measured them, else 0.
     pub allocated: u64,
+    /// The volume's own used-space figure from `$Bitmap`, when read.
+    pub volume_used: Option<u64>,
     pub errors: u64,
     pub truncated: bool,
     /// Folders the process was not allowed to read, e.g. system-protected ones.
@@ -106,6 +108,7 @@ fn scan_tree(path: &str) -> ScanResult {
     ScanResult {
         total: root.size,
         allocated: 0,
+        volume_used: None,
         root,
         files: scanner.files,
         dirs: scanner.dirs,

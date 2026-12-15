@@ -532,9 +532,12 @@ impl ExplorerApp {
         let (allocated_detail, allocated_value) = match drive {
             Some(drive) if drive.total_bytes > 0 => (
                 format!(
-                    "{:.0}% of {}",
+                    "{:.0}% of {}{}",
                     measured as f32 / drive.total_bytes as f32 * 100.,
-                    format_bytes(drive.total_bytes)
+                    format_bytes(drive.total_bytes),
+                    scan.volume_used
+                        .map(|used| format!(" \u{b7} {} used", format_bytes(used)))
+                        .unwrap_or_default()
                 ),
                 format_bytes(measured),
             ),

@@ -21,6 +21,9 @@ const MAX_DEPTH: usize = 256;
 const MAX_CHILDREN: usize = 128;
 const MAX_LARGEST_FILES: usize = 64;
 
+/// The record holding `$Bitmap`, NTFS's one-bit-per-cluster in-use map.
+const BITMAP_RECORD: usize = 6;
+
 #[derive(Clone, Copy, Debug)]
 struct BootInfo {
     bytes_per_sector: u32,
@@ -70,8 +73,8 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
     if !apply_fixups(&mut first, info.bytes_per_sector as usize) {
         return None;
     }
-    let (data_size, extents) = mft_data(&first)?;
-    let mut records = parse_extents(
+    let (data_size, extents) = data_attribute(&first)?;
+    let (mut records, bitmap) = parse_extents(
         &mut volume,
         info.cluster_size(),
         &extents,
@@ -81,6 +84,14 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
     merge_extensions(&mut records);
 
     let mut result = build_result(&records, started.elapsed(), &drive)?;
+    if let Some((bitmap_size, bitmap_extents)) = bitmap {
+        result.volume_used = read_bitmap_used(
+            &mut volume,
+            info.cluster_size(),
+            &bitmap_extents,
+            bitmap_size,
+        );
+    }
     result.journal = journal;
     Some(result)
 }
@@ -232,7 +243,7 @@ fn apply_fixups(bytes: &mut [u8], sector_size: usize) -> bool {
 }
 
 /// The `$DATA` attribute of the `$MFT` itself: total size and cluster runs.
-fn mft_data(record: &[u8]) -> Option<(u64, Vec<(u64, u64)>)> {
+fn data_attribute(record: &[u8]) -> Option<(u64, Vec<(u64, u64)>)> {
     let attr_offset = usize::from(u16::from_le_bytes([record[0x14], record[0x15]]));
     let mut offset = attr_offset;
     while offset + 8 <= record.len() {
@@ -305,9 +316,10 @@ fn parse_extents(
     extents: &[(u64, u64)],
     data_size: u64,
     sector_size: usize,
-) -> Option<Vec<Option<Record>>> {
+) -> Option<(Vec<Option<Record>>, Option<(u64, Vec<(u64, u64)>)>)> {
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<u8>>(4);
     let mut records: Vec<Option<Record>> = Vec::new();
+    let mut bitmap = None;
     let mut failed = false;
     std::thread::scope(|scope| {
         scope.spawn(move || {
@@ -340,6 +352,10 @@ fn parse_extents(
             }
         });
         for mut chunk in receiver {
+            // Where $Bitmap would be in this chunk, if anywhere.
+            let bitmap_slot = BITMAP_RECORD
+                .checked_sub(records.len())
+                .filter(|offset| *offset < chunk.len() / MFT_RECORD_SIZE);
             let parsed: Vec<Option<Record>> = chunk
                 .par_chunks_mut(MFT_RECORD_SIZE)
                 .map(|record| {
@@ -353,13 +369,53 @@ fn parse_extents(
                 })
                 .collect();
             records.extend(parsed);
+            // The chunk was fixed up in place: $Bitmap's $DATA runlist can be
+            // read straight from it.
+            if let Some(offset) = bitmap_slot {
+                let start = offset * MFT_RECORD_SIZE;
+                bitmap = data_attribute(&chunk[start..start + MFT_RECORD_SIZE]);
+            }
         }
         failed = records.is_empty();
     });
     if failed {
         return None;
     }
-    Some(records)
+    Some((records, bitmap))
+}
+
+/// The volume's used space, from NTFS's one-bit-per-cluster `$Bitmap`.
+fn read_bitmap_used(
+    volume: &mut File,
+    cluster_size: u64,
+    extents: &[(u64, u64)],
+    data_size: u64,
+) -> Option<u64> {
+    const MAX_BITMAP_BYTES: u64 = 128 * 1024 * 1024;
+    let cap = data_size.min(MAX_BITMAP_BYTES);
+    let mut used_clusters = 0u64;
+    let mut read_total = 0u64;
+    for (lcn, count) in extents {
+        if read_total >= cap {
+            break;
+        }
+        volume
+            .seek(SeekFrom::Start(lcn.saturating_mul(cluster_size)))
+            .ok()?;
+        let mut remaining = count.saturating_mul(cluster_size);
+        while remaining > 0 && read_total < cap {
+            let want = remaining.min(4 * 1024 * 1024).min(cap - read_total) as usize;
+            let mut chunk = vec![0u8; want];
+            volume.read_exact(&mut chunk).ok()?;
+            used_clusters += chunk
+                .iter()
+                .map(|byte| u64::from(byte.count_ones()))
+                .sum::<u64>();
+            read_total += want as u64;
+            remaining -= want as u64;
+        }
+    }
+    Some(used_clusters.saturating_mul(cluster_size))
 }
 
 fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
@@ -611,6 +667,7 @@ fn build_result(
     Some(ScanResult {
         total: root.size,
         allocated: root.allocated,
+        volume_used: None,
         root,
         files: totals.files,
         dirs: totals.dirs,
@@ -912,7 +969,7 @@ mod tests {
         record[offset + 0x42] = 0x04;
         record[offset + 0x43] = 0x00;
         record[offset + 0x44..offset + 0x48].copy_from_slice(&0xffff_ffffu32.to_le_bytes());
-        let (size, extents) = mft_data(&record).unwrap();
+        let (size, extents) = data_attribute(&record).unwrap();
         assert_eq!(size, 8192);
         assert_eq!(extents, vec![(4, 2)]);
     }

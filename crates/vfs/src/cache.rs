@@ -117,6 +117,9 @@ fn encode(result: &ScanResult) -> String {
     text.push_str(&format!("root\t{}\n", escape(&result.root.path)));
     text.push_str(&format!("total\t{}\n", result.total));
     text.push_str(&format!("allocated\t{}\n", result.allocated));
+    if let Some(used) = result.volume_used {
+        text.push_str(&format!("volume_used\t{used}\n"));
+    }
     text.push_str(&format!("files\t{}\n", result.files));
     text.push_str(&format!("dirs\t{}\n", result.dirs));
     text.push_str(&format!("truncated\t{}\n", u8::from(result.truncated)));
@@ -192,6 +195,7 @@ fn decode(text: &str) -> Option<ScanResult> {
     let mut truncated = false;
     let mut scan_ms = 0u64;
     let mut journal = None;
+    let mut volume_used = None;
     let mut raws: Vec<RawNode> = Vec::new();
     let mut extensions = Vec::new();
     let mut largest = Vec::new();
@@ -213,6 +217,7 @@ fn decode(text: &str) -> Option<ScanResult> {
                     next_usn: parts.next()?.parse().ok()?,
                 })
             }
+            "volume_used" => volume_used = Some(parts.next()?.parse().ok()?),
             "node" => raws.push(RawNode {
                 parent: parts.next()?.parse().ok()?,
                 size: parts.next()?.parse().ok()?,
@@ -284,6 +289,7 @@ fn decode(text: &str) -> Option<ScanResult> {
     Some(ScanResult {
         total,
         allocated,
+        volume_used,
         root,
         files,
         dirs,
