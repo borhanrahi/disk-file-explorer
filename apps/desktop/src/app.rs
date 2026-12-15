@@ -284,6 +284,7 @@ pub struct ExplorerApp {
     app_active: Option<String>,
     app_task: Option<Task<()>>,
     leftover: Option<LeftoverReport>,
+    inspect_target: Option<InstalledApp>,
     leftover_scanning: bool,
     leftover_task: Option<Task<()>>,
     leftover_selected: HashSet<String>,
@@ -383,6 +384,7 @@ impl ExplorerApp {
             app_active: None,
             app_task: None,
             leftover: None,
+            inspect_target: None,
             leftover_scanning: false,
             leftover_task: None,
             leftover_selected: HashSet::new(),
@@ -1159,14 +1161,14 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
-        let commands: Vec<String> = ids
+        let targets: Vec<InstalledApp> = ids
             .iter()
-            .filter_map(|id| {
-                self.apps
-                    .iter()
-                    .find(|app| &app.id == id)
-                    .and_then(|app| app.uninstall_command(true))
-            })
+            .filter_map(|id| self.apps.iter().find(|app| &app.id == id).cloned())
+            .filter(|app| app.uninstall_command(true).is_some())
+            .collect();
+        let commands: Vec<String> = targets
+            .iter()
+            .filter_map(|app| app.uninstall_command(true))
             .collect();
         if commands.is_empty() {
             self.notice = Some("No uninstaller is registered for that selection".to_string());
@@ -1174,6 +1176,7 @@ impl ExplorerApp {
             return;
         }
         let count = commands.len();
+        let review = targets.last().cloned();
         self.notice = Some(format!("Running {count} uninstaller(s)…"));
         self.app_task = Some(cx.spawn(async move |this, cx| {
             let mut failed = 0;
@@ -1222,13 +1225,23 @@ impl ExplorerApp {
                 }
             }
             this.update(cx, |this, cx| {
+                let review_name = review.as_ref().map(|app| app.name.clone());
                 this.notice = Some(if failed == 0 {
-                    format!("Uninstalled {count} app(s)")
+                    match &review_name {
+                        Some(name) => format!(
+                            "Uninstalled {count} app(s) - reviewing leftovers for {name}"
+                        ),
+                        None => format!("Uninstalled {count} app(s)"),
+                    }
                 } else {
                     format!("{failed} of {count} uninstallers did not finish cleanly - try Force remove")
                 });
                 this.app_task = None;
                 this.refresh_apps(cx);
+                if let Some(target) = review {
+                    this.inspect_entry(target, cx);
+                }
+                cx.notify();
             })
             .ok();
         }));

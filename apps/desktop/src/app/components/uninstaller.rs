@@ -18,7 +18,12 @@ impl ExplorerApp {
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
         };
-        self.app_active = Some(id);
+        self.inspect_entry(app, cx);
+    }
+
+    pub(crate) fn inspect_entry(&mut self, app: InstalledApp, cx: &mut Context<Self>) {
+        self.app_active = Some(app.id.clone());
+        self.inspect_target = Some(app.clone());
         self.leftover = None;
         self.leftover_selected.clear();
         self.leftover_scanning = true;
@@ -743,6 +748,7 @@ impl ExplorerApp {
             .as_ref()
             .and_then(|id| self.apps.iter().find(|app| &app.id == id))
             .cloned()
+            .or_else(|| self.inspect_target.clone())
         else {
             return div();
         };
