@@ -133,6 +133,53 @@ pub fn junk_locations() -> Vec<Location> {
     out
 }
 
+/// Extra folders that only a deep clean touches.
+pub fn deep_junk_locations() -> Vec<Location> {
+    let mut out = Vec::new();
+    let mut push_dir = |id: &str, label: &str, kind: &str, path: PathBuf| {
+        if path.is_dir() {
+            out.push(Location {
+                id: id.to_string(),
+                label: label.to_string(),
+                path: path.to_string_lossy().to_string(),
+                kind: kind.to_string(),
+            });
+        }
+    };
+    if let Some(local) = dirs::data_local_dir() {
+        push_dir(
+            "deep-inet-cache",
+            "Internet cache",
+            "system",
+            local.join("Microsoft").join("Windows").join("INetCache"),
+        );
+        push_dir(
+            "deep-windows-caches",
+            "Windows caches",
+            "system",
+            local.join("Microsoft").join("Windows").join("Caches"),
+        );
+        push_dir(
+            "deep-nuget",
+            "NuGet cache",
+            "dev",
+            local.join("NuGet").join("v3-cache"),
+        );
+    }
+    #[cfg(windows)]
+    if let Some(windir) = std::env::var_os("WINDIR") {
+        let windir = PathBuf::from(windir);
+        push_dir("deep-minidump", "Minidumps", "system", windir.join("Minidump"));
+        push_dir(
+            "deep-live-kernel",
+            "Kernel reports",
+            "system",
+            windir.join("LiveKernelReports"),
+        );
+    }
+    out
+}
+
 /// Whether a junk location is safe enough to select by default.
 pub fn junk_is_safe(id: &str) -> bool {
     !(id.starts_with("win-update")

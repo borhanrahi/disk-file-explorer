@@ -97,6 +97,30 @@ pub fn clean_junk(locations: &[Location]) -> u64 {
     freed
 }
 
+/// Empty the Windows Recycle Bin without a confirmation dialog.
+pub fn empty_recycle_bin() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Shell::{
+            SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
+        };
+        use windows::core::PCWSTR;
+
+        unsafe {
+            SHEmptyRecycleBinW(
+                None,
+                PCWSTR::null(),
+                SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
+            )
+            .is_ok()
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Files with identical content under `node`, biggest waste first.
 pub fn find_duplicates(node: &ScanNode) -> Vec<DuplicateGroup> {
     let mut files: Vec<(u64, &str)> = Vec::new();

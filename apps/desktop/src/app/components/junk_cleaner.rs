@@ -36,6 +36,7 @@ impl ExplorerApp {
             .filter(|(_, path, _)| self.junk_selected.contains(path))
             .count();
         let scanning = self.junk_scanning;
+        let deep_armed = self.deep_armed;
 
         let mut list = div()
             .id("junk-scroll")
@@ -324,7 +325,7 @@ impl ExplorerApp {
                             .child(
                                 ui::pill_button("junk-analyze", "Analyze", icons::ROTATE_CW).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.start_junk_scan(cx);
+                                        this.deep_armed = false; this.start_junk_scan(cx);
                                     }),
                                 ),
                             )
@@ -348,7 +349,7 @@ impl ExplorerApp {
                                             .active(|style| style.opacity(0.8))
                                             .on_click(cx.listener(
                                                 |this, _: &ClickEvent, _, cx| {
-                                                    this.clean_selected_junk(cx);
+                                                    this.deep_armed = false; this.clean_selected_junk(cx);
                                                 },
                                             ))
                                     })
@@ -367,10 +368,64 @@ impl ExplorerApp {
                                         },
                                     ))
                                     .child(format!("Clean ({selected_count})")),
-                            ),
-                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("junk-deep")
+                                    .h(px(28.))
+                                    .px_4()
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_size(px(theme::FONT_UI))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .cursor_pointer()
+                                    .when(deep_armed, |button| {
+                                        button
+                                            .bg(rgb(theme::ROSE))
+                                            .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                            .hover(|style| style.opacity(0.9))
+                                    })
+                                    .when(!deep_armed, |button| {
+                                        button
+                                            .border_1()
+                                            .border_color(rgba((theme::ROSE << 8) | 0x40))
+                                            .text_color(rgb(theme::ROSE))
+                                            .hover(|style| style.bg(rgb(theme::FOLDER_ROSE)))
+                                    })
+                                    .active(|style| style.opacity(0.8))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.deep_clean(cx);
+                                    }))
+                                    .child(icons::icon(
+                                        icons::TRASH_2,
+                                        13.,
+                                        if deep_armed {
+                                            theme::ON_FOLDER_ROSE
+                                        } else {
+                                            theme::ROSE
+                                        },
+                                    ))
+                                    .child(if deep_armed {
+                                        "Confirm deep clean"
+                                    } else {
+                                        "Deep Clean"
+                                    }),
+                            ),                    ),
             )
-            .child(
+            .when(deep_armed, |page| {
+                page.child(
+                    div()
+                        .rounded(px(theme::RADIUS_SM))
+                        .bg(rgb(theme::FOLDER_ROSE))
+                        .px_3()
+                        .py_2()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::ON_FOLDER_ROSE))
+                        .child("Deep clean removes every detected location (advanced system caches, Windows.old, Prefetch, logs, thumbnails, developer caches) and empties the Recycle Bin. Click Deep Clean again to confirm."),
+                )
+            })            .child(
                 div()
                     .flex_none()
                     .flex()
@@ -425,7 +480,45 @@ impl ExplorerApp {
             )
             .child(list)
     }
-}
+
+    pub(crate) fn deep_clean(&mut self, cx: &mut Context<Self>) {
+        if !self.deep_armed {
+            self.deep_armed = true;
+            cx.notify();
+            return;
+        }
+        self.deep_armed = false;
+        let locations = self.junk_locations.clone();
+        self.junk_task = Some(cx.spawn(async move |this, cx| {
+            let freed = cx
+                .background_spawn(async move {
+                    let mut freed = dfe_vfs::clean_junk(&locations);
+                    freed += dfe_vfs::clean_junk(&dfe_vfs::deep_junk_locations());
+                    freed
+                })
+                .await;
+            let recycled = cx
+                .background_spawn(async move { dfe_vfs::empty_recycle_bin() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(format!(
+                    "Deep clean freed {}{}",
+                    format_bytes(freed),
+                    if recycled {
+                        " and emptied the Recycle Bin"
+                    } else {
+                        ""
+                    }
+                ));
+                this.scan_cache.clear();
+                this.junk_selected.clear();
+                this.start_junk_scan(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }}
 
 fn paths_selected(selected: &std::collections::HashSet<String>, paths: &[String]) -> bool {
     !paths.is_empty() && paths.iter().all(|path| selected.contains(path))

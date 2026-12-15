@@ -23,12 +23,14 @@ use std::path::Path;
 use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
-pub use cleanup::{DuplicateGroup, clean_junk, dir_size, find_duplicates, find_empty_folders, junk_sizes, remove_empty_folders};
+pub use cleanup::{DuplicateGroup, clean_junk, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, remove_empty_folders};
 pub use elevate::relaunch_elevated;
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;
-pub use locations::{home_path, junk_is_safe, junk_locations, known_locations};
+pub use locations::{
+    deep_junk_locations, home_path, junk_is_safe, junk_locations, known_locations,
+};
 pub use scan::{ExtensionStat, FileStat, ScanNode, ScanResult, scan};
 pub use transfer::{TransferOutcome, TransferProgress, copy_tree, move_tree, remove_path};
 
