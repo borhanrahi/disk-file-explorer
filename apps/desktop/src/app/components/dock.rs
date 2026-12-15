@@ -15,7 +15,12 @@ use crate::{theme, ui};
 
 impl ExplorerApp {
     pub(crate) fn dock(&mut self, cx: &mut Context<Self>) -> Div {
-        let shown = self.visible.len();
+        let folders = self
+            .visible
+            .iter()
+            .filter(|entry| entry.kind == EntryKind::Directory)
+            .count();
+        let files = self.visible.len().saturating_sub(folders);
         let size: u64 = self
             .visible
             .iter()
@@ -60,7 +65,10 @@ impl ExplorerApp {
                             .font_features(ui::tnum())
                             .text_size(px(theme::FONT_TINY))
                             .text_color(rgb(theme::MUTED))
-                            .child(format!("{shown} items · {}", format_bytes(size))),
+                            .child(format!(
+                                "{folders} folders · {files} files · {}",
+                                format_bytes(size)
+                            )),
                     ),
             )
             .child(
