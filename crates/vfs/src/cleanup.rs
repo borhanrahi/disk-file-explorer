@@ -115,7 +115,7 @@ pub struct CleanProgress {
     pub total: Arc<AtomicU64>,
     pub freed: Arc<AtomicU64>,
     /// Bytes examined, deleted or skipped, so the bar advances through a cache
-    /// full of files that are too recent to touch.
+    /// full of locked or read-only files.
     pub processed: Arc<AtomicU64>,
     pub removed: Arc<AtomicU64>,
     pub failed: Arc<AtomicU64>,
@@ -146,10 +146,6 @@ const PROTECTED: [&str; 8] = [
     "/windows/installer/",
     "/config.msi/",
 ];
-
-/// Files touched within this window are left alone: something may be using
-/// them, and deleting a cache that is being written helps nobody.
-const AGE_GUARD: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 /// True when `path` sits inside a folder no cleaner may touch.
 pub fn is_protected(path: &Path) -> bool {
@@ -198,9 +194,8 @@ pub fn clean_junk_with_progress(locations: &[Location], progress: &CleanProgress
     freed
 }
 
-/// Remove files older than the age guard under `path`, keeping recent ones
-/// (something may be using them). Returns the bytes really freed; read-only
-/// files get their bit cleared and a retry.
+/// Remove `path` and everything under it. Returns the bytes really freed;
+/// read-only files get their bit cleared and a retry.
 fn remove_old(path: &Path, progress: &CleanProgress) -> u64 {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         progress.failed.fetch_add(1, Ordering::Relaxed);
@@ -228,17 +223,14 @@ fn remove_old(path: &Path, progress: &CleanProgress) -> u64 {
                 freed = freed.saturating_add(remove_old(&child, progress));
             }
         }
-        // Only succeeds once nothing recent or locked is left inside.
+        // Only succeeds once nothing locked is left inside.
         let _ = std::fs::remove_dir(path);
         return freed;
     }
     let size = metadata.len();
     // Count every file as examined, so the bar moves through caches whose
-    // entries are too recent to delete.
+    // entries are locked or read-only.
     progress.processed.fetch_add(size, Ordering::Relaxed);
-    if is_recent(&metadata) {
-        return 0;
-    }
     if std::fs::remove_file(path).is_err() {
         let mut permissions = metadata.permissions();
         if permissions.readonly() {
@@ -254,15 +246,6 @@ fn remove_old(path: &Path, progress: &CleanProgress) -> u64 {
     progress.freed.fetch_add(size, Ordering::Relaxed);
     progress.removed.fetch_add(1, Ordering::Relaxed);
     size
-}
-
-fn is_recent(metadata: &std::fs::Metadata) -> bool {
-    metadata
-        .modified()
-        .ok()
-        .and_then(|modified| modified.elapsed().ok())
-        .map(|age| age < AGE_GUARD)
-        .unwrap_or(false)
 }
 
 /// Empty the Windows Recycle Bin without a confirmation dialog.
@@ -445,8 +428,8 @@ mod tests {
     }
 
     #[test]
-    fn recently_touched_junk_is_left_alone() {
-        let root = scratch("guard");
+    fn recently_touched_junk_is_cleaned_too() {
+        let root = scratch("fresh");
         let junk = root.join("junk");
         std::fs::create_dir_all(&junk).unwrap();
         std::fs::write(junk.join("fresh.bin"), vec![0u8; 10]).unwrap();
@@ -459,8 +442,8 @@ mod tests {
 
         let freed = clean_junk(std::slice::from_ref(&location));
 
-        assert_eq!(freed, 0);
-        assert!(junk.join("fresh.bin").exists());
+        assert_eq!(freed, 10);
+        assert!(!junk.join("fresh.bin").exists());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
