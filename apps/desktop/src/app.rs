@@ -211,6 +211,9 @@ const COL_MODIFIED: f32 = 148.;
 const COL_TYPE: f32 = 118.;
 const COL_SIZE: f32 = 90.;
 
+/// Selection key for the Recycle Bin pseudo-row in the junk list.
+pub(crate) const RECYCLE_BIN: &str = "::recycle-bin";
+
 pub struct ExplorerApp {
     focus: FocusHandle,
     tabs: Vec<Tab>,
@@ -222,6 +225,7 @@ pub struct ExplorerApp {
     junk_scanning: bool,
     junk_task: Option<Task<()>>,
     junk_selected: HashSet<String>,
+    recycle_size: u64,
     junk_progress: Option<dfe_vfs::CleanProgress>,
     junk_ticker: Option<Task<()>>,
     deep_armed: bool,
@@ -310,6 +314,7 @@ impl ExplorerApp {
             junk_scanning: false,
             junk_task: None,
             junk_selected: HashSet::new(),
+            recycle_size: 0,
             junk_progress: None,
             junk_ticker: None,
             deep_armed: false,

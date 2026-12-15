@@ -32,7 +32,7 @@ fn push(out: &mut Vec<Location>, id: &str, label: &str, path: Option<PathBuf>, k
 }
 
 fn push_dir(out: &mut Vec<Location>, id: &str, label: &str, kind: &str, path: PathBuf) {
-    if path.is_dir() {
+    if path.exists() {
         out.push(Location {
             id: id.to_string(),
             label: label.to_string(),
@@ -133,6 +133,10 @@ pub fn junk_locations() -> Vec<Location> {
             "system",
             local.join("Microsoft").join("DirectX Shader Cache"),
         );
+        push_dir(&mut out, "trace-chrome-history", "Chrome history", "trace", local.join("Google").join("Chrome").join("User Data").join("Default").join("History"));
+        push_dir(&mut out, "trace-edge-history", "Edge history", "trace", local.join("Microsoft").join("Edge").join("User Data").join("Default").join("History"));
+        push_dir(&mut out, "trace-brave-history", "Brave history", "trace", local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("History"));
+        push_dir(&mut out, "trace-timeline", "Activity timeline", "trace", local.join("ConnectedDevicesPlatform"));
         push_dir(&mut out, "dev-npm", "npm cache", "dev", local.join("npm-cache"));
         push_dir(&mut out, "dev-pip", "pip cache", "dev", local.join("pip").join("Cache"));
         push_dir(&mut out, "dev-yarn", "Yarn cache", "dev", local.join("Yarn").join("Cache"));
@@ -170,6 +174,28 @@ pub fn junk_locations() -> Vec<Location> {
             "Recent items",
             "system",
             roaming.join("Microsoft").join("Windows").join("Recent"),
+        );
+        push_dir(
+            &mut out,
+            "trace-jump-list",
+            "Jump lists",
+            "trace",
+            roaming
+                .join("Microsoft")
+                .join("Windows")
+                .join("Recent")
+                .join("AutomaticDestinations"),
+        );
+        push_dir(
+            &mut out,
+            "trace-jump-list-custom",
+            "Jump lists (custom)",
+            "trace",
+            roaming
+                .join("Microsoft")
+                .join("Windows")
+                .join("Recent")
+                .join("CustomDestinations"),
         );
 
         let profiles = roaming.join("Mozilla").join("Firefox").join("Profiles");
@@ -260,6 +286,7 @@ pub fn junk_is_safe(id: &str) -> bool {
     !(junk_requires_admin(id)
         || id.starts_with("cargo-")
         || id.starts_with("deep-")
+        || id.starts_with("trace-")
         || id == "recent-items")
 }
 

@@ -58,13 +58,39 @@ pub fn junk_sizes(locations: &[Location]) -> Vec<(String, String, u64)> {
         .iter()
         .filter_map(|location| {
             let path = Path::new(&location.path);
-            if !path.is_dir() {
+            let size = if path.is_dir() {
+                dir_size(path)
+            } else if path.is_file() {
+                std::fs::metadata(path)
+                    .map(|metadata| metadata.len())
+                    .unwrap_or(0)
+            } else {
                 return None;
-            }
-            let size = dir_size(path);
+            };
             (size > 0).then(|| (location.label.clone(), location.path.clone(), size))
         })
         .collect()
+}
+
+/// Total bytes sitting in the Recycle Bin across readable drives.
+pub fn recycle_bin_size() -> u64 {
+    let mut total = 0u64;
+    for drive in crate::drives::list_drives() {
+        if !matches!(
+            drive.kind,
+            dfe_core::DriveKind::Fixed | dfe_core::DriveKind::Removable
+        ) {
+            continue;
+        }
+        let bin = Path::new(&drive.mount_point).join("$Recycle.Bin");
+        let Ok(read_dir) = std::fs::read_dir(&bin) else {
+            continue;
+        };
+        for entry in read_dir.flatten() {
+            total = total.saturating_add(dir_size(&entry.path()));
+        }
+    }
+    total
 }
 
 /// Live counters for a cleanup, shared between the deleting task and the UI.
@@ -99,6 +125,19 @@ pub fn clean_junk_with_progress(locations: &[Location], progress: &CleanProgress
     let mut freed = 0u64;
     for location in locations {
         let path = Path::new(&location.path);
+        if path.is_file() {
+            let size = std::fs::metadata(path)
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
+            if remove_entry(path) {
+                freed = freed.saturating_add(size);
+                progress.freed.fetch_add(size, Ordering::Relaxed);
+                progress.removed.fetch_add(1, Ordering::Relaxed);
+            } else {
+                progress.failed.fetch_add(1, Ordering::Relaxed);
+            }
+            continue;
+        }
         if !path.is_dir() {
             continue;
         }

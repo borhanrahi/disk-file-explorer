@@ -25,11 +25,14 @@ impl ExplorerApp {
         let locations = self.junk_locations.clone();
         self.junk_scanning = true;
         self.junk_task = Some(cx.spawn(async move |this, cx| {
-            let stats = cx
-                .background_spawn(async move { dfe_vfs::junk_sizes(&locations) })
+            let (stats, recycle) = cx
+                .background_spawn(async move {
+                    (dfe_vfs::junk_sizes(&locations), dfe_vfs::recycle_bin_size())
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.junk_stats = stats;
+                this.recycle_size = recycle;
                 if this.junk_selected.is_empty() {
                     let recommended: std::collections::HashSet<String> = this
                         .junk_stats
@@ -54,13 +57,14 @@ impl ExplorerApp {
     }
 
     pub(crate) fn clean_selected_junk(&mut self, cx: &mut Context<Self>) {
+        let empty_bin = self.junk_selected.contains(crate::app::RECYCLE_BIN);
         let selected: Vec<_> = self
             .junk_locations
             .iter()
             .filter(|location| self.junk_selected.contains(&location.path))
             .cloned()
             .collect();
-        if selected.is_empty() {
+        if selected.is_empty() && !empty_bin {
             return;
         }
         let total: u64 = self
@@ -68,13 +72,14 @@ impl ExplorerApp {
             .iter()
             .filter(|(_, path, _)| self.junk_selected.contains(path))
             .map(|(_, _, size)| *size)
-            .sum();
+            .sum::<u64>()
+            + if empty_bin { self.recycle_size } else { 0 };
         let offer_elevation = !dfe_vfs::is_elevated()
             && selected
                 .iter()
                 .any(|location| dfe_vfs::junk_requires_admin(&location.id));
         self.junk_selected.clear();
-        self.run_junk_clean(selected, total, false, offer_elevation, cx);
+        self.run_junk_clean(selected, total, empty_bin, offer_elevation, cx);
     }
 
     pub(crate) fn run_junk_clean(

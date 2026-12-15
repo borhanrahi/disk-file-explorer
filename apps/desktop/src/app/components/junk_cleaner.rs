@@ -12,11 +12,12 @@ use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
 
-const GROUPS: [(&str, &str); 4] = [
+const GROUPS: [(&str, &str); 5] = [
     ("system", "Windows system"),
     ("app", "Application temp"),
     ("browser", "Browser caches"),
     ("dev", "Developer caches"),
+    ("trace", "Usage traces"),
 ];
 
 impl ExplorerApp {
@@ -258,6 +259,66 @@ impl ExplorerApp {
             }
             list = list.child(card);
         }
+
+        let bin_checked = self.junk_selected.contains(crate::app::RECYCLE_BIN);
+        list = list.child(
+            div()
+                .id("junk-recycle")
+                .rounded(px(theme::RADIUS_LG))
+                .bg(rgb(theme::PANEL))
+                .p_3()
+                .flex()
+                .items_center()
+                .gap_3()
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    let key = crate::app::RECYCLE_BIN.to_string();
+                    if !this.junk_selected.remove(&key) {
+                        this.junk_selected.insert(key);
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .size(px(16.))
+                        .flex_none()
+                        .rounded(px(theme::RADIUS_XS))
+                        .border_1()
+                        .border_color(if bin_checked {
+                            rgb(theme::ACCENT)
+                        } else {
+                            rgba(theme::BORDER_STRONG)
+                        })
+                        .bg(if bin_checked {
+                            rgb(theme::ACCENT)
+                        } else {
+                            rgba(0x00000000)
+                        })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(bin_checked, |check| {
+                            check.child(icons::icon(icons::CHECK, 11., theme::ON_ACCENT))
+                        }),
+                )
+                .child(icons::icon(icons::TRASH_2, 14., theme::SLATE))
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(theme::FONT_UI))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(theme::TEXT))
+                        .child("Recycle Bin"),
+                )
+                .child(
+                    div()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_bytes(self.recycle_size)),
+                ),
+        );
 
         if self.junk_stats.is_empty() && !scanning {
             list = list.child(
