@@ -1304,8 +1304,26 @@ impl ExplorerApp {
                 this.app_task = None;
                 this.refresh_apps(cx);
                 if let Some(target) = review {
-                    this.inspect_entry(target.clone(), cx);
-                    this.scan_leftovers_for(target, cx);
+                    // A bootstrapper uninstaller can exit while its real window
+                    // keeps running: only review leftovers once the app is gone.
+                    let still_installed = if target.id.starts_with("unregistered:") {
+                        target
+                            .install_location
+                            .as_deref()
+                            .map(|location| std::path::Path::new(location).exists())
+                            .unwrap_or(false)
+                    } else {
+                        this.apps.iter().any(|app| app.id == target.id)
+                    };
+                    if still_installed {
+                        this.notice = Some(format!(
+                            "{} is still installed - the uninstaller may still be running",
+                            target.name
+                        ));
+                    } else {
+                        this.inspect_entry(target.clone(), cx);
+                        this.scan_leftovers_for(target, cx);
+                    }
                 }
                 cx.notify();
             })
