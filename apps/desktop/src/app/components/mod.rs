@@ -17,5 +17,6 @@ mod command_bar;
 mod sort_menu;
 mod file_heading;
 mod file_list;
+mod junk_cleaner;
 mod palette_items;
 mod keys;

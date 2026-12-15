@@ -28,6 +28,21 @@ impl ExplorerApp {
                 .await;
             this.update(cx, |this, cx| {
                 this.junk_stats = stats;
+                if this.junk_selected.is_empty() {
+                    let recommended: std::collections::HashSet<String> = this
+                        .junk_stats
+                        .iter()
+                        .filter(|(_, path, _)| {
+                            this.junk_locations
+                                .iter()
+                                .find(|location| &location.path == path)
+                                .map(|location| dfe_vfs::junk_is_safe(&location.id))
+                                .unwrap_or(false)
+                        })
+                        .map(|(_, path, _)| path.clone())
+                        .collect();
+                    this.junk_selected = recommended;
+                }
                 this.junk_scanning = false;
                 cx.notify();
             })
@@ -465,6 +480,8 @@ impl ExplorerApp {
         let groups = [
             ("app", "Application items"),
             ("system", "System items"),
+            ("browser", "Browser caches"),
+            ("dev", "Developer caches"),
         ];
         for (group_index, (kind, title)) in groups.iter().enumerate() {
             let rows: Vec<(String, String, u64)> = self

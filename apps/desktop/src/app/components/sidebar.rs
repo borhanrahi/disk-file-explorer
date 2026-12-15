@@ -16,6 +16,7 @@ impl ExplorerApp {
         let uninstaller_active = self.page == AppPage::Uninstaller;
         let disk_active = self.page == AppPage::DiskAnalyzer;
         let storage_active = self.page == AppPage::Storage;
+        let junk_active = self.page == AppPage::JunkCleaner;
         let explorer_active = self.page == AppPage::Explorer;
         let app_count = self.apps.len();
         div()
@@ -51,6 +52,15 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 3,
+                "Junk Cleaner",
+                icons::TRASH_2,
+                junk_active,
+                None,
+                NavAction::JunkCleaner,
+                cx,
+            ))
+            .child(self.nav_pill(
+                4,
                 "Media Engine",
                 icons::VIDEO,
                 false,
@@ -59,7 +69,7 @@ impl ExplorerApp {
                 cx,
             ))
             .child(self.nav_pill(
-                4,
+                5,
                 "Uninstaller",
                 icons::PACKAGE,
                 uninstaller_active,
@@ -105,6 +115,7 @@ impl ExplorerApp {
                 NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
                 NavAction::Disk => this.open_disk_analyzer(cx),
                 NavAction::Storage => this.open_storage(cx),
+                NavAction::JunkCleaner => this.open_junk_cleaner(cx),
                 NavAction::Media => this.open_quick_look(cx),
                 NavAction::Uninstaller => this.set_page(AppPage::Uninstaller, cx),
             }))
@@ -171,75 +182,6 @@ impl ExplorerApp {
             );
         }
         scroll = scroll.child(div().pt_3().child(self.sidebar_nav(cx)));
-        if self.page == AppPage::DiskAnalyzer && !self.junk_locations.is_empty() {
-            scroll = scroll.child(ui::section_label("JUNK PRESETS"));
-            for (index, junk) in self.junk_locations.clone().into_iter().enumerate() {
-                let path = junk.path.clone();
-                let size = self
-                    .junk_stats
-                    .iter()
-                    .find(|(_, stat_path, _)| stat_path == &path)
-                    .map(|(_, _, size)| *size);
-                let armed = self.junk_armed.as_deref() == Some(path.as_str());
-                let clean_path = path.clone();
-                scroll = scroll.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(
-                            sidebar_item(("junk", index), &junk.label, icons::TRASH_2, false)
-                                .flex_1()
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.navigate(path.clone(), cx);
-                                    this.start_scan(cx);
-                                })),
-                        )
-                        .when_some(size, |row, size| {
-                            row.child(
-                                div()
-                                    .font_family(theme::MONO_FONT)
-                                    .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
-                                    .child(format_bytes(size)),
-                            )
-                        })
-                        .child(
-                            div()
-                                .id(("junk-clean", index))
-                                .size(px(24.))
-                                .rounded(px(theme::RADIUS_XS))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .when(armed, |button| button.bg(rgb(theme::ROSE)))
-                                .when(!armed, |button| {
-                                    button.hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
-                                })
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    if this.junk_armed.as_deref() == Some(clean_path.as_str()) {
-                                        this.junk_armed = None;
-                                        this.junk_selected.clear();
-                                        this.junk_selected.insert(clean_path.clone());
-                                        this.clean_selected_junk(cx);
-                                    } else {
-                                        this.junk_armed = Some(clean_path.clone());
-                                        this.notice = Some(format!(
-                                            "Click the bin again to clean {clean_path}"
-                                        ));
-                                        cx.notify();
-                                    }
-                                }))
-                                .child(icons::icon(
-                                    if armed { icons::CHECK } else { icons::TRASH_2 },
-                                    12.,
-                                    if armed { theme::ON_ACCENT } else { theme::MUTED },
-                                )),
-                        ),
-                );
-            }
-        }
         scroll = scroll.child(ui::section_label("QUICK ACCESS"));
         for (index, location) in self.locations.clone().into_iter().enumerate() {
             let path = location.path.clone();

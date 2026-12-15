@@ -102,10 +102,22 @@ impl ExplorerApp {
                             icons::DATABASE,
                             theme::FOLDER_PERIWINKLE,
                             theme::ON_FOLDER_PERIWINKLE,
-                            false,
+                            self.page == AppPage::Storage,
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.open_storage(cx);
+                        })),
+                    )
+                    .child(
+                        dock_button(
+                            "dock-junk",
+                            icons::TRASH_2,
+                            theme::FOLDER_ROSE,
+                            theme::ON_FOLDER_ROSE,
+                            self.page == AppPage::JunkCleaner,
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_junk_cleaner(cx);
                         })),
                     )
                     .child(

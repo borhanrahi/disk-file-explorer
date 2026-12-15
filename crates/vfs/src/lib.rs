@@ -28,7 +28,7 @@ pub use elevate::relaunch_elevated;
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;
-pub use locations::{home_path, junk_locations, known_locations};
+pub use locations::{home_path, junk_is_safe, junk_locations, known_locations};
 pub use scan::{ExtensionStat, FileStat, ScanNode, ScanResult, scan};
 pub use transfer::{TransferOutcome, TransferProgress, copy_tree, move_tree, remove_path};
 

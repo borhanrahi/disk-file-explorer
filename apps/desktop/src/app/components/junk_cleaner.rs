@@ -1,0 +1,432 @@
+//! Junk Cleaner: one place for every reclaimable cache and temp folder.
+
+use gpui::{
+    ClickEvent, Context, Div, FontWeight, ParentElement, Styled, div, prelude::*, px, rgb, rgba,
+};
+
+use crate::app::{AppPage, ExplorerApp};
+use crate::icons;
+use crate::state::format_bytes;
+use crate::{theme, ui};
+
+const GROUPS: [(&str, &str); 4] = [
+    ("system", "Windows system"),
+    ("app", "Application temp"),
+    ("browser", "Browser caches"),
+    ("dev", "Developer caches"),
+];
+
+impl ExplorerApp {
+    pub(crate) fn open_junk_cleaner(&mut self, cx: &mut Context<Self>) {
+        self.set_page(AppPage::JunkCleaner, cx);
+        self.start_junk_scan(cx);
+    }
+
+    pub(crate) fn junk_cleaner_view(&mut self, cx: &mut Context<Self>) -> Div {
+        let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
+        let selected_total: u64 = self
+            .junk_stats
+            .iter()
+            .filter(|(_, path, _)| self.junk_selected.contains(path))
+            .map(|(_, _, size)| *size)
+            .sum();
+        let selected_count = self
+            .junk_stats
+            .iter()
+            .filter(|(_, path, _)| self.junk_selected.contains(path))
+            .count();
+        let scanning = self.junk_scanning;
+
+        let mut list = div()
+            .id("junk-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .pb_3();
+
+        for (group_index, (kind, title)) in GROUPS.iter().enumerate() {
+            let rows: Vec<(String, String, u64)> = self
+                .junk_stats
+                .iter()
+                .filter(|(_, path, _)| {
+                    self.junk_locations
+                        .iter()
+                        .find(|location| &location.path == path)
+                        .map(|location| location.kind == *kind)
+                        .unwrap_or(false)
+                })
+                .cloned()
+                .collect();
+            if rows.is_empty() {
+                continue;
+            }
+            let group_total: u64 = rows.iter().map(|(_, _, size)| *size).sum();
+            let all_selected = rows
+                .iter()
+                .all(|(_, path, _)| self.junk_selected.contains(path));
+            let group_paths: Vec<String> = rows.iter().map(|(_, path, _)| path.clone()).collect();
+
+            let mut card = div()
+                .rounded(px(theme::RADIUS_LG))
+                .bg(rgb(theme::PANEL))
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .h(px(30.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id(("junk-group", group_index))
+                                .size(px(16.))
+                                .rounded(px(theme::RADIUS_XS))
+                                .border_1()
+                                .border_color(if all_selected {
+                                    rgb(theme::ACCENT)
+                                } else {
+                                    rgba(theme::BORDER_STRONG)
+                                })
+                                .bg(if all_selected {
+                                    rgb(theme::ACCENT)
+                                } else {
+                                    rgba(0x00000000)
+                                })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    let all = paths_selected(&this.junk_selected, &group_paths);
+                                    for path in &group_paths {
+                                        if all {
+                                            this.junk_selected.remove(path);
+                                        } else {
+                                            this.junk_selected.insert(path.clone());
+                                        }
+                                    }
+                                    cx.notify();
+                                }))
+                                .when(all_selected, |check| {
+                                    check.child(icons::icon(
+                                        icons::CHECK,
+                                        11.,
+                                        theme::ON_ACCENT,
+                                    ))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_UI))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(*title),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::FAINT))
+                                .child(format_bytes(group_total)),
+                        ),
+                );
+
+            for (row_index, (label, path, size)) in rows.into_iter().enumerate() {
+                let checked = self.junk_selected.contains(&path);
+                let toggle = path.clone();
+                let id = self
+                    .junk_locations
+                    .iter()
+                    .find(|location| location.path == path)
+                    .map(|location| location.id.clone())
+                    .unwrap_or_default();
+                let safe = dfe_vfs::junk_is_safe(&id);
+                card = card.child(
+                    div()
+                        .id(("junk-row", group_index * 1000 + row_index))
+                        .h(px(40.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if !this.junk_selected.remove(&toggle) {
+                                this.junk_selected.insert(toggle.clone());
+                            }
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .size(px(16.))
+                                .flex_none()
+                                .rounded(px(theme::RADIUS_XS))
+                                .border_1()
+                                .border_color(if checked {
+                                    rgb(theme::ACCENT)
+                                } else {
+                                    rgba(theme::BORDER_STRONG)
+                                })
+                                .bg(if checked {
+                                    rgb(theme::ACCENT)
+                                } else {
+                                    rgba(0x00000000)
+                                })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(checked, |check| {
+                                    check.child(icons::icon(
+                                        icons::CHECK,
+                                        11.,
+                                        theme::ON_ACCENT,
+                                    ))
+                                }),
+                        )
+                        .child(icons::icon(
+                            if *kind == "system" {
+                                icons::HARD_DRIVE
+                            } else {
+                                icons::TRASH_2
+                            },
+                            14.,
+                            theme::SLATE,
+                        ))
+                        .child(
+                            div()
+                                .w(px(170.))
+                                .flex_none()
+                                .truncate()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .font_family(theme::MONO_FONT)
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::FAINT))
+                                .child(path),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .rounded_full()
+                                .px_1p5()
+                                .py_0p5()
+                                .text_size(px(theme::FONT_TINY))
+                                .font_weight(FontWeight::MEDIUM)
+                                .bg(rgb(if safe {
+                                    theme::FOLDER_MINT
+                                } else {
+                                    theme::FOLDER_AMBER
+                                }))
+                                .text_color(rgb(if safe {
+                                    theme::ON_FOLDER_MINT
+                                } else {
+                                    theme::ON_FOLDER_AMBER
+                                }))
+                                .child(if safe { "Safe" } else { "Advanced" }),
+                        )
+                        .child(
+                            div()
+                                .w(px(78.))
+                                .flex_none()
+                                .text_right()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format_bytes(size)),
+                        ),
+                );
+            }
+            list = list.child(card);
+        }
+
+        if self.junk_stats.is_empty() && !scanning {
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .py_8()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(rgb(theme::FAINT))
+                    .child(icons::icon(icons::TRASH_2, 24., theme::FAINT))
+                    .child("Nothing to clean right now."),
+            );
+        }
+
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .px_6()
+            .pt_5()
+            .pb_4()
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_wrap()
+                    .items_end()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_family(theme::DISPLAY_FONT)
+                                    .text_size(px(theme::FONT_DISPLAY))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .truncate()
+                                    .child("Junk Cleaner"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_BODY))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(format!(
+                                        "{} locations · {} reclaimable · {} selected",
+                                        self.junk_locations.len(),
+                                        format_bytes(total),
+                                        format_bytes(selected_total)
+                                    )),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .flex_none()
+                            .child(
+                                ui::pill_button("junk-analyze", "Analyze", icons::ROTATE_CW).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.start_junk_scan(cx);
+                                    }),
+                                ),
+                            )
+                            .child(
+                                div()
+                                    .id("junk-clean")
+                                    .h(px(28.))
+                                    .px_4()
+                                    .rounded_full()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .text_size(px(theme::FONT_UI))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .when(selected_count > 0, |button| {
+                                        button
+                                            .bg(rgb(theme::ACCENT))
+                                            .text_color(rgb(theme::ON_ACCENT))
+                                            .cursor_pointer()
+                                            .hover(|style| style.opacity(0.9))
+                                            .active(|style| style.opacity(0.8))
+                                            .on_click(cx.listener(
+                                                |this, _: &ClickEvent, _, cx| {
+                                                    this.clean_selected_junk(cx);
+                                                },
+                                            ))
+                                    })
+                                    .when(selected_count == 0, |button| {
+                                        button
+                                            .bg(rgba(theme::BORDER_SOFT))
+                                            .text_color(rgb(theme::FAINT))
+                                    })
+                                    .child(icons::icon(
+                                        icons::TRASH_2,
+                                        13.,
+                                        if selected_count > 0 {
+                                            theme::ON_ACCENT
+                                        } else {
+                                            theme::FAINT
+                                        },
+                                    ))
+                                    .child(format!("Clean ({selected_count})")),
+                            ),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        ui::pill_button("junk-recommended", "Recommended", icons::CHECK)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.junk_selected = this
+                                    .junk_stats
+                                    .iter()
+                                    .filter(|(_, path, _)| {
+                                        this.junk_locations
+                                            .iter()
+                                            .find(|location| &location.path == path)
+                                            .map(|location| dfe_vfs::junk_is_safe(&location.id))
+                                            .unwrap_or(false)
+                                    })
+                                    .map(|(_, path, _)| path.clone())
+                                    .collect();
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        ui::pill_button("junk-all", "Select all", icons::CHECK).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.junk_selected =
+                                    this.junk_stats.iter().map(|(_, path, _)| path.clone()).collect();
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        ui::pill_button("junk-none", "Clear", icons::X).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.junk_selected.clear();
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(if scanning {
+                                "Scanning…".to_string()
+                            } else {
+                                format!("{} items found", self.junk_stats.len())
+                            }),
+                    ),
+            )
+            .child(list)
+    }
+}
+
+fn paths_selected(selected: &std::collections::HashSet<String>, paths: &[String]) -> bool {
+    !paths.is_empty() && paths.iter().all(|path| selected.contains(path))
+}

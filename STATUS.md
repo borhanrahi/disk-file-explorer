@@ -28,6 +28,7 @@ Every item in the README claim is implemented, not stubbed:
 | Quick look (basic) | `components/quick_look.rs` |
 | Right-click menu | `components/context_menu.rs` |
 | Terminal here | `app.rs::open_terminal_at` (Windows Terminal, PowerShell fallback) |
+| Junk Cleaner page | `components/junk_cleaner.rs`, `junk_locations`/`junk_is_safe` in `crates/vfs/src/locations.rs` |
 | Realtime refresh + scan cache | `app.rs` (`start_watcher`, `scan_cache`) |
 
 ## In progress

@@ -58,6 +58,12 @@ pub fn junk_locations() -> Vec<Location> {
             "app",
             home.join(".cargo").join("git").join("checkouts"),
         );
+        push_dir(
+            "dev-gradle",
+            "Gradle cache",
+            "dev",
+            home.join(".gradle").join("caches"),
+        );
     }
     if let Some(local) = dirs::data_local_dir() {
         push_dir("d3d-cache", "Shader cache", "system", local.join("D3DSCache"));
@@ -73,6 +79,40 @@ pub fn junk_locations() -> Vec<Location> {
             "system",
             local.join("CrashDumps"),
         );
+        push_dir(
+            "browser-chrome",
+            "Chrome cache",
+            "browser",
+            local.join("Google").join("Chrome").join("User Data").join("Default").join("Cache"),
+        );
+        push_dir(
+            "browser-edge",
+            "Edge cache",
+            "browser",
+            local.join("Microsoft").join("Edge").join("User Data").join("Default").join("Cache"),
+        );
+        push_dir(
+            "browser-brave",
+            "Brave cache",
+            "browser",
+            local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("Cache"),
+        );
+        push_dir("dev-npm", "npm cache", "dev", local.join("npm-cache"));
+        push_dir("dev-pip", "pip cache", "dev", local.join("pip").join("Cache"));
+        push_dir("dev-yarn", "Yarn cache", "dev", local.join("Yarn").join("Cache"));
+        push_dir("dev-go", "Go build cache", "dev", local.join("go-build"));
+        push_dir(
+            "thumb-cache",
+            "Thumbnail cache",
+            "system",
+            local.join("Microsoft").join("Windows").join("Explorer"),
+        );
+        push_dir(
+            "win-error",
+            "Error reports",
+            "system",
+            local.join("Microsoft").join("Windows").join("WER"),
+        );
     }
     #[cfg(windows)]
     if let Some(windir) = std::env::var_os("WINDIR") {
@@ -84,9 +124,21 @@ pub fn junk_locations() -> Vec<Location> {
             "system",
             windir.join("SoftwareDistribution").join("Download"),
         );
+        push_dir("prefetch", "Prefetch data", "system", windir.join("Prefetch"));
+        push_dir("win-logs", "Windows logs", "system", windir.join("Logs"));
         if let Some(system) = windir.parent() {
             push_dir("windows-old", "Windows.old", "system", system.join("Windows.old"));
         }
     }
     out
+}
+
+/// Whether a junk location is safe enough to select by default.
+pub fn junk_is_safe(id: &str) -> bool {
+    !(id.starts_with("win-update")
+        || id.starts_with("cargo-")
+        || id.starts_with("thumb")
+        || id == "windows-old"
+        || id == "prefetch"
+        || id == "win-logs")
 }

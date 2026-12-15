@@ -189,6 +189,7 @@ impl ExplorerApp {
                 "t" if modifiers.shift => self.open_terminal(cx),
                 "d" if modifiers.shift => self.open_disk_usage(cx),
                 "u" if modifiers.shift => self.set_page(AppPage::Uninstaller, cx),
+                "j" if modifiers.shift => self.open_junk_cleaner(cx),
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),
                 "v" => self.paste(cx),

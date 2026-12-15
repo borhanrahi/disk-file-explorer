@@ -80,6 +80,7 @@ enum AppPage {
     Explorer,
     DiskAnalyzer,
     Storage,
+    JunkCleaner,
     Uninstaller,
 }
 
@@ -103,6 +104,7 @@ enum NavAction {
     Explorer,
     Disk,
     Storage,
+    JunkCleaner,
     Media,
     Uninstaller,
 }
@@ -220,7 +222,6 @@ pub struct ExplorerApp {
     junk_scanning: bool,
     junk_task: Option<Task<()>>,
     junk_selected: HashSet<String>,
-    junk_armed: Option<String>,
     duplicates: Option<Vec<DuplicateGroup>>,
     duplicates_scanning: bool,
     duplicate_task: Option<Task<()>>,
@@ -305,7 +306,6 @@ impl ExplorerApp {
             junk_scanning: false,
             junk_task: None,
             junk_selected: HashSet::new(),
-            junk_armed: None,
             duplicates: None,
             duplicates_scanning: false,
             duplicate_task: None,
@@ -1015,7 +1015,6 @@ impl ExplorerApp {
         self.scan_open = false;
         self.elevate_prompt = false;
         self.junk_selected.clear();
-        self.junk_armed = None;
         if page == AppPage::Uninstaller {
             self.ensure_apps();
         }
@@ -1165,6 +1164,7 @@ impl Render for ExplorerApp {
                 .into_any_element(),
             AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
             AppPage::Storage => self.storage_view(cx).into_any_element(),
+            AppPage::JunkCleaner => self.junk_cleaner_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
         };
         div()
