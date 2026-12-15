@@ -19,6 +19,20 @@ impl ExplorerApp {
     pub(crate) fn open_storage(&mut self, cx: &mut Context<Self>) {
         self.set_page(AppPage::Storage, cx);
         self.start_scan(cx);
+        if self.drive_health.is_empty() && !self.health_scanning {
+            self.health_scanning = true;
+            self.health_task = Some(cx.spawn(async move |this, cx| {
+                let disks = cx
+                    .background_spawn(async move { dfe_vfs::drive_health() })
+                    .await;
+                this.update(cx, |this, cx| {
+                    this.drive_health = disks;
+                    this.health_scanning = false;
+                    cx.notify();
+                })
+                .ok();
+            }));
+        }
     }
 
     pub(crate) fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
@@ -243,7 +257,8 @@ impl ExplorerApp {
             .flex_col()
             .gap_4()
             .child(self.storage_header(&path, cx))
-            .child(self.drive_cards(cx));
+            .child(self.drive_cards(cx))
+            .child(self.drive_health_card());
 
         page = if self.scan_running {
             page.child(scanning_note(&path))
@@ -465,6 +480,116 @@ impl ExplorerApp {
                         )
                 }),
         )
+    }
+
+    fn drive_health_card(&mut self) -> Div {
+        let disks = self.drive_health.clone();
+        let mut card = div()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(ui::section_label("DRIVE HEALTH"));
+        if disks.is_empty() {
+            card = card.child(
+                div()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::FAINT))
+                    .child(if self.health_scanning {
+                        "Reading drive health\u{2026}"
+                    } else {
+                        "No drive health data."
+                    }),
+            );
+        }
+        for (index, disk) in disks.into_iter().enumerate() {
+            let healthy = disk.health.eq_ignore_ascii_case("healthy");
+            let mut counters = div().flex().items_center().gap_1();
+            if let Some(wear) = disk.wear {
+                counters = counters.child(health_badge(
+                    format!("{wear}% wear"),
+                    theme::FOLDER_AMBER,
+                    theme::ON_FOLDER_AMBER,
+                ));
+            }
+            if let Some(temperature) = disk.temperature {
+                counters = counters.child(health_badge(
+                    format!("{temperature}\u{b0}C"),
+                    theme::FOLDER_PERIWINKLE,
+                    theme::ON_FOLDER_PERIWINKLE,
+                ));
+            }
+            if let Some(hours) = disk.power_on_hours {
+                counters = counters.child(health_badge(
+                    format!("{hours} h"),
+                    theme::FOLDER_MINT,
+                    theme::ON_FOLDER_MINT,
+                ));
+            }
+            card = card.child(
+                div()
+                    .id(("health-row", index))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(icons::icon(icons::HARD_DRIVE, 15., theme::SLATE))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .child(disk.model.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::FAINT))
+                                    .child(format!(
+                                        "{} \u{b7} {} \u{b7} {}",
+                                        if disk.media_type.is_empty() {
+                                            "Disk"
+                                        } else {
+                                            disk.media_type.as_str()
+                                        },
+                                        if disk.bus_type.is_empty() {
+                                            "?"
+                                        } else {
+                                            disk.bus_type.as_str()
+                                        },
+                                        format_bytes(disk.size_bytes),
+                                    )),
+                            ),
+                    )
+                    .child(counters)
+                    .child(health_badge(
+                        if disk.health.is_empty() {
+                            "Unknown".to_string()
+                        } else {
+                            disk.health.clone()
+                        },
+                        if healthy {
+                            theme::FOLDER_MINT
+                        } else {
+                            theme::FOLDER_ROSE
+                        },
+                        if healthy {
+                            theme::ON_FOLDER_MINT
+                        } else {
+                            theme::ON_FOLDER_ROSE
+                        },
+                    )),
+            );
+        }
+        card
     }
 
     fn category_card(&mut self, scan: &ScanResult) -> Div {
@@ -954,6 +1079,18 @@ fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
         ("Recycle bin", recycle, theme::EMERALD),
         ("Other", other, theme::SLATE),
     ]
+}
+
+fn health_badge(label: String, background: u32, foreground: u32) -> Div {
+    div()
+        .flex_none()
+        .rounded_full()
+        .px_2()
+        .py_0p5()
+        .bg(rgb(background))
+        .text_size(px(theme::FONT_TINY))
+        .text_color(rgb(foreground))
+        .child(label)
 }
 
 fn scanning_note(path: &str) -> Div {
