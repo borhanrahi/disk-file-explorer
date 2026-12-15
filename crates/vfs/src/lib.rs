@@ -13,6 +13,7 @@ pub mod leftovers;
 pub mod local;
 pub mod locations;
 pub mod scan;
+pub mod transfer;
 pub mod snapshot;
 mod mft;
 
@@ -29,6 +30,7 @@ pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;
 pub use locations::{home_path, junk_locations, known_locations};
 pub use scan::{ExtensionStat, FileStat, ScanNode, ScanResult, scan};
+pub use transfer::{TransferOutcome, TransferProgress, copy_tree, move_tree, remove_path};
 
 /// True for "C:", "C:\" and similar drive roots.
 pub fn is_drive_root(path: &str) -> bool {
