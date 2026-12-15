@@ -42,10 +42,105 @@ pub fn installed_apps() -> Vec<InstalledApp> {
         &mut apps,
     );
     store_apps(&mut apps);
+    unregistered_apps(&mut apps);
 
     apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name) && a.version == b.version);
     apps
+}
+
+/// Program folders under Program Files that no registry entry claims. They are
+/// what an uninstaller that forgot its registry entry leaves behind.
+#[cfg(windows)]
+fn unregistered_apps(out: &mut Vec<InstalledApp>) {
+    use dfe_core::InstallScope;
+
+    let claimed: Vec<String> = out
+        .iter()
+        .filter_map(|app| app.install_location.as_deref())
+        .map(normalize_folder)
+        .collect();
+    let mut roots: Vec<std::path::PathBuf> = Vec::new();
+    for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(path) = std::env::var_os(variable) {
+            roots.push(std::path::PathBuf::from(path));
+        }
+    }
+    if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+        roots.push(std::path::PathBuf::from(base).join("Programs"));
+    }
+
+    for (path, name) in unregistered_in(&roots, &claimed) {
+        out.push(InstalledApp {
+            id: format!("unregistered:{path}"),
+            name,
+            version: None,
+            publisher: None,
+            install_location: Some(path),
+            uninstall_string: None,
+            quiet_uninstall_string: None,
+            install_date: None,
+            estimated_size: None,
+            scope: InstallScope::Machine,
+        });
+    }
+}
+
+/// (path, folder name) for each program-looking folder no claim covers.
+#[cfg(windows)]
+fn unregistered_in(
+    roots: &[std::path::PathBuf],
+    claimed: &[String],
+) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            let normalized = normalize_folder(&path.to_string_lossy());
+            if claimed.iter().any(|parent| normalized.starts_with(parent.as_str())) {
+                continue;
+            }
+            // Only offer something that actually looks like a program.
+            if !holds_executable(&path) {
+                continue;
+            }
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if !name.is_empty() {
+                found.push((path.to_string_lossy().to_string(), name));
+            }
+        }
+    }
+    found
+}
+
+#[cfg(windows)]
+fn normalize_folder(path: &str) -> String {
+    path.replace('/', "\\")
+        .trim_end_matches('\\')
+        .to_ascii_lowercase()
+}
+
+#[cfg(windows)]
+fn holds_executable(folder: &std::path::Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry
+            .path()
+            .extension()
+            .map(|extension| extension.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false)
+    })
 }
 
 /// Microsoft Store / AppX packages: the uninstall registry never lists them.
@@ -177,6 +272,30 @@ fn clean(value: Option<String>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::parse_store_line;
+
+    #[test]
+    fn unclaimed_program_folders_are_found() {
+        let root = std::env::temp_dir().join(format!("dfe-programs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let claimed = root.join("Claimed App");
+        let unclaimed = root.join("Forgotten App");
+        let empty = root.join("Empty Folder");
+        std::fs::create_dir_all(&claimed).unwrap();
+        std::fs::create_dir_all(&unclaimed).unwrap();
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(claimed.join("app.exe"), b"x").unwrap();
+        std::fs::write(unclaimed.join("tool.exe"), b"x").unwrap();
+
+        let found = unregistered_in(
+            std::slice::from_ref(&root),
+            &[normalize_folder(&claimed.to_string_lossy())],
+        );
+
+        assert_eq!(found.len(), 1);
+        assert!(found[0].1.contains("Forgotten App"));
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_store_line_becomes_an_app() {
