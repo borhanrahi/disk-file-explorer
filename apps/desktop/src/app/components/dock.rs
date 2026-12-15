@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 
 use dfe_core::EntryKind;
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, prelude::*, px, relative, rgb, rgba,
+    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
+    StatefulInteractiveElement, Styled, div, millis, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -155,37 +155,81 @@ impl ExplorerApp {
         let ratio = transfer.progress.ratio();
         let done = transfer.progress.done.load(Ordering::Relaxed);
         let total = transfer.progress.total.load(Ordering::Relaxed);
+        let percent = (ratio * 100.).round() as u32;
         div()
             .rounded_full()
             .bg(rgb(theme::POPOVER))
             .shadow_sm()
-            .px_4()
-            .py_2()
+            .pl_3()
+            .pr_2()
+            .py_1p5()
             .flex()
             .items_center()
-            .gap_2()
-            .child(icons::icon(icons::COPY, 15., theme::ACCENT))
+            .gap_3()
             .child(
                 div()
-                    .max_w(px(150.))
-                    .truncate()
-                    .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::MUTED))
-                    .child(transfer.label.clone()),
+                    .size(px(28.))
+                    .rounded_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(rgba(theme::ACCENT_WASH))
+                    .child(
+                        div()
+                            .with_animation(
+                                "transfer-pulse",
+                                Animation::new(millis(800)).repeat(),
+                                |icon, delta| icon.opacity(0.45 + 0.55 * delta),
+                            )
+                            .child(icons::icon(icons::COPY, 14., theme::ACCENT)),
+                    ),
             )
             .child(
                 div()
-                    .w(px(120.))
-                    .h(px(6.))
-                    .rounded_full()
-                    .overflow_hidden()
-                    .bg(rgba(theme::TRACK))
+                    .w(px(190.))
+                    .flex()
+                    .flex_col()
+                    .gap_1()
                     .child(
                         div()
-                            .h_full()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .child(transfer.label.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_family(theme::MONO_FONT)
+                                    .font_features(ui::tnum())
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::ACCENT))
+                                    .child(format!("{percent}%")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .h(px(6.))
+                            .w_full()
                             .rounded_full()
-                            .bg(rgb(theme::ACCENT))
-                            .w(relative(ratio)),
+                            .overflow_hidden()
+                            .bg(rgba(theme::TRACK))
+                            .child(
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .bg(rgb(theme::ACCENT))
+                                    .w(relative(ratio)),
+                            ),
                     ),
             )
             .child(
@@ -199,13 +243,14 @@ impl ExplorerApp {
             .child(
                 div()
                     .id("transfer-cancel")
-                    .size(px(18.))
+                    .size(px(20.))
                     .rounded_full()
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
                     .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    .active(|style| style.opacity(0.7))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         if let Some(transfer) = &this.transfer {
                             transfer.progress.cancel();

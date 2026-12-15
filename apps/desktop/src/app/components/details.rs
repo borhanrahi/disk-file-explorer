@@ -173,11 +173,13 @@ impl ExplorerApp {
                     .text_size(px(theme::FONT_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT))
+                    .flex_shrink_0()
                     .line_clamp(2)
                     .child(entry.name.clone()),
             )
             .child(
                 div()
+                    .flex_shrink_0()
                     .text_size(px(theme::FONT_META))
                     .text_color(rgb(theme::MUTED))
                     .child(ui::type_label(entry)),

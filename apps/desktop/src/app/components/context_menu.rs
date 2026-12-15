@@ -2,7 +2,7 @@
 
 use gpui::{
     ClickEvent, Context, Div, MouseButton, MouseDownEvent, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, anchored, div, point, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::{
@@ -223,9 +223,6 @@ impl ExplorerApp {
         };
         let mut panel = div()
             .id("context-panel")
-            .absolute()
-            .left(px(menu.x))
-            .top(px(menu.y))
             .w(px(224.))
             .p_1()
             .rounded(px(theme::RADIUS_LG))
@@ -383,7 +380,12 @@ impl ExplorerApp {
                     cx.notify();
                 }),
             )
-            .child(panel)
+            .child(
+                anchored()
+                    .position(point(px(menu.x), px(menu.y)))
+                    .snap_to_window()
+                    .child(panel),
+            )
     }
 }
 

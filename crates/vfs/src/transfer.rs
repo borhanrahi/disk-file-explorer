@@ -79,10 +79,9 @@ pub fn copy_tree(
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(source, target)?;
+        copy_file(source, target, progress)?;
         copied.fetch_add(*size, Ordering::Relaxed);
         files.fetch_add(1, Ordering::Relaxed);
-        progress.done.fetch_add(*size, Ordering::Relaxed);
         Ok(())
     });
 
@@ -124,6 +123,92 @@ pub fn move_tree(
         remove_path(from)?;
     }
     Ok(outcome)
+}
+
+#[cfg(windows)]
+fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::io::Result<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{
+        COPYFILE_FLAGS, CopyFileExW, PROGRESS_CANCEL, PROGRESS_CONTINUE,
+    };
+    use windows::core::PCWSTR;
+
+    struct Callback {
+        last: AtomicU64,
+        done: Arc<AtomicU64>,
+        cancelled: Arc<AtomicBool>,
+    }
+
+    unsafe extern "system" fn callback(
+        _total: i64,
+        transferred: i64,
+        _stream_size: i64,
+        _stream_transferred: i64,
+        _stream: u32,
+        _reason: windows::Win32::Storage::FileSystem::LPPROGRESS_ROUTINE_CALLBACK_REASON,
+        _source: windows::Win32::Foundation::HANDLE,
+        _destination: windows::Win32::Foundation::HANDLE,
+        data: *const std::ffi::c_void,
+    ) -> windows::Win32::Storage::FileSystem::COPYPROGRESSROUTINE_PROGRESS {
+        if data.is_null() {
+            return PROGRESS_CONTINUE;
+        }
+        let data = unsafe { &*(data as *const Callback) };
+        if data.cancelled.load(Ordering::Relaxed) {
+            return PROGRESS_CANCEL;
+        }
+        let transferred = transferred.max(0) as u64;
+        let last = data.last.swap(transferred, Ordering::Relaxed);
+        data.done
+            .fetch_add(transferred.saturating_sub(last), Ordering::Relaxed);
+        PROGRESS_CONTINUE
+    }
+
+    let source_wide: Vec<u16> = source
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let target_wide: Vec<u16> = target
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let data = Callback {
+        last: AtomicU64::new(0),
+        done: progress.done.clone(),
+        cancelled: progress.cancelled.clone(),
+    };
+    let result = unsafe {
+        CopyFileExW(
+            PCWSTR(source_wide.as_ptr()),
+            PCWSTR(target_wide.as_ptr()),
+            Some(callback),
+            Some(&data as *const Callback as *const std::ffi::c_void),
+            None,
+            COPYFILE_FLAGS(0),
+        )
+    };
+    if result.is_err() {
+        if progress.cancelled.load(Ordering::Relaxed) {
+            return Err(std::io::Error::new(ErrorKind::Interrupted, "cancelled"));
+        }
+        return Err(std::io::Error::last_os_error());
+    }
+    let size = std::fs::metadata(target)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
+    let last = data.last.load(Ordering::Relaxed);
+    data.done
+        .fetch_add(size.saturating_sub(last), Ordering::Relaxed);
+    Ok(size)
+}
+
+#[cfg(not(windows))]
+fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::io::Result<u64> {
+    let size = std::fs::copy(source, target)?;
+    progress.done.fetch_add(size, Ordering::Relaxed);
+    Ok(size)
 }
 
 /// Delete a file or a whole directory tree.
