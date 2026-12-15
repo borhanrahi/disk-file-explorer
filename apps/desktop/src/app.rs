@@ -78,6 +78,7 @@ enum QuickFilter {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AppPage {
     Explorer,
+    Dashboard,
     DiskAnalyzer,
     Storage,
     JunkCleaner,
@@ -109,6 +110,7 @@ enum AppsTab {
 #[derive(Clone, Copy)]
 enum NavAction {
     Explorer,
+    Dashboard,
     Disk,
     Storage,
     JunkCleaner,
@@ -1352,6 +1354,7 @@ impl Render for ExplorerApp {
                 )
                 .into_any_element(),
             AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
+            AppPage::Dashboard => self.dashboard_view(cx).into_any_element(),
             AppPage::Storage => self.storage_view(cx).into_any_element(),
             AppPage::JunkCleaner => self.junk_cleaner_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),

@@ -19,20 +19,25 @@ impl ExplorerApp {
     pub(crate) fn open_storage(&mut self, cx: &mut Context<Self>) {
         self.set_page(AppPage::Storage, cx);
         self.start_scan(cx);
-        if self.drive_health.is_empty() && !self.health_scanning {
-            self.health_scanning = true;
-            self.health_task = Some(cx.spawn(async move |this, cx| {
-                let disks = cx
-                    .background_spawn(async move { dfe_vfs::drive_health() })
-                    .await;
-                this.update(cx, |this, cx| {
-                    this.drive_health = disks;
-                    this.health_scanning = false;
-                    cx.notify();
-                })
-                .ok();
-            }));
+        self.start_health_scan(cx);
+    }
+
+    pub(crate) fn start_health_scan(&mut self, cx: &mut Context<Self>) {
+        if !self.drive_health.is_empty() || self.health_scanning {
+            return;
         }
+        self.health_scanning = true;
+        self.health_task = Some(cx.spawn(async move |this, cx| {
+            let disks = cx
+                .background_spawn(async move { dfe_vfs::drive_health() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.drive_health = disks;
+                this.health_scanning = false;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     pub(crate) fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
@@ -400,7 +405,7 @@ impl ExplorerApp {
             )
     }
 
-    fn drive_cards(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn drive_cards(&mut self, cx: &mut Context<Self>) -> Div {
         div().flex().flex_wrap().gap_3().children(
             self.drives
                 .clone()
@@ -482,7 +487,7 @@ impl ExplorerApp {
         )
     }
 
-    fn drive_health_card(&mut self) -> Div {
+    pub(crate) fn drive_health_card(&mut self) -> Div {
         let disks = self.drive_health.clone();
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))

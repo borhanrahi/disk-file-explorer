@@ -18,11 +18,21 @@ impl ExplorerApp {
         let storage_active = self.page == AppPage::Storage;
         let junk_active = self.page == AppPage::JunkCleaner;
         let explorer_active = self.page == AppPage::Explorer;
+        let dashboard_active = self.page == AppPage::Dashboard;
         let app_count = self.apps.len();
         div()
             .flex()
             .flex_col()
             .gap_0p5()
+            .child(self.nav_pill(
+                6,
+                "Dashboard",
+                icons::APP_WINDOW,
+                dashboard_active,
+                None,
+                NavAction::Dashboard,
+                cx,
+            ))
             .child(self.nav_pill(
                 0,
                 "Explorer",
@@ -113,6 +123,7 @@ impl ExplorerApp {
             .active(|style| style.opacity(0.85))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
                 NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
+                NavAction::Dashboard => this.open_dashboard(cx),
                 NavAction::Disk => this.open_disk_analyzer(cx),
                 NavAction::Storage => this.open_storage(cx),
                 NavAction::JunkCleaner => this.open_junk_cleaner(cx),
