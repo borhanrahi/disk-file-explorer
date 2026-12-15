@@ -25,14 +25,19 @@ impl ExplorerApp {
         let locations = self.junk_locations.clone();
         self.junk_scanning = true;
         self.junk_task = Some(cx.spawn(async move |this, cx| {
-            let (stats, recycle) = cx
+            let (stats, recycle, browsers) = cx
                 .background_spawn(async move {
-                    (dfe_vfs::junk_sizes(&locations), dfe_vfs::recycle_bin_size())
+                    (
+                        dfe_vfs::junk_sizes(&locations),
+                        dfe_vfs::recycle_bin_size(),
+                        dfe_vfs::running_browsers(),
+                    )
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.junk_stats = stats;
                 this.recycle_size = recycle;
+                this.open_browsers = browsers.into_iter().map(str::to_string).collect();
                 if this.junk_selected.is_empty() {
                     let recommended: std::collections::HashSet<String> = this
                         .junk_stats
@@ -90,6 +95,29 @@ impl ExplorerApp {
         offer_elevation: bool,
         cx: &mut Context<Self>,
     ) {
+        let open = dfe_vfs::running_browsers();
+        let (locked, locations): (Vec<_>, Vec<_>) = locations
+            .into_iter()
+            .partition(|location: &dfe_core::Location| {
+                dfe_vfs::junk_browser(&location.id)
+                    .map(|browser| open.contains(&browser))
+                    .unwrap_or(false)
+            });
+        let mut locked: Vec<&'static str> = locked
+            .iter()
+            .filter_map(|location| dfe_vfs::junk_browser(&location.id))
+            .collect();
+        locked.sort_unstable();
+        locked.dedup();
+        if locations.is_empty() && !empty_bin {
+            self.notice = Some(if locked.is_empty() {
+                "Nothing left to clean".to_string()
+            } else {
+                format!("Close {} first - its files are in use", locked.join(", "))
+            });
+            cx.notify();
+            return;
+        }
         let progress = dfe_vfs::CleanProgress::default();
         progress.total.store(total, Ordering::Relaxed);
         let result_progress = progress.clone();
@@ -106,7 +134,7 @@ impl ExplorerApp {
             this.update(cx, |this, cx| {
                 this.junk_progress = None;
                 this.notice = Some(format!(
-                    "Freed {}{} · {} items · {} skipped",
+                    "Freed {}{} · {} items · {} skipped{}",
                     format_bytes(freed),
                     if recycled {
                         " and emptied the Recycle Bin"
@@ -114,7 +142,12 @@ impl ExplorerApp {
                         ""
                     },
                     result_progress.removed.load(Ordering::Relaxed),
-                    result_progress.failed.load(Ordering::Relaxed)
+                    result_progress.failed.load(Ordering::Relaxed),
+                    if locked.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · left {} alone (open)", locked.join(", "))
+                    }
                 ));
                 if offer_elevation && !dfe_vfs::is_elevated() {
                     this.elevate_prompt = true;

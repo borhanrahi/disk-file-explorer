@@ -6,6 +6,7 @@
 
 pub mod apps;
 pub mod cache;
+pub mod processes;
 pub mod cleanup;
 pub mod drives;
 pub mod elevate;
@@ -23,6 +24,7 @@ use std::path::Path;
 use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::installed_apps;
+pub use processes::{junk_browser, running_browsers};
 pub use cleanup::{CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_progress, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, recycle_bin_size, remove_empty_folders};
 pub use elevate::{is_elevated, relaunch_elevated};
 pub use drives::list_drives;

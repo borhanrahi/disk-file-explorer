@@ -487,7 +487,7 @@ impl ExplorerApp {
                         .py_2()
                         .text_size(px(theme::FONT_TINY))
                         .text_color(rgb(theme::ON_FOLDER_ROSE))
-                        .child("Deep clean removes every detected location (advanced system caches, Windows.old, Prefetch, logs, thumbnails, developer caches) and empties the Recycle Bin. Click Deep Clean again to confirm."),
+                        .child("Everything above is selected. Uncheck anything you want to keep, then click Confirm deep clean. This also empties the Recycle Bin."),
                 )
             })            .child(
                 div()
@@ -542,6 +542,22 @@ impl ExplorerApp {
                             }),
                     ),
             );
+        if !self.open_browsers.is_empty() {
+            page = page.child(
+                div()
+                    .flex_none()
+                    .rounded(px(theme::RADIUS_SM))
+                    .bg(rgb(theme::FOLDER_AMBER))
+                    .px_3()
+                    .py_2()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::ON_FOLDER_AMBER))
+                    .child(format!(
+                        "{} open - its cache and history are skipped until you close it.",
+                        self.open_browsers.join(" and ")
+                    )),
+            );
+        }
         if let Some(progress) = &self.junk_progress {
             page = page.child(self.cleaning_panel(progress));
         } else if self.junk_scanning && self.junk_stats.is_empty() {
@@ -682,16 +698,32 @@ impl ExplorerApp {
     }
     pub(crate) fn deep_clean(&mut self, cx: &mut Context<Self>) {
         if !self.deep_armed {
+            let needs_admin = !dfe_vfs::is_elevated()
+                && self
+                    .junk_locations
+                    .iter()
+                    .any(|location| dfe_vfs::junk_requires_admin(&location.id));
+            if needs_admin {
+                self.notice =
+                    Some("Some deep-clean items need administrator rights".to_string());
+                self.elevate_prompt = true;
+                cx.notify();
+                return;
+            }
             self.deep_armed = true;
+            self.junk_selected = self
+                .junk_stats
+                .iter()
+                .map(|(_, path, _)| path.clone())
+                .collect();
             cx.notify();
             return;
         }
         self.deep_armed = false;
         let locations = self.junk_locations.clone();
         let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
-        let offer_elevation = !dfe_vfs::is_elevated();
         self.junk_selected.clear();
-        self.run_junk_clean(locations, total, true, offer_elevation, cx);
+        self.run_junk_clean(locations, total, true, false, cx);
     }
 }
 
