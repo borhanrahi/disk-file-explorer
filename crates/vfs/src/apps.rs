@@ -271,7 +271,7 @@ fn clean(value: Option<String>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_store_line;
+    use super::{normalize_folder, parse_store_line, unregistered_in};
 
     #[test]
     fn unclaimed_program_folders_are_found() {
