@@ -36,12 +36,7 @@ impl ExplorerApp {
             .justify_center()
             .bg(rgba(theme::SCRIM))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.app_active = None;
-                this.inspect_target = None;
-                this.leftover = None;
-                this.leftover_scanning = false;
-                this.confirm_registry = false;
-                cx.notify();
+                this.close_leftover(cx);
             }))
             .child(
                 div()
@@ -56,7 +51,19 @@ impl ExplorerApp {
             )
     }
 
+    fn close_leftover(&mut self, cx: &mut Context<Self>) {
+        self.app_active = None;
+        self.inspect_target = None;
+        self.leftover = None;
+        self.leftover_scanning = false;
+        self.leftover_deleting = false;
+        self.leftover_failed.clear();
+        self.confirm_registry = false;
+        cx.notify();
+    }
+
     pub(crate) fn inspect_app(&mut self, id: String, cx: &mut Context<Self>) {
+        self.leftover_failed.clear();
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
         };
@@ -173,36 +180,47 @@ impl ExplorerApp {
             .map(|item| item.path.clone())
             .collect();
         self.confirm_registry = false;
-        let app_id = self.app_active.clone();
+        self.leftover_deleting = true;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let (files_ok, files_failed, keys_ok, keys_failed) = cx
+            let (files_ok, keys_ok, failed) = cx
                 .background_spawn(async move {
                     let mut files_ok = 0;
-                    let mut files_failed = 0;
                     let mut keys_ok = 0;
-                    let mut keys_failed = 0;
+                    let mut failed: Vec<String> = Vec::new();
                     for path in files {
+                        if !std::path::Path::new(&path).exists() {
+                            files_ok += 1;
+                            continue;
+                        }
                         match trash::delete(&path) {
                             Ok(()) => files_ok += 1,
-                            Err(_) => files_failed += 1,
+                            // One retry: antivirus and indexers let go quickly.
+                            Err(_) if trash::delete(&path).is_ok() => files_ok += 1,
+                            Err(_) => failed.push(path),
                         }
                     }
                     for key in keys {
                         match delete_registry_key(&key) {
                             Ok(()) => keys_ok += 1,
-                            Err(_) => keys_failed += 1,
+                            Err(_) => failed.push(key),
                         }
                     }
-                    (files_ok, files_failed, keys_ok, keys_failed)
+                    (files_ok, keys_ok, failed)
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.notice = Some(format!(
-                    "Removed {files_ok} file(s) and {keys_ok} registry key(s) · {} failed",
-                    files_failed + keys_failed
-                ));
-                if let Some(id) = app_id {
-                    this.inspect_app(id, cx);
+                this.leftover_deleting = false;
+                this.leftover_failed = failed.iter().cloned().collect();
+                this.notice = Some(if failed.is_empty() {
+                    format!("Removed {files_ok} file(s) and {keys_ok} registry key(s)")
+                } else {
+                    format!(
+                        "Removed {files_ok} file(s) and {keys_ok} registry key(s) · {} failed - close the app and retry",
+                        failed.len()
+                    )
+                });
+                if let Some(target) = this.inspect_target.clone() {
+                    this.inspect_entry(target, cx);
                 }
                 cx.notify();
             })
@@ -840,14 +858,7 @@ impl ExplorerApp {
                             .cursor_pointer()
                             .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.app_active = None;
-                                this.inspect_target = None;
-                                this.app_active = None;
-                                this.inspect_target = None;
-                                this.leftover = None;
-                                this.leftover_scanning = false;
-                                this.confirm_registry = false;
-                                cx.notify();
+                                this.close_leftover(cx);
                             }))
                             .child(icons::icon(icons::X, 11., theme::MUTED)),
                     ),
@@ -1012,6 +1023,7 @@ impl ExplorerApp {
                     })
                     .count();
                 let confirm_registry = self.confirm_registry;
+        let deleting = self.leftover_deleting;
                 card.child(
                     div()
                         .pt_2()
@@ -1056,6 +1068,7 @@ impl ExplorerApp {
                                 .children(report.items.iter().take(40).enumerate().map(
                                     |(index, item)| {
                                         let checked = self.leftover_selected.contains(&item.path);
+                                        let failed = self.leftover_failed.contains(&item.path);
                                         let toggle = item.path.clone();
                                         div()
                                             .id(("leftover-row", index))
@@ -1132,6 +1145,20 @@ impl ExplorerApp {
                                                 )
                                             })
                                             .child(confidence_badge(item.confidence))
+                                            .when(failed, |row| {
+                                                row.child(
+                                                    div()
+                                                        .flex_none()
+                                                        .rounded_full()
+                                                        .px_1p5()
+                                                        .py_0p5()
+                                                        .bg(rgb(theme::FOLDER_ROSE))
+                                                        .text_size(px(theme::FONT_TINY))
+                                                        .font_weight(FontWeight::MEDIUM)
+                                                        .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                                        .child("Failed"),
+                                                )
+                                            })
                                     },
                                 )),
                         )
@@ -1172,10 +1199,7 @@ impl ExplorerApp {
                                     ui::pill_button("leftover-skip", "Skip", icons::X)
                                         .on_click(cx.listener(
                                             |this, _: &ClickEvent, _, cx| {
-                                                this.leftover = None;
-                                                this.leftover_scanning = false;
-                                                this.confirm_registry = false;
-                                                cx.notify();
+                                                this.close_leftover(cx);
                                             },
                                         )),
                                 )
@@ -1190,7 +1214,7 @@ impl ExplorerApp {
                                         .gap_1()
                                         .text_size(px(theme::FONT_UI))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .when(selected_count > 0, |button| {
+                                        .when(selected_count > 0 && !deleting, |button| {
                                             button
                                                 .cursor_pointer()
                                                 .text_color(rgb(if confirm_registry {
@@ -1211,7 +1235,7 @@ impl ExplorerApp {
                                                     },
                                                 ))
                                         })
-                                        .when(selected_count == 0, |button| {
+                                        .when(selected_count == 0 || deleting, |button| {
                                             button
                                                 .text_color(rgb(theme::FAINT))
                                                 .bg(rgba(theme::BORDER_SOFT))
@@ -1219,7 +1243,7 @@ impl ExplorerApp {
                                         .child(icons::icon(
                                             icons::TRASH_2,
                                             13.,
-                                            if selected_count == 0 {
+                                            if selected_count == 0 || deleting {
                                                 theme::FAINT
                                             } else if confirm_registry {
                                                 0xffffff
@@ -1227,13 +1251,13 @@ impl ExplorerApp {
                                                 theme::ON_ACCENT
                                             },
                                         ))
-                                        .child(
-                                            if confirm_registry && registry_selected > 0 {
-                                                format!("Confirm delete ({selected_count})")
-                                            } else {
-                                                format!("Delete selected ({selected_count})")
-                                            },
-                                        ),
+                                        .child(if deleting {
+                                            "Removing…".to_string()
+                                        } else if confirm_registry && registry_selected > 0 {
+                                            format!("Confirm delete ({selected_count})")
+                                        } else {
+                                            format!("Delete selected ({selected_count})")
+                                        }),
                                 ),
                         ),
                 )

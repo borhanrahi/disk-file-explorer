@@ -56,9 +56,13 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 
 - `crates/vfs/src/apps.rs` + `leftovers.rs` produce an installed-app inventory (registry,
   both views, machine and user) and a leftover report with confidence scoring.
-- `components/uninstaller.rs` renders the page: search, chips, multi-select, batch and
-  single uninstall, background uninstall with refresh, leftover inspection, file cleanup
-  to the Recycle Bin and confirmed registry-key removal.
+- `components/uninstaller.rs` renders the page: Apps / System apps / Startup tabs, search,
+  chips, multi-select, batch and single uninstall, background uninstall with refresh,
+  force remove for broken entries, an entry-time admin offer (restart reopens the page),
+  and a leftover review modal (all items checked, delete selected or skip, failed items
+  marked for retry).
+- `crates/vfs/src/startup.rs` + `crates/core/src/startup.rs` list and remove Run-key and
+  Startup-folder entries.
 
 ## In progress
 
@@ -94,7 +98,8 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 
 - Microsoft Store / AppX / MSIX inventory.
 - Steam / Epic / GOG libraries and portable apps.
-- Force-uninstall flow for broken uninstallers, startup/service manager.
+- Leftover modal polish: name the process holding a failed item and retry elevated.
+- Startup services (Run keys and Startup folders are covered).
 
 ## Not started
 
@@ -111,6 +116,8 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 
 - Junk Cleaner: Deep Clean admin restart (approve and cancel), browser/app-open skip,
   Recycle Bin empty, huge caches with locked or read-only files.
+- Uninstaller: the entry admin offer (approve/cancel), leftover deletion of locked files
+  (failed rows should stay checked for a retry), and startup-entry removal.
 - File transfer: dock progress pill, cancel mid-copy (no partial target left), cut clearing
   the clipboard only after success, cross-volume moves.
 - Scan index reuse: a cached drive reopens instantly, rescans after edits (journal match and TTL).
