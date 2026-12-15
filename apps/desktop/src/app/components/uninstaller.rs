@@ -774,10 +774,41 @@ impl ExplorerApp {
             .gap_1()
             .child(
                 div()
-                    .text_size(px(theme::FONT_TINY))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::ACCENT))
-                    .child(format!("INSPECTING · {}", app.name.to_uppercase())),
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_TINY))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::ACCENT))
+                            .child(format!("INSPECTING · {}", app.name.to_uppercase())),
+                    )
+                    .child(
+                        div()
+                            .id("inspect-close")
+                            .size(px(20.))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.app_active = None;
+                                this.inspect_target = None;
+                                this.app_active = None;
+                                this.inspect_target = None;
+                                this.leftover = None;
+                                this.leftover_scanning = false;
+                                this.confirm_registry = false;
+                                cx.notify();
+                            }))
+                            .child(icons::icon(icons::X, 11., theme::MUTED)),
+                    ),
             )
             .child(
                 div()
