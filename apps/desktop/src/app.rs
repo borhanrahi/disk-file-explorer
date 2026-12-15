@@ -9,9 +9,9 @@ use dfe_core::{
     LeftoverReport, Location,
 };
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ParentElement,
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ParentElement,
     Render, ScrollStrategy, StatefulInteractiveElement, Styled, Task, UniformListScrollHandle,
-    Window, deferred, div, prelude::*, px, rgb,
+    Window, deferred, div, millis, prelude::*, px, rgb,
     rgba,
 };
 
@@ -283,6 +283,7 @@ pub struct ExplorerApp {
     visible: Arc<Vec<EntryInfo>>,
     scroll: UniformListScrollHandle,
     notice: Option<String>,
+    notice_task: Option<Task<()>>,
 }
 
 impl ExplorerApp {
@@ -373,6 +374,7 @@ impl ExplorerApp {
             visible,
             scroll: UniformListScrollHandle::new(),
             notice: None,
+            notice_task: None,
         };
         app.start_watcher(cx);
         // Relaunched with elevation: land back on the page that asked for it.
@@ -1161,6 +1163,24 @@ impl ExplorerApp {
 
 impl Render for ExplorerApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // A notice is a toast: it fades in, holds, fades out, then clears itself.
+        if self.notice.is_some() && self.notice_task.is_none() {
+            let shown = self.notice.clone().unwrap_or_default();
+            self.notice_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_secs(4))
+                    .await;
+                this.update(cx, |this, cx| {
+                    if this.notice.as_deref() == Some(shown.as_str()) {
+                        this.notice = None;
+                    }
+                    this.notice_task = None;
+                    // Re-render: if a newer notice replaced this one, it gets its own timer.
+                    cx.notify();
+                })
+                .ok();
+            }));
+        }
         let canvas: AnyElement = match self.page {
             AppPage::Explorer => div()
                 .flex_1()
@@ -1222,36 +1242,68 @@ impl Render for ExplorerApp {
                     ),
             )
             .when_some(self.notice.clone(), |root, notice| {
+                let key = notice.bytes().fold(0u64, |acc, byte| {
+                    acc.wrapping_mul(31).wrapping_add(u64::from(byte))
+                });
                 root.child(
                     div()
-                        .h(px(26.))
-                        .flex_none()
+                        .absolute()
+                        .left(px(0.))
+                        .right(px(0.))
+                        .bottom(px(74.))
                         .flex()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .bg(rgba(theme::ACCENT_WASH))
-                        .border_t_1()
-                        .border_color(rgba(theme::accent_alpha(0x33)))
-                        .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::ACCENT_SOFT))
-                        .child(icons::icon(icons::INFO, 12., theme::ACCENT_SOFT))
-                        .child(div().flex_1().min_w_0().truncate().child(notice))
+                        .justify_center()
                         .child(
                             div()
-                                .id("notice-close")
-                                .size(px(18.))
-                                .rounded(px(theme::RADIUS_XS))
+                                .max_w(px(680.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(rgba(theme::BORDER))
+                                .bg(rgb(theme::POPOVER))
+                                .shadow_lg()
+                                .px_4()
+                                .py_2()
                                 .flex()
                                 .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.notice = None;
-                                    cx.notify();
-                                }))
-                                .child(icons::icon(icons::X, 11., theme::ACCENT_SOFT)),
+                                .gap_2()
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .with_animation(
+                                    ("toast", key),
+                                    Animation::new(millis(4000)),
+                                    |toast, delta| {
+                                        let opacity = if delta < 0.06 {
+                                            delta / 0.06
+                                        } else if delta > 0.92 {
+                                            (1. - delta) / 0.08
+                                        } else {
+                                            1.
+                                        };
+                                        toast
+                                            .opacity(opacity)
+                                            .mt(px(10. * (1. - opacity)))
+                                    },
+                                )
+                                .child(icons::icon(icons::INFO, 13., theme::ACCENT))
+                                .child(div().flex_1().min_w_0().truncate().child(notice))
+                                .child(
+                                    div()
+                                        .id("notice-close")
+                                        .size(px(18.))
+                                        .rounded_full()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .cursor_pointer()
+                                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                        .on_click(cx.listener(
+                                            |this, _: &ClickEvent, _, cx| {
+                                                this.notice = None;
+                                                cx.notify();
+                                            },
+                                        ))
+                                        .child(icons::icon(icons::X, 11., theme::MUTED)),
+                                ),
                         ),
                 )
             })
