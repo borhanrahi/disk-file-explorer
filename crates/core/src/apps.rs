@@ -100,6 +100,58 @@ pub fn normalize_uninstall_command(raw: &str) -> String {
     trimmed.to_string()
 }
 
+/// Split a stored uninstall string into an executable and its arguments.
+///
+/// Windows stores these as one raw string, often quoted, so running them
+/// through `cmd /C` mangles the quotes. Splitting lets us spawn the program
+/// directly.
+pub fn split_uninstall_command(raw: &str) -> Option<(String, Vec<String>)> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let (program, rest) = if let Some(after_quote) = raw.strip_prefix('"') {
+        let end = after_quote.find('"')?;
+        (
+            after_quote[..end].to_string(),
+            after_quote[end + 1..].trim().to_string(),
+        )
+    } else {
+        let lower = raw.to_lowercase();
+        let split = [".exe", ".com", ".bat", ".cmd"]
+            .iter()
+            .filter_map(|extension| lower.find(extension).map(|index| index + extension.len()))
+            .min()
+            .unwrap_or_else(|| raw.find(char::is_whitespace).unwrap_or(raw.len()));
+        (raw[..split].to_string(), raw[split..].trim().to_string())
+    };
+    if program.is_empty() {
+        return None;
+    }
+    Some((program, split_args(&rest)))
+}
+
+fn split_args(rest: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    for character in rest.chars() {
+        match character {
+            '"' => quoted = !quoted,
+            ' ' | '\t' if !quoted => {
+                if !current.is_empty() {
+                    args.push(std::mem::take(&mut current));
+                }
+            }
+            _ => current.push(character),
+        }
+    }
+    if !current.is_empty() {
+        args.push(current);
+    }
+    args
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LeftoverKind {
@@ -141,6 +193,32 @@ mod tests {
         assert_eq!(
             normalize_uninstall_command("msiexec /i {AAAA} /qn"),
             "msiexec /X {AAAA} /qn"
+        );
+    }
+
+    #[test]
+    fn uninstall_commands_split_into_program_and_arguments() {
+        assert_eq!(
+            split_uninstall_command(r#""C:\Program Files\Glacier Dock\uninstall.exe""#),
+            Some((
+                r"C:\Program Files\Glacier Dock\uninstall.exe".to_string(),
+                vec![]
+            ))
+        );
+        assert_eq!(
+            split_uninstall_command(r#""C:\Program Files\App\unins000.exe" /SILENT"#),
+            Some((
+                r"C:\Program Files\App\unins000.exe".to_string(),
+                vec!["/SILENT".to_string()]
+            ))
+        );
+        assert_eq!(
+            split_uninstall_command(r"C:\Tools\uninstall.exe /S"),
+            Some((r"C:\Tools\uninstall.exe".to_string(), vec!["/S".to_string()]))
+        );
+        assert_eq!(
+            split_uninstall_command("MsiExec.exe /X{1111}"),
+            Some(("MsiExec.exe".to_string(), vec!["/X{1111}".to_string()]))
         );
     }
 

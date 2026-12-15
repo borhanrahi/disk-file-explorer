@@ -12,7 +12,7 @@ pub mod startup;
 
 pub use apps::{
     InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverReport, is_system_app,
-    normalize_uninstall_command,
+    normalize_uninstall_command, split_uninstall_command,
 };
 pub use drive::{DriveInfo, DriveKind};
 pub use entry::{DirListing, EntryInfo, EntryKind};

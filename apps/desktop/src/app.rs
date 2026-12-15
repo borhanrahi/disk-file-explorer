@@ -1182,12 +1182,23 @@ impl ExplorerApp {
                     .background_spawn(async move {
                         #[cfg(windows)]
                         {
-                            std::process::Command::new("cmd")
-                                .arg("/C")
-                                .arg(&command)
-                                .status()
-                                .map(|status| status.success())
-                                .unwrap_or(false)
+                            let status = match dfe_core::split_uninstall_command(&command) {
+                                Some((program, args)) => {
+                                    match std::process::Command::new(&program)
+                                        .args(&args)
+                                        .status()
+                                    {
+                                        Ok(status) => Some(status),
+                                        Err(_) => std::process::Command::new("cmd")
+                                            .arg("/C")
+                                            .arg(&command)
+                                            .status()
+                                            .ok(),
+                                    }
+                                }
+                                None => None,
+                            };
+                            status.map(|status| status.success()).unwrap_or(false)
                         }
                         #[cfg(not(windows))]
                         {
