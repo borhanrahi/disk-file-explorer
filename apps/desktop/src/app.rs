@@ -281,6 +281,7 @@ pub struct ExplorerApp {
 impl ExplorerApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let args: Vec<String> = std::env::args().collect();
+        let junk_cleaner = args.iter().any(|arg| arg == "--junk-cleaner");
         let analyzer_target = args
             .iter()
             .position(|arg| arg == "--disk-analyzer")
@@ -363,8 +364,10 @@ impl ExplorerApp {
             notice: None,
         };
         app.start_watcher(cx);
-        // Relaunched with elevation: land back in the analyzer.
-        if let Some(target) = analyzer_target {
+        // Relaunched with elevation: land back on the page that asked for it.
+        if junk_cleaner {
+            app.open_junk_cleaner(cx);
+        } else if let Some(target) = analyzer_target {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
         }

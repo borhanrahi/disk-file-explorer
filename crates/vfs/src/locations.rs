@@ -31,150 +31,233 @@ fn push(out: &mut Vec<Location>, id: &str, label: &str, path: Option<PathBuf>, k
     }
 }
 
+fn push_dir(out: &mut Vec<Location>, id: &str, label: &str, kind: &str, path: PathBuf) {
+    if path.is_dir() {
+        out.push(Location {
+            id: id.to_string(),
+            label: label.to_string(),
+            path: path.to_string_lossy().to_string(),
+            kind: kind.to_string(),
+        });
+    }
+}
+
 /// Well-known junk folders that exist on this machine, worth a quick scan.
 pub fn junk_locations() -> Vec<Location> {
     let mut out = Vec::new();
-    let mut push_dir = |id: &str, label: &str, kind: &str, path: PathBuf| {
-        if path.is_dir() {
-            out.push(Location {
-                id: id.to_string(),
-                label: label.to_string(),
-                path: path.to_string_lossy().to_string(),
-                kind: kind.to_string(),
-            });
-        }
-    };
-    push_dir("temp", "Temp files", "app", std::env::temp_dir());
-    if let Some(home) = dirs::home_dir() {
-        push_dir(
-            "cargo-cache",
-            "Cargo registry",
-            "app",
-            home.join(".cargo").join("registry").join("cache"),
-        );
-        push_dir(
-            "cargo-git",
-            "Cargo checkouts",
-            "app",
-            home.join(".cargo").join("git").join("checkouts"),
-        );
-        push_dir(
-            "dev-gradle",
-            "Gradle cache",
-            "dev",
-            home.join(".gradle").join("caches"),
-        );
-    }
+
+    push_dir(&mut out, "temp", "Temp files", "app", std::env::temp_dir());
+
     if let Some(local) = dirs::data_local_dir() {
-        push_dir("d3d-cache", "Shader cache", "system", local.join("D3DSCache"));
+        push_dir(&mut out, "d3d-cache", "DirectX shader cache", "system", local.join("D3DSCache"));
+        push_dir(&mut out, "crash-dumps", "Crash dumps", "system", local.join("CrashDumps"));
         push_dir(
-            "nv-cache",
-            "NVIDIA cache",
-            "app",
-            local.join("NVIDIA").join("DXCache"),
-        );
-        push_dir(
-            "crash-dumps",
-            "Crash dumps",
-            "system",
-            local.join("CrashDumps"),
-        );
-        push_dir(
-            "browser-chrome",
-            "Chrome cache",
-            "browser",
-            local.join("Google").join("Chrome").join("User Data").join("Default").join("Cache"),
-        );
-        push_dir(
-            "browser-edge",
-            "Edge cache",
-            "browser",
-            local.join("Microsoft").join("Edge").join("User Data").join("Default").join("Cache"),
-        );
-        push_dir(
-            "browser-brave",
-            "Brave cache",
-            "browser",
-            local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("Cache"),
-        );
-        push_dir("dev-npm", "npm cache", "dev", local.join("npm-cache"));
-        push_dir("dev-pip", "pip cache", "dev", local.join("pip").join("Cache"));
-        push_dir("dev-yarn", "Yarn cache", "dev", local.join("Yarn").join("Cache"));
-        push_dir("dev-go", "Go build cache", "dev", local.join("go-build"));
-        push_dir(
+            &mut out,
             "thumb-cache",
             "Thumbnail cache",
             "system",
             local.join("Microsoft").join("Windows").join("Explorer"),
         );
         push_dir(
+            &mut out,
             "win-error",
-            "Error reports",
+            "Windows error reports",
             "system",
             local.join("Microsoft").join("Windows").join("WER"),
         );
+        push_dir(
+            &mut out,
+            "inet-cache",
+            "Temporary Internet files",
+            "system",
+            local.join("Microsoft").join("Windows").join("INetCache"),
+        );
+        push_dir(&mut out, "nv-cache", "NVIDIA shader cache", "app", local.join("NVIDIA").join("DXCache"));
+        push_dir(&mut out, "nv-gl-cache", "NVIDIA GL cache", "app", local.join("NVIDIA").join("GLCache"));
+        push_dir(&mut out, "amd-cache", "AMD shader cache", "app", local.join("AMD").join("DxCache"));
+
+        push_dir(
+            &mut out,
+            "browser-chrome",
+            "Chrome cache",
+            "browser",
+            local.join("Google").join("Chrome").join("User Data").join("Default").join("Cache"),
+        );
+        push_dir(
+            &mut out,
+            "browser-edge",
+            "Edge cache",
+            "browser",
+            local.join("Microsoft").join("Edge").join("User Data").join("Default").join("Cache"),
+        );
+        push_dir(
+            &mut out,
+            "browser-brave",
+            "Brave cache",
+            "browser",
+            local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("Cache"),
+        );
+
+        push_dir(&mut out, "dev-npm", "npm cache", "dev", local.join("npm-cache"));
+        push_dir(&mut out, "dev-pip", "pip cache", "dev", local.join("pip").join("Cache"));
+        push_dir(&mut out, "dev-yarn", "Yarn cache", "dev", local.join("Yarn").join("Cache"));
+        push_dir(&mut out, "dev-go", "Go build cache", "dev", local.join("go-build"));
     }
+
+    if let Some(roaming) = dirs::config_dir() {
+        push_dir(&mut out, "vscode-cache", "VS Code cache", "dev", roaming.join("Code").join("Cache"));
+        push_dir(
+            &mut out,
+            "vscode-cached-data",
+            "VS Code cached data",
+            "dev",
+            roaming.join("Code").join("CachedData"),
+        );
+        push_dir(
+            &mut out,
+            "vscode-gpu-cache",
+            "VS Code GPU cache",
+            "dev",
+            roaming.join("Code").join("GPUCache"),
+        );
+        push_dir(&mut out, "discord-cache", "Discord cache", "app", roaming.join("discord").join("Cache"));
+        push_dir(&mut out, "slack-cache", "Slack cache", "app", roaming.join("Slack").join("Cache"));
+        push_dir(
+            &mut out,
+            "teams-cache",
+            "Teams cache",
+            "app",
+            roaming.join("Microsoft").join("Teams").join("Cache"),
+        );
+        push_dir(
+            &mut out,
+            "recent-items",
+            "Recent items",
+            "system",
+            roaming.join("Microsoft").join("Windows").join("Recent"),
+        );
+
+        let profiles = roaming.join("Mozilla").join("Firefox").join("Profiles");
+        if let Ok(entries) = std::fs::read_dir(&profiles) {
+            for entry in entries.flatten() {
+                push_dir(
+                    &mut out,
+                    "browser-firefox",
+                    "Firefox cache",
+                    "browser",
+                    entry.path().join("cache2"),
+                );
+            }
+        }
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        push_dir(&mut out, "cargo-cache", "Cargo registry", "app", home.join(".cargo").join("registry").join("cache"));
+        push_dir(&mut out, "cargo-git", "Cargo checkouts", "app", home.join(".cargo").join("git").join("checkouts"));
+        push_dir(&mut out, "dev-gradle", "Gradle cache", "dev", home.join(".gradle").join("caches"));
+    }
+
     #[cfg(windows)]
     if let Some(windir) = std::env::var_os("WINDIR") {
         let windir = PathBuf::from(windir);
-        push_dir("win-temp", "Windows temp", "system", windir.join("Temp"));
+        push_dir(&mut out, "win-temp", "Windows temp", "system", windir.join("Temp"));
         push_dir(
+            &mut out,
             "win-update",
             "Update cache",
             "system",
             windir.join("SoftwareDistribution").join("Download"),
         );
-        push_dir("prefetch", "Prefetch data", "system", windir.join("Prefetch"));
-        push_dir("win-logs", "Windows logs", "system", windir.join("Logs"));
+        push_dir(
+            &mut out,
+            "delivery-optimization",
+            "Delivery Optimization files",
+            "system",
+            windir.join("SoftwareDistribution").join("DeliveryOptimization"),
+        );
+        push_dir(&mut out, "prefetch", "Windows Prefetch", "system", windir.join("Prefetch"));
+        push_dir(&mut out, "win-logs", "Windows log files", "system", windir.join("Logs"));
+        push_dir(&mut out, "minidump", "System minidumps", "system", windir.join("Minidump"));
+        push_dir(
+            &mut out,
+            "live-kernel",
+            "Kernel reports",
+            "system",
+            windir.join("LiveKernelReports"),
+        );
         if let Some(system) = windir.parent() {
-            push_dir("windows-old", "Windows.old", "system", system.join("Windows.old"));
+            push_dir(&mut out, "windows-old", "Windows.old", "system", system.join("Windows.old"));
+            push_dir(
+                &mut out,
+                "windows-bt",
+                "Windows upgrade leftovers",
+                "system",
+                system.join("$WINDOWS.~BT"),
+            );
+            push_dir(
+                &mut out,
+                "windows-ws",
+                "Windows upgrade downloads",
+                "system",
+                system.join("$Windows.~WS"),
+            );
         }
     }
+
+    if let Some(programdata) = std::env::var_os("PROGRAMDATA") {
+        push_dir(
+            &mut out,
+            "defender-defs",
+            "Defender definition leftovers",
+            "system",
+            PathBuf::from(programdata)
+                .join("Microsoft")
+                .join("Windows Defender")
+                .join("Definition Updates"),
+        );
+    }
+
     out
 }
 
 /// Extra folders that only a deep clean touches.
 pub fn deep_junk_locations() -> Vec<Location> {
     let mut out = Vec::new();
-    let mut push_dir = |id: &str, label: &str, kind: &str, path: PathBuf| {
-        if path.is_dir() {
-            out.push(Location {
-                id: id.to_string(),
-                label: label.to_string(),
-                path: path.to_string_lossy().to_string(),
-                kind: kind.to_string(),
-            });
-        }
-    };
     if let Some(local) = dirs::data_local_dir() {
         push_dir(
-            "deep-inet-cache",
-            "Internet cache",
-            "system",
-            local.join("Microsoft").join("Windows").join("INetCache"),
-        );
-        push_dir(
+            &mut out,
             "deep-windows-caches",
             "Windows caches",
             "system",
             local.join("Microsoft").join("Windows").join("Caches"),
         );
         push_dir(
+            &mut out,
             "deep-nuget",
             "NuGet cache",
             "dev",
             local.join("NuGet").join("v3-cache"),
         );
-    }
-    #[cfg(windows)]
-    if let Some(windir) = std::env::var_os("WINDIR") {
-        let windir = PathBuf::from(windir);
-        push_dir("deep-minidump", "Minidumps", "system", windir.join("Minidump"));
         push_dir(
-            "deep-live-kernel",
-            "Kernel reports",
+            &mut out,
+            "deep-steam-htmlcache",
+            "Steam web cache",
+            "app",
+            local.join("Steam").join("htmlcache"),
+        );
+        push_dir(
+            &mut out,
+            "deep-crashpad",
+            "Crashpad reports",
+            "app",
+            local.join("Crashpad"),
+        );
+        push_dir(
+            &mut out,
+            "deep-dx-cache",
+            "DirectX pipeline cache",
             "system",
-            windir.join("LiveKernelReports"),
+            local.join("Microsoft").join("DirectX Shader Cache"),
         );
     }
     out
@@ -182,10 +265,22 @@ pub fn deep_junk_locations() -> Vec<Location> {
 
 /// Whether a junk location is safe enough to select by default.
 pub fn junk_is_safe(id: &str) -> bool {
-    !(id.starts_with("win-update")
-        || id.starts_with("cargo-")
-        || id.starts_with("thumb")
-        || id == "windows-old"
-        || id == "prefetch"
-        || id == "win-logs")
+    !(junk_requires_admin(id) || id.starts_with("cargo-") || id == "recent-items")
+}
+
+/// Whether removing this location needs administrator rights.
+pub fn junk_requires_admin(id: &str) -> bool {
+    matches!(
+        id,
+        "win-update"
+            | "delivery-optimization"
+            | "prefetch"
+            | "win-logs"
+            | "minidump"
+            | "live-kernel"
+            | "windows-old"
+            | "windows-bt"
+            | "windows-ws"
+            | "defender-defs"
+    )
 }

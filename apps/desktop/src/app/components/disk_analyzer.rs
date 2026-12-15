@@ -202,6 +202,7 @@ impl ExplorerApp {
     /// The modal version of the offer, shown once when the analyzer opens on a
     /// drive without admin rights.
     pub(crate) fn elevate_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let junk = self.page == AppPage::JunkCleaner;
         div()
             .id("elevate-scrim")
             .absolute()
@@ -254,20 +255,32 @@ impl ExplorerApp {
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(theme::TEXT))
-                                    .child("Read this drive with $MFT?"),
+                                    .child(if junk {
+                                    "Restart with administrator rights?"
+                                } else {
+                                    "Read this drive with $MFT?"
+                                }),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::MUTED))
-                            .child("The analyzer can read the NTFS Master File Table directly: every file, hidden and system ones included, in seconds. That needs administrator rights."),
+                            .child(if junk {
+                                "Some cleanup targets are protected: Windows update cache, logs, Prefetch, Windows.old and Defender leftovers. Administrator rights let the Junk Cleaner remove them; the app reopens on the same page."
+                            } else {
+                                "The analyzer can read the NTFS Master File Table directly: every file, hidden and system ones included, in seconds. That needs administrator rights."
+                            }),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
                             .text_color(rgb(theme::FAINT))
-                            .child("Without them the drive is walked folder by folder - slower, and protected system files are skipped."),
+                            .child(if junk {
+                                        "Without them those protected items are skipped."
+                                    } else {
+                                        "Without them the drive is walked folder by folder - slower, and protected system files are skipped."
+                                    }),
                     )
                     .child(
                         div()
@@ -300,6 +313,7 @@ impl ExplorerApp {
     }
 
     fn restart_elevated(&mut self, cx: &mut Context<Self>) {
+        let junk_cleaner = self.page == AppPage::JunkCleaner;
         let target = shell_argument(&self.current_path());
         self.elevate_prompt = false;
         self.notice = Some("Requesting administrator rights\u{2026}".to_string());
@@ -308,7 +322,11 @@ impl ExplorerApp {
         self.elevate_task = Some(cx.spawn(async move |this, cx| {
             let launched = cx
                 .background_spawn(async move {
-                    dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target])
+                    if junk_cleaner {
+                        dfe_vfs::relaunch_elevated(&["--junk-cleaner"])
+                    } else {
+                        dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target])
+                    }
                 })
                 .await;
             this.update(cx, |this, cx| {

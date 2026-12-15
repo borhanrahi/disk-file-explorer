@@ -60,6 +60,16 @@ impl ExplorerApp {
         if selected.is_empty() {
             return;
         }
+        if !dfe_vfs::is_elevated()
+            && selected
+                .iter()
+                .any(|location| dfe_vfs::junk_requires_admin(&location.id))
+        {
+            self.notice = Some("Some selected items need administrator rights".to_string());
+            self.elevate_prompt = true;
+            cx.notify();
+            return;
+        }
         self.junk_selected.clear();
         self.junk_task = Some(cx.spawn(async move |this, cx| {
             let freed = cx

@@ -488,6 +488,12 @@ impl ExplorerApp {
             return;
         }
         self.deep_armed = false;
+        if !dfe_vfs::is_elevated() {
+            self.notice = Some("Deep clean needs administrator rights".to_string());
+            self.elevate_prompt = true;
+            cx.notify();
+            return;
+        }
         let locations = self.junk_locations.clone();
         self.junk_task = Some(cx.spawn(async move |this, cx| {
             let freed = cx
