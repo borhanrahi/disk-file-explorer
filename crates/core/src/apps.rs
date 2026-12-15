@@ -159,6 +159,85 @@ pub enum LeftoverKind {
     Registry,
 }
 
+/// How hard the leftover scan looks, as the uninstall dialog offers it.
+/// Safe only trusts what the app itself declares; Moderate adds name matches;
+/// Advanced also shows weak matches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanMode {
+    Safe,
+    Moderate,
+    Advanced,
+}
+
+impl Default for ScanMode {
+    fn default() -> Self {
+        Self::Moderate
+    }
+}
+
+impl ScanMode {
+    pub const ALL: [ScanMode; 3] = [ScanMode::Safe, ScanMode::Moderate, ScanMode::Advanced];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Safe => "Safe",
+            Self::Moderate => "Moderate",
+            Self::Advanced => "Advanced",
+        }
+    }
+
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Safe => "Only what the app declared: its own folder and registry keys.",
+            Self::Moderate => "Adds folders and keys whose names match the app. The default.",
+            Self::Advanced => "Also shows weak matches, like folders that only share the publisher.",
+        }
+    }
+
+    /// The lowest confidence this depth reports.
+    pub fn minimum_confidence(self) -> u8 {
+        match self {
+            Self::Safe => 90,
+            Self::Moderate => 60,
+            Self::Advanced => 1,
+        }
+    }
+}
+
+/// How sure the scanner is that a leftover belongs to the app, as the review
+/// groups them. Only the first two are ever pre-selected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftoverTier {
+    Certain,
+    Likely,
+    Possible,
+}
+
+impl LeftoverTier {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Certain => "Certain",
+            Self::Likely => "Likely",
+            Self::Possible => "Possible",
+        }
+    }
+
+    pub fn all() -> [LeftoverTier; 3] {
+        [Self::Certain, Self::Likely, Self::Possible]
+    }
+}
+
+impl Leftover {
+    pub fn tier(&self) -> LeftoverTier {
+        match self.confidence {
+            90..=u8::MAX => LeftoverTier::Certain,
+            60..=89 => LeftoverTier::Likely,
+            _ => LeftoverTier::Possible,
+        }
+    }
+}
+
 /// One thing an app left behind (or still owns) on disk or in the registry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

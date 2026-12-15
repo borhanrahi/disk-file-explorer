@@ -92,6 +92,32 @@ pub fn uninstall_registry_key(app: &InstalledApp) -> Option<String> {
     is_registry.then(|| app.id.clone())
 }
 
+/// Run an app's uninstall command. Windows may demand administrator rights
+/// (error 740): relaunch it elevated, the way Add/Remove Programs would.
+#[cfg(windows)]
+pub fn run_uninstaller(command: &str) -> bool {
+    let Some((program, args)) = dfe_core::split_uninstall_command(command) else {
+        return false;
+    };
+    match std::process::Command::new(&program).args(&args).status() {
+        Ok(status) => status.success(),
+        Err(error) if error.raw_os_error() == Some(740) => crate::run_elevated(&program, &args),
+        // A command with %variables% needs cmd to expand them.
+        Err(_) if command.contains('%') => std::process::Command::new("cmd")
+            .arg("/C")
+            .arg(command)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false),
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+pub fn run_uninstaller(_command: &str) -> bool {
+    false
+}
+
 /// Look in an install folder for an uninstaller the registry forgot to name.
 /// Only the top level is read, and only exe names that clearly mean
 /// "uninstaller" (unins000.exe, Uninstall Foo.exe, uninstaller.exe).
@@ -255,10 +281,118 @@ pub fn installed_apps() -> Vec<InstalledApp> {
                 app.uninstall_string = Some(found);
             }
         }
+        infer_install_location(app);
+        refine_scope(app);
     }
 
-    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    sort_for_merge(&mut apps);
     merge_duplicates(apps)
+}
+
+/// Many installers leave InstallLocation empty but run their uninstaller from
+/// the app's own folder ("...\Programs\Prune\Uninstall Prune.exe"). Without
+/// this the row says "not declared" and a per-user install looks machine-wide.
+#[cfg(windows)]
+fn infer_install_location(app: &mut InstalledApp) {
+    if app
+        .install_location
+        .as_deref()
+        .map(|location| !location.trim().is_empty())
+        .unwrap_or(false)
+    {
+        return;
+    }
+    let Some(command) = app
+        .uninstall_string
+        .as_deref()
+        .or(app.quiet_uninstall_string.as_deref())
+    else {
+        return;
+    };
+    let Some(folder) = uninstaller_folder(command) else {
+        return;
+    };
+    if !folder.exists() || !holds_executable(&folder) {
+        return;
+    }
+    let lower = folder.to_string_lossy().to_lowercase();
+    let windir = std::env::var("WINDIR")
+        .unwrap_or_else(|_| "C:\\Windows".to_string())
+        .to_lowercase();
+    if lower.starts_with(&windir)
+        || lower.contains("\\temp\\")
+        || lower.contains("installshield installation information")
+    {
+        return;
+    }
+    app.install_location = Some(folder.to_string_lossy().to_string());
+}
+
+/// A per-user install under the user profile is a User app even when an old
+/// machine key also exists; a Program Files install is machine-wide.
+#[cfg(windows)]
+fn refine_scope(app: &mut InstalledApp) {
+    let Some(location) = app.install_location.as_deref() else {
+        return;
+    };
+    let lower = location.trim_end_matches(['\\', '/']).to_lowercase();
+    for variable in ["LOCALAPPDATA", "APPDATA", "USERPROFILE"] {
+        let Ok(root) = std::env::var(variable) else {
+            continue;
+        };
+        let root = root.trim_end_matches(['\\', '/']).to_lowercase();
+        if !root.is_empty() && lower.starts_with(&root) {
+            app.scope = dfe_core::InstallScope::User;
+            return;
+        }
+    }
+    for variable in ["PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMDATA"] {
+        let Ok(root) = std::env::var(variable) else {
+            continue;
+        };
+        let root = root.trim_end_matches(['\\', '/']).to_lowercase();
+        if !root.is_empty() && lower.starts_with(&root) {
+            app.scope = dfe_core::InstallScope::Machine;
+            return;
+        }
+    }
+}
+
+/// Live entries first, so a working per-user registration wins over a stale
+/// machine one; between two live entries, machine-wide stays first.
+fn sort_for_merge(apps: &mut [InstalledApp]) {
+    apps.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| entry_rank(b).cmp(&entry_rank(a)))
+    });
+}
+
+fn entry_rank(app: &InstalledApp) -> (bool, bool) {
+    (
+        entry_is_live(app),
+        app.scope == dfe_core::InstallScope::Machine,
+    )
+}
+
+fn entry_is_live(app: &InstalledApp) -> bool {
+    if let Some(command) = app
+        .uninstall_string
+        .as_deref()
+        .or(app.quiet_uninstall_string.as_deref())
+    {
+        if let Some((program, _)) = dfe_core::split_uninstall_command(command) {
+            let program = std::path::Path::new(&program);
+            if program.is_absolute() && program.exists() {
+                return true;
+            }
+        }
+    }
+    app.install_location
+        .as_deref()
+        .map(|location| !location.trim().is_empty() && std::path::Path::new(location).exists())
+        .unwrap_or(false)
 }
 
 /// One row per app: the same program is often registered in both hives, in
@@ -759,6 +893,52 @@ mod merge_tests {
             estimated_size: None,
             scope: InstallScope::Machine,
         }
+    }
+
+    #[test]
+    fn a_live_user_entry_beats_a_dead_machine_key() {
+        let dir = std::env::temp_dir().join(format!("dfe-merge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut dead = app("HKLM\\x\\Prune", "Prune", Some("3.3.0"));
+        dead.install_location = Some("Z:\\definitely-missing\\Prune".to_string());
+        let mut live = app("HKCU\\x\\Prune", "Prune", Some("3.3.0"));
+        live.install_location = Some(dir.to_string_lossy().to_string());
+        live.scope = InstallScope::User;
+
+        let mut apps = vec![dead, live];
+        super::sort_for_merge(&mut apps);
+        let merged = super::merge_duplicates(apps);
+
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].id, "HKCU\\x\\Prune");
+        assert_eq!(merged[0].scope, InstallScope::User);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_uninstaller_folder_fills_an_empty_install_location() {
+        let Ok(base) = std::env::var("LOCALAPPDATA") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(base)
+            .join("dfe-tests")
+            .join(format!("infer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("Uninstall Foo.exe");
+        std::fs::write(&exe, b"x").unwrap();
+        let mut entry = app("HKCU\\x\\Foo", "Foo", None);
+        entry.uninstall_string = Some(format!("\"{}\" /currentuser", exe.display()));
+
+        super::infer_install_location(&mut entry);
+
+        assert_eq!(
+            entry.install_location.as_deref(),
+            Some(dir.to_string_lossy().as_ref())
+        );
+        super::refine_scope(&mut entry);
+        assert_eq!(entry.scope, InstallScope::User);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

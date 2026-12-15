@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use dfe_core::{
     DriveInfo, EntryInfo, EntryKind, InstallScope, InstalledApp,
-    LeftoverReport, Location,
+    LeftoverReport, Location, ScanMode,
 };
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ParentElement,
@@ -229,6 +229,30 @@ const COL_SIZE: f32 = 90.;
 /// Selection key for the Recycle Bin pseudo-row in the junk list.
 pub(crate) const RECYCLE_BIN: &str = "::recycle-bin";
 
+/// The uninstall dialog's steps, in the order the person walks them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UninstallStep {
+    Confirm,
+    Running,
+    StillInstalled,
+    Review,
+    Done,
+}
+
+/// One uninstall, from the confirmation to the quarantine summary.
+pub(crate) struct UninstallWizard {
+    pub(crate) app: InstalledApp,
+    pub(crate) step: UninstallStep,
+    pub(crate) scan_after: bool,
+    pub(crate) auto_remove: bool,
+    pub(crate) mode: ScanMode,
+    pub(crate) summary: String,
+    pub(crate) quarantined: usize,
+    pub(crate) failed: usize,
+    pub(crate) bytes: u64,
+    pub(crate) scanned: bool,
+}
+
 pub struct ExplorerApp {
     focus: FocusHandle,
     tabs: Vec<Tab>,
@@ -302,6 +326,8 @@ pub struct ExplorerApp {
     leftover_deleting: bool,
     confirm_registry: bool,
     confirm_force: bool,
+    leftover_mode: ScanMode,
+    wizard: Option<UninstallWizard>,
     scan_open: bool,
     scan_running: bool,
     scan: Option<ScanResult>,
@@ -416,6 +442,8 @@ impl ExplorerApp {
             leftover_deleting: false,
             confirm_registry: false,
             confirm_force: false,
+            leftover_mode: ScanMode::Moderate,
+            wizard: None,
             scan_open: false,
             scan_running: false,
             scan: None,
@@ -1174,17 +1202,8 @@ impl ExplorerApp {
                 }
             })
             .filter(|app| {
-                if !needle.is_empty() {
-                    let haystack = format!(
-                        "{} {} {}",
-                        app.name,
-                        app.publisher.clone().unwrap_or_default(),
-                        app.version.clone().unwrap_or_default()
-                    )
-                    .to_lowercase();
-                    if !haystack.contains(&needle) {
-                        return false;
-                    }
+                if !needle.is_empty() && !app_matches(app, &needle) {
+                    return false;
                 }
                 match self.apps_chip {
                     AppChip::All => true,
@@ -1247,43 +1266,7 @@ impl ExplorerApp {
             let mut failed = 0;
             for command in commands {
                 let ok = cx
-                    .background_spawn(async move {
-                        #[cfg(windows)]
-                        {
-                            let ok =
-                                if let Some((program, args)) =
-                                    dfe_core::split_uninstall_command(&command)
-                                {
-                                    match std::process::Command::new(&program)
-                                        .args(&args)
-                                        .status()
-                                    {
-                                        Ok(status) => status.success(),
-                                        // The uninstaller demands administrator rights.
-                                        Err(error) if error.raw_os_error() == Some(740) => {
-                                            dfe_vfs::run_elevated(&program, &args)
-                                        }
-                                        Err(_) if command.contains('%') => {
-                                            std::process::Command::new("cmd")
-                                                .arg("/C")
-                                                .arg(&command)
-                                                .status()
-                                                .map(|status| status.success())
-                                                .unwrap_or(false)
-                                        }
-                                        Err(_) => false,
-                                    }
-                                } else {
-                                    false
-                                };
-                            ok
-                        }
-                        #[cfg(not(windows))]
-                        {
-                            let _ = &command;
-                            false
-                        }
-                    })
+                    .background_spawn(async move { dfe_vfs::run_uninstaller(&command) })
                     .await;
                 if !ok {
                     failed += 1;
@@ -1539,7 +1522,56 @@ impl Render for ExplorerApp {
                 self.app_active.is_some() && self.page == AppPage::Uninstaller,
                 |root| root.child(deferred(self.leftover_modal(cx))),
             )
+            .when(
+                self.wizard.is_some() && self.page == AppPage::Uninstaller,
+                |root| root.child(deferred(self.uninstall_wizard_modal(cx))),
+            )
     }
+}
+
+/// Search matches words, not substrings: "pru" finds Prune, not WinAppRuntime.
+fn app_matches(app: &InstalledApp, needle: &str) -> bool {
+    text_matches(
+        &format!(
+            "{} {} {}",
+            app.name,
+            app.publisher.clone().unwrap_or_default(),
+            app.version.clone().unwrap_or_default()
+        ),
+        needle,
+    )
+}
+
+fn text_matches(text: &str, needle: &str) -> bool {
+    let words = split_words(text);
+    needle
+        .split_whitespace()
+        .all(|query| words.iter().any(|word| word.starts_with(query)))
+}
+
+/// Words split on punctuation and camel case, lowercased.
+fn split_words(text: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut current = String::new();
+    let mut previous_lower = false;
+    for character in text.chars() {
+        if !character.is_alphanumeric() {
+            if !current.is_empty() {
+                words.push(std::mem::take(&mut current).to_lowercase());
+            }
+            previous_lower = false;
+            continue;
+        }
+        if character.is_uppercase() && previous_lower && !current.is_empty() {
+            words.push(std::mem::take(&mut current).to_lowercase());
+        }
+        previous_lower = character.is_lowercase() || character.is_numeric();
+        current.push(character);
+    }
+    if !current.is_empty() {
+        words.push(current.to_lowercase());
+    }
+    words
 }
 
 fn menu_divider() -> Div {
@@ -1683,5 +1715,13 @@ mod tests {
             dir.join("report (3).pdf")
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn search_matches_words_not_substrings() {
+        assert!(super::text_matches("Prune 3.3.0", "pru"));
+        assert!(!super::text_matches("WinAppRuntime.Main.1.8", "pru"));
+        assert!(super::text_matches("WinAppRuntime", "runtime"));
+        assert!(super::text_matches("Prune 3.3.0", "prune 3"));
     }
 }

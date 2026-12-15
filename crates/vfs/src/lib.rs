@@ -29,7 +29,7 @@ use std::path::Path;
 
 use dfe_core::{DirListing, EntryInfo};
 
-pub use apps::{installed_apps, measure_app_sizes};
+pub use apps::{installed_apps, measure_app_sizes, run_uninstaller};
 pub use processes::{app_is_running, junk_app, running_apps, running_process_paths};
 pub use protection::protected_reason;
 pub use startup::{delete_startup_entry, set_startup_enabled, startup_entries};

@@ -1,14 +1,18 @@
 //! The Deep Uninstaller page: inventory, leftover scanning and cleanup.
 
-use dfe_core::{InstallScope, InstalledApp, LeftoverKind};
+use std::time::Duration;
+
+use dfe_core::{InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverTier, ScanMode};
 use dfe_vfs::scan_leftovers;
 use gpui::{
-    Animation, AnimationExt,
+    Animation, AnimationExt, AnyElement,
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
     Styled, div, millis, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AppChip, AppPage, AppsTab, ExplorerApp};
+use crate::app::{
+    AppChip, AppPage, AppsTab, ExplorerApp, UninstallStep, UninstallWizard,
+};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -106,6 +110,369 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// Opening the uninstall dialog: nothing runs until the confirm step.
+    pub(crate) fn begin_uninstall(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
+            return;
+        };
+        self.begin_uninstall_entry(app, cx);
+    }
+
+    pub(crate) fn begin_uninstall_entry(&mut self, app: InstalledApp, cx: &mut Context<Self>) {
+        self.app_active = None;
+        self.inspect_target = None;
+        self.leftover = None;
+        self.leftover_selected.clear();
+        self.leftover_failed.clear();
+        self.leftover_holders.clear();
+        self.confirm_force = false;
+        self.confirm_registry = false;
+        self.wizard = Some(UninstallWizard {
+            app,
+            step: UninstallStep::Confirm,
+            scan_after: true,
+            auto_remove: false,
+            mode: self.leftover_mode,
+            summary: String::new(),
+            quarantined: 0,
+            failed: 0,
+            bytes: 0,
+            scanned: false,
+        });
+        cx.notify();
+    }
+
+    fn close_wizard(&mut self, cx: &mut Context<Self>) {
+        self.wizard = None;
+        self.leftover = None;
+        self.leftover_selected.clear();
+        self.leftover_scanning = false;
+        self.leftover_deleting = false;
+        cx.notify();
+    }
+
+    fn set_wizard_mode(&mut self, mode: ScanMode, cx: &mut Context<Self>) {
+        self.leftover_mode = mode;
+        if let Some(wizard) = self.wizard.as_mut() {
+            wizard.mode = mode;
+        }
+        cx.notify();
+    }
+
+    fn start_wizard_uninstall(&mut self, cx: &mut Context<Self>) {
+        let Some(wizard) = self.wizard.as_mut() else {
+            return;
+        };
+        // The interactive string, not the quiet one: vendor /S switches often
+        // return before the files are gone, which reads as "still installed".
+        let Some(command) = wizard.app.uninstall_command(false) else {
+            self.notice = Some("No uninstaller is registered for that app".to_string());
+            cx.notify();
+            return;
+        };
+        let app = wizard.app.clone();
+        wizard.step = UninstallStep::Running;
+        self.app_task = Some(cx.spawn(async move |this, cx| {
+            let ok = cx
+                .background_spawn(async move { dfe_vfs::run_uninstaller(&command) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.app_task = None;
+                this.refresh_apps(cx);
+                if !ok {
+                    this.notice = Some(format!(
+                        "{}'s uninstaller did not finish cleanly",
+                        app.name
+                    ));
+                }
+                if app_still_installed(this, &app) {
+                    if let Some(wizard) = this.wizard.as_mut() {
+                        wizard.step = UninstallStep::StillInstalled;
+                    }
+                    // Bootstrappers exit while their real window is still open.
+                    this.wizard_recheck(app, cx);
+                } else {
+                    this.wizard_after_uninstall(cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// Wait for a slow uninstaller, then continue once the app is really gone.
+    fn wizard_recheck(&mut self, app: InstalledApp, cx: &mut Context<Self>) {
+        self.app_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(4)).await;
+            this.update(cx, |this, cx| {
+                this.app_task = None;
+                this.refresh_apps(cx);
+                if app_still_installed(this, &app) {
+                    if let Some(wizard) = this.wizard.as_mut() {
+                        wizard.step = UninstallStep::StillInstalled;
+                    }
+                } else {
+                    this.wizard_after_uninstall(cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn wizard_after_uninstall(&mut self, cx: &mut Context<Self>) {
+        let Some(wizard) = self.wizard.as_mut() else {
+            return;
+        };
+        wizard.summary = format!("{} was uninstalled.", wizard.app.name);
+        if !wizard.scan_after {
+            wizard.step = UninstallStep::Done;
+            cx.notify();
+            return;
+        }
+        wizard.step = UninstallStep::Review;
+        self.wizard_scan(cx);
+        cx.notify();
+    }
+
+    /// Scan with the chosen depth: only what that depth reports is shown, and
+    /// only Certain/Likely matches are pre-selected.
+    fn wizard_scan(&mut self, cx: &mut Context<Self>) {
+        let Some(wizard) = self.wizard.as_ref() else {
+            return;
+        };
+        let app = wizard.app.clone();
+        let mode = wizard.mode;
+        self.leftover = None;
+        self.leftover_selected.clear();
+        self.leftover_scanning = true;
+        self.leftover_task = Some(cx.spawn(async move |this, cx| {
+            let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
+            this.update(cx, |this, cx| {
+                let minimum = mode.minimum_confidence();
+                let mut items: Vec<Leftover> = report
+                    .items
+                    .into_iter()
+                    .filter(|item| item.confidence >= minimum)
+                    .collect();
+                items.sort_by(|a, b| {
+                    b.confidence
+                        .cmp(&a.confidence)
+                        .then_with(|| b.size.cmp(&a.size))
+                        .then_with(|| a.path.cmp(&b.path))
+                });
+                let total_size = items.iter().map(|item| item.size).sum();
+                let filtered = dfe_core::LeftoverReport {
+                    app_id: report.app_id,
+                    app_name: report.app_name,
+                    items,
+                    total_size,
+                };
+                this.leftover_selected = filtered
+                    .items
+                    .iter()
+                    .filter(|item| item.confidence >= 60)
+                    .map(|item| item.path.clone())
+                    .collect();
+                this.leftover = Some(filtered);
+                this.leftover_scanning = false;
+                this.leftover_task = None;
+                let auto_remove = this
+                    .wizard
+                    .as_mut()
+                    .map(|wizard| {
+                        wizard.scanned = true;
+                        wizard.auto_remove
+                    })
+                    .unwrap_or(false);
+                if auto_remove {
+                    this.wizard_quarantine(cx);
+                    return;
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn wizard_quarantine(&mut self, cx: &mut Context<Self>) {
+        let Some(report) = self.leftover.clone() else {
+            self.close_wizard(cx);
+            return;
+        };
+        let chosen: Vec<Leftover> = report
+            .items
+            .iter()
+            .filter(|item| self.leftover_selected.contains(&item.path))
+            .cloned()
+            .collect();
+        if chosen.is_empty() {
+            self.close_wizard(cx);
+            return;
+        }
+        let bytes: u64 = chosen.iter().map(|item| item.size).sum();
+        self.leftover_deleting = true;
+        self.leftover_task = Some(cx.spawn(async move |this, cx| {
+            let (moved, failed) = cx
+                .background_spawn(async move {
+                    use dfe_vfs::quarantine::{QuarantineItem, QuarantineKind};
+
+                    let mut items = Vec::new();
+                    for item in chosen {
+                        match item.kind {
+                            LeftoverKind::File if std::path::Path::new(&item.path).exists() => {
+                                items.push(QuarantineItem {
+                                    path: item.path,
+                                    kind: QuarantineKind::File,
+                                });
+                            }
+                            LeftoverKind::Registry => items.push(QuarantineItem {
+                                path: item.path,
+                                kind: QuarantineKind::Registry,
+                            }),
+                            _ => {}
+                        }
+                    }
+                    match dfe_vfs::quarantine::quarantine(&items) {
+                        Ok(batch) => (batch.items, Vec::new()),
+                        Err(error) => (0, vec![error]),
+                    }
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.leftover_deleting = false;
+                this.leftover_task = None;
+                this.quarantine_batches = dfe_vfs::quarantine::list_batches();
+                this.wizard_after_removal(moved, failed.len(), bytes, cx);
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn wizard_after_removal(
+        &mut self,
+        moved: usize,
+        failed: usize,
+        bytes: u64,
+        cx: &mut Context<Self>,
+    ) {
+        self.leftover = None;
+        self.leftover_selected.clear();
+        if let Some(wizard) = self.wizard.as_mut() {
+            wizard.step = UninstallStep::Done;
+            wizard.quarantined = moved;
+            wizard.failed = failed;
+            wizard.bytes = bytes;
+        }
+        self.notice = Some(match (moved, failed) {
+            (0, 0) => "Nothing was quarantined".to_string(),
+            (0, failed) => format!("{failed} item(s) could not be moved to Quarantine"),
+            (moved, 0) => format!("{moved} item(s) moved to Quarantine"),
+            (moved, failed) => {
+                format!("{moved} item(s) moved to Quarantine · {failed} failed")
+            }
+        });
+        cx.notify();
+    }
+
+    fn wizard_action(&mut self, action: WizardAction, cx: &mut Context<Self>) {
+        match action {
+            WizardAction::Start => self.start_wizard_uninstall(cx),
+            WizardAction::Cancel | WizardAction::Close => self.close_wizard(cx),
+            WizardAction::ForceRemove => {
+                if let Some(app) = self.wizard.as_ref().map(|wizard| wizard.app.clone()) {
+                    self.force_remove_app(app.id, cx);
+                }
+            }
+            WizardAction::Quarantine => self.wizard_quarantine(cx),
+            WizardAction::Scan => {
+                if let Some(wizard) = self.wizard.as_mut() {
+                    wizard.step = UninstallStep::Review;
+                }
+                self.wizard_scan(cx);
+            }
+            WizardAction::CheckAgain => {
+                if let Some(app) = self.wizard.as_ref().map(|wizard| wizard.app.clone()) {
+                    self.refresh_apps(cx);
+                    if app_still_installed(self, &app) {
+                        self.notice =
+                            Some(format!("{} is still installed", app.name));
+                        cx.notify();
+                    } else {
+                        self.wizard_after_uninstall(cx);
+                    }
+                }
+            }
+            WizardAction::SelectAll => {
+                let all: Vec<String> = self
+                    .leftover
+                    .as_ref()
+                    .map(|report| report.items.iter().map(|item| item.path.clone()).collect())
+                    .unwrap_or_default();
+                if all.iter().all(|path| self.leftover_selected.contains(path)) {
+                    self.leftover_selected.clear();
+                } else {
+                    self.leftover_selected = all.into_iter().collect();
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    fn wizard_button(
+        &mut self,
+        id: &'static str,
+        label: String,
+        icon: &'static [u8],
+        primary: bool,
+        enabled: bool,
+        action: WizardAction,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let foreground = if primary {
+            if enabled {
+                theme::ON_ACCENT
+            } else {
+                theme::FAINT
+            }
+        } else {
+            theme::MUTED
+        };
+        let mut button = div()
+            .id(id)
+            .h(px(28.))
+            .px_3()
+            .rounded_full()
+            .flex()
+            .items_center()
+            .gap_1()
+            .text_size(px(theme::FONT_UI))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(foreground));
+        button = if primary {
+            button.bg(rgb(if enabled {
+                theme::ACCENT
+            } else {
+                theme::BORDER_SOFT
+            }))
+        } else {
+            button
+                .bg(rgba(theme::BORDER_SOFT))
+                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+        };
+        if enabled {
+            button = button
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.wizard_action(action, cx);
+                }));
+        }
+        button.child(icons::icon(icon, 13., foreground)).child(label)
+    }
+
     pub(crate) fn force_remove_app(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
@@ -173,6 +540,7 @@ impl ExplorerApp {
                 });
                 this.quarantine_batches = dfe_vfs::quarantine::list_batches();
                 this.refresh_apps(cx);
+                this.wizard = None;
                 this.close_leftover(cx);
             })
             .ok();
@@ -265,6 +633,730 @@ impl ExplorerApp {
             .ok();
         }));
         cx.notify();
+    }
+
+    pub(crate) fn uninstall_wizard_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(step) = self.wizard.as_ref().map(|wizard| wizard.step) else {
+            return div().id("wizard-empty");
+        };
+        let app = self
+            .wizard
+            .as_ref()
+            .map(|wizard| wizard.app.clone())
+            .unwrap();
+        let closable = matches!(step, UninstallStep::Confirm | UninstallStep::Done);
+        let publisher = app
+            .publisher
+            .clone()
+            .unwrap_or_else(|| "Unknown publisher".into());
+        let version = app.version.clone().unwrap_or_else(|| "no version".into());
+        let scope = match app.scope {
+            InstallScope::Machine => "machine",
+            InstallScope::User => "current user",
+        };
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_TINY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::ACCENT))
+                    .child(format!("UNINSTALL · {}", app.name.to_uppercase())),
+            )
+            .when(closable, |row| {
+                row.child(
+                    div()
+                        .id("wizard-close")
+                        .size(px(20.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.close_wizard(cx);
+                        }))
+                        .child(icons::icon(icons::X, 11., theme::MUTED)),
+                )
+            });
+        let meta = div()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child(format!("{publisher} · {version} · {scope}")),
+            )
+            .when_some(app.install_location.clone(), |column, location| {
+                column.child(mono_line(format!("install:  {location}")))
+            });
+        let body = match step {
+            UninstallStep::Confirm => self.wizard_confirm(&app, cx),
+            UninstallStep::Running => self.wizard_running(&app),
+            UninstallStep::StillInstalled => self.wizard_still(&app, cx),
+            UninstallStep::Review => self.wizard_review(&app, cx),
+            UninstallStep::Done => self.wizard_done(&app, cx),
+        };
+        div()
+            .id("wizard-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .when(closable, |scrim| {
+                scrim.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.close_wizard(cx);
+                }))
+            })
+            .child(
+                div()
+                    .id("wizard-panel")
+                    .w(px(640.))
+                    .max_h(relative(0.86))
+                    .overflow_y_scroll()
+                    .scrollbar_width(px(8.))
+                    .rounded(px(theme::RADIUS_XL))
+                    .shadow_lg()
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .bg(rgb(theme::WINDOW))
+                    .p_4()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(header)
+                    .child(meta)
+                    .child(body),
+            )
+    }
+
+    fn wizard_confirm(&mut self, app: &InstalledApp, cx: &mut Context<Self>) -> Div {
+        let (scan_after, auto_remove, mode) = self
+            .wizard
+            .as_ref()
+            .map(|wizard| (wizard.scan_after, wizard.auto_remove, wizard.mode))
+            .unwrap_or((true, false, ScanMode::Moderate));
+        let broken = app_is_broken(app);
+        let command = app
+            .uninstall_command(false)
+            .unwrap_or_else(|| "No uninstaller registered".to_string());
+        let mut column = div().flex().flex_col().gap_3().pt_2().child(
+            div()
+                .text_size(px(theme::FONT_META))
+                .text_color(rgb(theme::MUTED))
+                .child(if broken {
+                    "Its own uninstaller is missing or unreadable. Force remove sends the app folder and its leftovers to Quarantine, where they can be restored."
+                        .to_string()
+                } else {
+                    format!(
+                        "This runs {}'s own uninstaller. Leave its questions at their defaults unless you know better.",
+                        app.name
+                    )
+                }),
+        );
+        if !broken {
+            column = column.child(mono_line(format!("uninstall:  {command}")));
+        }
+        if !broken {
+            column = column.child(
+                div()
+                    .id("wizard-scan-after")
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(wizard) = this.wizard.as_mut() {
+                            wizard.scan_after = !wizard.scan_after;
+                        }
+                        cx.notify();
+                    }))
+                    .child(wizard_check(scan_after))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::MUTED))
+                            .child("Scan for leftover files after uninstalling"),
+                    ),
+            );
+            if scan_after {
+                column = column.child(
+                    div()
+                        .id("wizard-auto-remove")
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            if let Some(wizard) = this.wizard.as_mut() {
+                                wizard.auto_remove = !wizard.auto_remove;
+                            }
+                            cx.notify();
+                        }))
+                        .child(wizard_check(auto_remove))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::MUTED))
+                                .child("Quarantine likely leftovers without asking"),
+                        ),
+                );
+            }
+            let modes = div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .children(ScanMode::ALL.iter().enumerate().map(|(index, option)| {
+                    let option = *option;
+                    let selected = option == mode;
+                    div()
+                        .id(("wizard-mode", index))
+                        .h(px(26.))
+                        .px_3()
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(theme::FONT_UI))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(if selected {
+                            theme::ACCENT
+                        } else {
+                            theme::MUTED
+                        }))
+                        .bg(rgba(if selected {
+                            theme::ACCENT_WASH
+                        } else {
+                            0x00000000
+                        }))
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.set_wizard_mode(option, cx);
+                        }))
+                        .child(option.label())
+                }));
+            column = column
+                .child(
+                    div()
+                        .pt_1()
+                        .text_size(px(theme::FONT_TINY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::MUTED))
+                        .child("LEFTOVER SCAN"),
+                )
+                .child(modes)
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::FAINT))
+                        .child(mode.hint()),
+                );
+        }
+        let cancel = self.wizard_button(
+            "wizard-cancel",
+            "Cancel".to_string(),
+            icons::X,
+            false,
+            true,
+            WizardAction::Cancel,
+            cx,
+        );
+        let action = if broken {
+            self.wizard_button(
+                "wizard-force",
+                "Force remove".to_string(),
+                icons::SHIELD_ALERT,
+                true,
+                true,
+                WizardAction::ForceRemove,
+                cx,
+            )
+        } else {
+            self.wizard_button(
+                "wizard-start",
+                format!("Uninstall {}", app.name),
+                icons::TRASH_2,
+                true,
+                app.uninstall_command(false).is_some(),
+                WizardAction::Start,
+                cx,
+            )
+        };
+        column.child(
+            div()
+                .pt_1()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().flex_1())
+                .child(cancel)
+                .child(action),
+        )
+    }
+
+    fn wizard_running(&mut self, app: &InstalledApp) -> Div {
+        let command = app
+            .uninstall_command(false)
+            .unwrap_or_else(|| "No uninstaller registered".to_string());
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_3()
+            .py_5()
+            .child(
+                div()
+                    .with_animation(
+                        "wizard-running-pulse",
+                        Animation::new(millis(900)).repeat(),
+                        |icon, delta| icon.opacity(0.35 + 0.65 * delta),
+                    )
+                    .child(icons::icon(icons::TRASH_2, 22., theme::ACCENT)),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::TEXT))
+                    .child("Running the native uninstaller…"),
+            )
+            .child(mono_line(command))
+            .child(
+                div()
+                    .max_w(px(420.))
+                    .text_center()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::FAINT))
+                    .child("This can take a minute. If it opens its own window, finish it there."),
+            )
+    }
+
+    fn wizard_still(&mut self, app: &InstalledApp, cx: &mut Context<Self>) -> Div {
+        let check = self.wizard_button(
+            "wizard-check-again",
+            "Check again".to_string(),
+            icons::SEARCH,
+            true,
+            true,
+            WizardAction::CheckAgain,
+            cx,
+        );
+        let close = self.wizard_button(
+            "wizard-still-close",
+            "Close".to_string(),
+            icons::X,
+            false,
+            true,
+            WizardAction::Close,
+            cx,
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .pt_2()
+            .child(
+                div()
+                    .rounded(px(theme::RADIUS_MD))
+                    .bg(rgb(theme::FOLDER_AMBER))
+                    .px_3()
+                    .py_2()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::ON_FOLDER_AMBER))
+                    .child(format!("{} is still installed.", app.name)),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Its uninstaller exited, but Windows still lists the app. Finish its own window if one is open, then check again. The leftover review opens only once the app is gone."),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1())
+                    .child(close)
+                    .child(check),
+            )
+    }
+
+    fn wizard_review(&mut self, app: &InstalledApp, cx: &mut Context<Self>) -> Div {
+        let report = self.leftover.clone();
+        let scanning = self.leftover_scanning;
+        let deleting = self.leftover_deleting;
+        let selected_count = report
+            .as_ref()
+            .map(|report| {
+                report
+                    .items
+                    .iter()
+                    .filter(|item| self.leftover_selected.contains(&item.path))
+                    .count()
+            })
+            .unwrap_or(0);
+        let selected_bytes: u64 = report
+            .as_ref()
+            .map(|report| {
+                report
+                    .items
+                    .iter()
+                    .filter(|item| self.leftover_selected.contains(&item.path))
+                    .map(|item| item.size)
+                    .sum()
+            })
+            .unwrap_or(0);
+        let all_selected = report
+            .as_ref()
+            .map(|report| {
+                !report.items.is_empty()
+                    && report
+                        .items
+                        .iter()
+                        .all(|item| self.leftover_selected.contains(&item.path))
+            })
+            .unwrap_or(false);
+        let mode = self
+            .wizard
+            .as_ref()
+            .map(|wizard| wizard.mode)
+            .unwrap_or_default();
+        let mut column = div().flex().flex_col().gap_2().pt_1().child(
+            div()
+                .text_size(px(theme::FONT_META))
+                .text_color(rgb(theme::MUTED))
+                .child(format!(
+                    "{} is gone. These are the files and keys it left behind.",
+                    app.name
+                )),
+        );
+        if scanning {
+            column = column.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .py_3()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::MUTED))
+                    .child(
+                        div()
+                            .with_animation(
+                                "wizard-scan-pulse",
+                                Animation::new(millis(800)).repeat(),
+                                |icon, delta| icon.opacity(0.4 + 0.6 * delta),
+                            )
+                            .child(icons::icon(icons::SEARCH, 15., theme::ACCENT)),
+                    )
+                    .child(format!("Scanning leftovers ({})…", mode.label())),
+            );
+        } else if let Some(report) = &report {
+            if report.items.is_empty() {
+                column = column.child(
+                    div()
+                        .py_3()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::MUTED))
+                        .child("Nothing left behind."),
+                );
+            } else {
+                column = column.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_TINY))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::ACCENT))
+                                .child(format!("LEFTOVERS · {} ITEMS", report.items.len())),
+                        )
+                        .child(
+                            div()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format!(
+                                    "{selected_count} selected · {}",
+                                    format_bytes(selected_bytes)
+                                )),
+                        ),
+                );
+                column = column.child(
+                    div()
+                        .id("wizard-leftover-list")
+                        .max_h(px(260.))
+                        .overflow_y_scroll()
+                        .scrollbar_width(px(8.))
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .children(
+                            LeftoverTier::all().into_iter().flat_map(|tier| {
+                                let mut rows: Vec<AnyElement> = Vec::new();
+                                let items: Vec<&Leftover> = report
+                                    .items
+                                    .iter()
+                                    .filter(|item| item.tier() == tier)
+                                    .collect();
+                                if !items.is_empty() {
+                                    rows.push(
+                                        div()
+                                            .pt_1()
+                                            .text_size(px(theme::FONT_TINY))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(tier_colour(tier)))
+                                            .child(format!(
+                                                "{} · {}",
+                                                tier.label().to_uppercase(),
+                                                items.len()
+                                            ))
+                                            .into_any_element(),
+                                    );
+                                    for item in items {
+                                        rows.push(self.wizard_leftover_row(item, cx).into_any_element());
+                                    }
+                                }
+                                rows
+                            }),
+                        ),
+                );
+                column = column.child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child("Possible matches are never removed unless you tick them."),
+                );
+            }
+        }
+        let select_label = if all_selected { "Select none" } else { "Select all" };
+        let select = self.wizard_button(
+            "wizard-select-all",
+            select_label.to_string(),
+            icons::CHECK,
+            false,
+            !scanning,
+            WizardAction::SelectAll,
+            cx,
+        );
+        let skip = self.wizard_button(
+            "wizard-skip",
+            "Skip".to_string(),
+            icons::X,
+            false,
+            !deleting,
+            WizardAction::Close,
+            cx,
+        );
+        let quarantine = self.wizard_button(
+            "wizard-quarantine",
+            if deleting {
+                "Moving to Quarantine…".to_string()
+            } else {
+                format!("Quarantine selected ({selected_count})")
+            },
+            icons::TRASH_2,
+            true,
+            selected_count > 0 && !deleting && !scanning,
+            WizardAction::Quarantine,
+            cx,
+        );
+        column.child(
+            div()
+                .pt_1()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(select)
+                .child(div().flex_1())
+                .child(skip)
+                .child(quarantine),
+        )
+    }
+
+    fn wizard_leftover_row(&mut self, item: &Leftover, cx: &mut Context<Self>) -> Stateful<Div> {
+        let checked = self.leftover_selected.contains(&item.path);
+        let failed = self.leftover_failed.contains(&item.path);
+        let toggle = item.path.clone();
+        let row = div()
+            .id(item.path.clone())
+            .h(px(26.))
+            .px_1()
+            .rounded(px(theme::RADIUS_XS))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                if !this.leftover_selected.remove(&toggle) {
+                    this.leftover_selected.insert(toggle.clone());
+                }
+                cx.notify();
+            }))
+            .child(wizard_check(checked))
+            .child(icons::icon(
+                if item.kind == LeftoverKind::Registry {
+                    icons::DATABASE
+                } else {
+                    icons::FOLDER
+                },
+                12.,
+                theme::FAINT,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(theme::MONO_FONT)
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(item.path.clone()),
+            )
+            .when(item.kind == LeftoverKind::File, |row| {
+                row.child(
+                    div()
+                        .font_features(ui::tnum())
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format_bytes(item.size)),
+                )
+            })
+            .child(confidence_badge(item.confidence));
+        row.when(failed, |row| {
+            row.child(
+                div()
+                    .flex_none()
+                    .rounded_full()
+                    .px_1p5()
+                    .py_0p5()
+                    .bg(rgb(theme::FOLDER_ROSE))
+                    .text_size(px(theme::FONT_TINY))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(theme::ON_FOLDER_ROSE))
+                    .child("Failed"),
+            )
+        })
+    }
+
+    fn wizard_done(&mut self, app: &InstalledApp, cx: &mut Context<Self>) -> Div {
+        let (quarantined, failed, bytes, scanned) = self
+            .wizard
+            .as_ref()
+            .map(|wizard| {
+                (
+                    wizard.quarantined,
+                    wizard.failed,
+                    wizard.bytes,
+                    wizard.scanned,
+                )
+            })
+            .unwrap_or((0, 0, 0, false));
+        let scan = self.wizard_button(
+            "wizard-done-scan",
+            "Scan leftovers".to_string(),
+            icons::SEARCH,
+            false,
+            scanned == false,
+            WizardAction::Scan,
+            cx,
+        );
+        let done = self.wizard_button(
+            "wizard-done",
+            "Done".to_string(),
+            icons::CHECK,
+            true,
+            true,
+            WizardAction::Close,
+            cx,
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .pt_2()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .size(px(26.))
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(rgb(theme::ACCENT))
+                            .child(icons::icon(icons::CHECK, 14., theme::ON_ACCENT)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme::TEXT))
+                            .child(format!("{} was uninstalled.", app.name)),
+                    ),
+            )
+            .when(quarantined > 0, |column| {
+                column.child(
+                    div()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format!(
+                            "{quarantined} item(s) · {} moved to Quarantine. Restore them any time from the Uninstaller page.",
+                            format_bytes(bytes)
+                        )),
+                )
+            })
+            .when(failed > 0, |column| {
+                column.child(
+                    div()
+                        .rounded(px(theme::RADIUS_MD))
+                        .bg(rgb(theme::FOLDER_AMBER))
+                        .px_3()
+                        .py_2()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::ON_FOLDER_AMBER))
+                        .child(format!(
+                            "{failed} item(s) could not be moved. They are still on disk and stay listed in Inspect."
+                        )),
+                )
+            })
+            .when(!scanned, |column| {
+                column.child(
+                    div()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::FAINT))
+                        .child("No leftover scan was run."),
+                )
+            })
+            .child(
+                div()
+                    .pt_1()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1())
+                    .child(scan)
+                    .child(done),
+            )
     }
 
     pub(crate) fn app_row(
@@ -455,7 +1547,7 @@ impl ExplorerApp {
                                     .active(|style| style.opacity(0.8))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         cx.stop_propagation();
-                                        this.uninstall_ids(vec![uninstall_id.clone()], cx);
+                                        this.begin_uninstall(uninstall_id.clone(), cx);
                                     }))
                             })
                             .when(!can_uninstall, |button| {
@@ -1720,4 +2812,69 @@ fn confidence_badge(confidence: u8) -> Div {
         .font_weight(FontWeight::MEDIUM)
         .text_color(rgb(foreground))
         .child(format!("{confidence}%"))
+}
+/// What a button in the uninstall dialog does, so the render code stays flat.
+#[derive(Clone, Copy)]
+enum WizardAction {
+    Start,
+    Cancel,
+    Close,
+    ForceRemove,
+    Quarantine,
+    Scan,
+    CheckAgain,
+    SelectAll,
+}
+
+/// Whether the app is still installed after its uninstaller returned.
+fn app_still_installed(this: &ExplorerApp, app: &InstalledApp) -> bool {
+    if app.id.starts_with("unregistered:") {
+        app.install_location
+            .as_deref()
+            .map(|location| std::path::Path::new(location).exists())
+            .unwrap_or(false)
+    } else {
+        this.apps.iter().any(|other| other.id == app.id)
+    }
+}
+
+fn wizard_check(checked: bool) -> Div {
+    div()
+        .size(px(14.))
+        .flex_none()
+        .rounded(px(theme::RADIUS_XS))
+        .border_1()
+        .border_color(if checked {
+            rgb(theme::ACCENT)
+        } else {
+            rgba(theme::BORDER_STRONG)
+        })
+        .bg(if checked {
+            rgb(theme::ACCENT)
+        } else {
+            rgba(0x00000000)
+        })
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(checked, |check| {
+            check.child(icons::icon(icons::CHECK, 9., theme::ON_ACCENT))
+        })
+}
+
+fn mono_line(text: String) -> Div {
+    div()
+        .font_family(theme::MONO_FONT)
+        .text_size(px(theme::FONT_TINY))
+        .text_color(rgb(theme::FAINT))
+        .truncate()
+        .child(text)
+}
+
+fn tier_colour(tier: LeftoverTier) -> u32 {
+    match tier {
+        LeftoverTier::Certain => theme::ACCENT,
+        LeftoverTier::Likely => theme::MUTED,
+        LeftoverTier::Possible => theme::FAINT,
+    }
 }

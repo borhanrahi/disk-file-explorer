@@ -11,8 +11,8 @@ pub mod location;
 pub mod startup;
 
 pub use apps::{
-    InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverReport, is_system_app,
-    normalize_uninstall_command, split_uninstall_command,
+    InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverReport, LeftoverTier, ScanMode,
+    is_system_app, normalize_uninstall_command, split_uninstall_command,
 };
 pub use drive::{DriveInfo, DriveKind};
 pub use entry::{DirListing, EntryInfo, EntryKind};

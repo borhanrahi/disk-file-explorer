@@ -81,6 +81,16 @@ fn file_candidates(
     if let Some(location) = &app.install_location {
         candidates.push((PathBuf::from(location), 97, "declared install location"));
     }
+    // Most installers register no install location but do name their
+    // uninstaller: the folder it sits in is the app's own.
+    if let Some(command) = app.uninstall_command(false) {
+        if let Some((program, _)) = dfe_core::split_uninstall_command(&command) {
+            let program = std::path::Path::new(&program);
+            if let Some(folder) = program.parent().filter(|parent| parent.is_absolute()) {
+                candidates.push((folder.to_path_buf(), 92, "uninstaller folder"));
+            }
+        }
+    }
     for (variable, reason, confidence) in [
         ("LOCALAPPDATA", "LocalAppData folder", 70u8),
         ("APPDATA", "Roaming AppData folder", 70),
@@ -109,6 +119,60 @@ fn file_candidates(
         if !path.exists() {
             continue;
         }
+        let key = path.to_string_lossy().to_lowercase();
+        if !seen.insert(key) {
+            continue;
+        }
+        let size = crate::scan::scan(&path.to_string_lossy()).total;
+        items.push(Leftover {
+            path: path.to_string_lossy().to_string(),
+            kind: LeftoverKind::File,
+            size,
+            confidence,
+            reason: reason.to_string(),
+        });
+    }
+
+    // One level under the app-data roots, where installers keep folders that
+    // are named after the app but not exactly: "prune-desktop-updater".
+    for (variable, confidence, reason) in [
+        ("LOCALAPPDATA", 55u8, "name matches the app"),
+        ("APPDATA", 56, "name matches the app"),
+        ("PROGRAMDATA", 54, "name matches the app"),
+    ] {
+        let Ok(root) = std::env::var(variable) else {
+            continue;
+        };
+        matched_children(
+            std::path::Path::new(&root),
+            tokens,
+            confidence,
+            reason,
+            items,
+            seen,
+        );
+    }
+}
+
+/// Children of `root` whose name contains one of the app's words. A weak
+/// match on purpose: it is what the Advanced scan adds, never pre-selected.
+fn matched_children(
+    root: &std::path::Path,
+    tokens: &[String],
+    confidence: u8,
+    reason: &'static str,
+    items: &mut Vec<Leftover>,
+    seen: &mut HashSet<String>,
+) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if !tokens.iter().any(|token| name.contains(token.as_str())) {
+            continue;
+        }
+        let path = entry.path();
         let key = path.to_string_lossy().to_lowercase();
         if !seen.insert(key) {
             continue;
@@ -221,6 +285,48 @@ mod tests {
             None,
         ));
         assert_eq!(tokens, vec!["visual", "studio", "code"]);
+    }
+
+    #[test]
+    fn the_uninstaller_folder_is_an_anchor() {
+        let dir = std::env::temp_dir().join(format!("dfe-anchor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut probe = app("Unrelated Name", None, None);
+        probe.uninstall_string = Some(format!(
+            "\"{}\\Uninstall Probe.exe\" /S",
+            dir.to_string_lossy()
+        ));
+        let report = scan_leftovers(&probe);
+        assert!(report.items.iter().any(|item| {
+            item.path.eq_ignore_ascii_case(&dir.to_string_lossy())
+                && item.confidence >= 90
+                && item.reason.contains("uninstaller")
+        }));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn name_matched_children_are_weak_matches() {
+        let root = std::env::temp_dir().join(format!("dfe-children-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("prune-desktop-updater")).unwrap();
+        std::fs::create_dir_all(root.join("something-else")).unwrap();
+        let mut items = Vec::new();
+        let mut seen = HashSet::new();
+        matched_children(
+            &root,
+            &["prune".to_string()],
+            55,
+            "name matches the app",
+            &mut items,
+            &mut seen,
+        );
+        assert_eq!(items.len(), 1);
+        assert!(items[0].path.contains("prune-desktop-updater"));
+        assert_eq!(items[0].confidence, 55);
+        assert_eq!(items[0].tier(), dfe_core::LeftoverTier::Possible);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
