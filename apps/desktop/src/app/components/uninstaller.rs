@@ -43,7 +43,7 @@ impl ExplorerApp {
                     .id("leftover-modal-panel")
                     .w(px(760.))
                     .max_h(relative(0.86))
-                    .overflow_y_scroll()
+                    .overflow_y_scroll().scrollbar_width(px(8.))
                     .rounded(px(theme::RADIUS_XL))
                     .shadow_lg()
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
@@ -442,7 +442,7 @@ impl ExplorerApp {
             .gap_2()
             .child(self.apps_tab_button(
                 0,
-                format!("Apps ({normal})"),
+                format!("Installed apps ({normal})"),
                 self.apps_tab == AppsTab::Apps,
                 AppsTab::Apps,
                 cx,
@@ -505,11 +505,6 @@ impl ExplorerApp {
                     .hover(|style| style.bg(rgba(theme::HOVER)))
             })
             .active(|style| style.opacity(0.85))
-            .transitions(|transitions| {
-                transitions
-                    .bg(millis(theme::MOTION_FAST))
-                    .text_color(millis(theme::MOTION_FAST))
-            })
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.apps_tab = tab;
                 if tab == AppsTab::Startup {
@@ -538,7 +533,7 @@ impl ExplorerApp {
             .id("startup-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_y_scroll().scrollbar_width(px(8.))
             .flex()
             .flex_col()
             .gap_2()
@@ -656,7 +651,7 @@ impl ExplorerApp {
 
     pub(crate) fn app_chip_row(&mut self, cx: &mut Context<Self>) -> Div {
         let chips = [
-            (AppChip::All, format!("All Apps ({})", self.apps.len())),
+            (AppChip::All, format!("All ({})", self.apps.len())),
             (AppChip::Large, "Large > 1 GB".to_string()),
             (AppChip::User, "Per-user".to_string()),
             (AppChip::Machine, "Machine-wide".to_string()),
@@ -1065,7 +1060,7 @@ impl ExplorerApp {
                             div()
                                 .id("leftover-list")
                                 .max_h(px(150.))
-                                .overflow_y_scroll()
+                                .overflow_y_scroll().scrollbar_width(px(8.))
                                 .flex()
                                 .flex_col()
                                 .gap_0p5()
@@ -1302,7 +1297,7 @@ impl ExplorerApp {
             .id("apps-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_y_scroll().scrollbar_width(px(8.))
             .flex()
             .flex_col()
             .gap_2()

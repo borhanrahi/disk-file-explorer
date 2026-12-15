@@ -203,7 +203,7 @@ impl ExplorerApp {
                     .id("grid-scroll")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .overflow_y_scroll().scrollbar_width(px(8.))
                     .p_4()
                     .flex()
                     .flex_wrap()

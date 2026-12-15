@@ -84,7 +84,7 @@ impl ExplorerApp {
         div()
             .id("disk-analyzer")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scroll().scrollbar_width(px(8.))
             .p_5()
             .flex()
             .flex_col()

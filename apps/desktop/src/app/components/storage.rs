@@ -237,7 +237,7 @@ impl ExplorerApp {
         let mut page = div()
             .id("storage-page")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scroll().scrollbar_width(px(8.))
             .p_5()
             .flex()
             .flex_col()

@@ -152,7 +152,7 @@ impl ExplorerApp {
             .id("sidebar-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_y_scroll().scrollbar_width(px(8.))
             .px_2()
             .pb_2();
 

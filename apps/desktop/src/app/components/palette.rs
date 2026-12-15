@@ -19,7 +19,7 @@ impl ExplorerApp {
             .id("palette-list")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
+            .overflow_y_scroll().scrollbar_width(px(8.))
             .p_1p5();
 
         for (index, item) in items.iter().enumerate() {

@@ -30,7 +30,7 @@ impl ExplorerApp {
             QuickLookBody::Text(text) => div()
                 .id("quick-look-text")
                 .size_full()
-                .overflow_y_scroll()
+                .overflow_y_scroll().scrollbar_width(px(8.))
                 .p_4()
                 .font_family(theme::MONO_FONT)
                 .text_size(px(theme::FONT_META))

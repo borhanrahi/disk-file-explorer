@@ -273,7 +273,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
     div()
         .id("disk-usage-scroll")
         .size_full()
-        .overflow_y_scroll()
+        .overflow_y_scroll().scrollbar_width(px(8.))
         .p_5()
         .flex()
         .flex_col()

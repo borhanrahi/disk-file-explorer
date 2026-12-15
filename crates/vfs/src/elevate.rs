@@ -39,11 +39,15 @@ pub fn relaunch_elevated(_args: &[&str]) -> bool {
     false
 }
 
-/// Run another program elevated, showing the UAC prompt. Returns false when
-/// the user declines or the shell call fails.
+/// Run another program elevated, showing the UAC prompt, and wait for it to
+/// finish. Returns false when the user declines or the shell call fails.
 #[cfg(windows)]
 pub fn run_elevated(program: &str, args: &[String]) -> bool {
-    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{
+        SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::HSTRING;
 
@@ -61,17 +65,26 @@ pub fn run_elevated(program: &str, args: &[String]) -> bool {
     let verb = HSTRING::from("runas");
     let file = HSTRING::from(program);
     let parameters = HSTRING::from(parameters);
-    let result = unsafe {
-        ShellExecuteW(
-            None,
-            &verb,
-            &file,
-            &parameters,
-            None,
-            SW_SHOWNORMAL,
-        )
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: windows::core::PCWSTR::from_raw(verb.as_ptr()),
+        lpFile: windows::core::PCWSTR::from_raw(file.as_ptr()),
+        lpParameters: windows::core::PCWSTR::from_raw(parameters.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
     };
-    result.0 as usize > 32
+    if unsafe { ShellExecuteExW(&mut info) }.is_err() {
+        return false;
+    }
+    // Wait for the uninstaller to finish before reviewing leftovers.
+    if !info.hProcess.is_invalid() {
+        unsafe {
+            WaitForSingleObject(info.hProcess, INFINITE);
+            let _ = CloseHandle(info.hProcess);
+        }
+    }
+    true
 }
 
 #[cfg(not(windows))]
