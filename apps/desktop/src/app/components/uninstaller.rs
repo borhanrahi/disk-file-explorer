@@ -1,7 +1,7 @@
 //! The Deep Uninstaller page: inventory, leftover scanning and cleanup.
 
 use dfe_core::{InstallScope, InstalledApp, LeftoverKind};
-use dfe_vfs::{delete_registry_key, scan_leftovers};
+use dfe_vfs::scan_leftovers;
 use gpui::{
     Animation, AnimationExt,
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
@@ -132,36 +132,48 @@ impl ExplorerApp {
         self.confirm_force = false;
         self.leftover = None;
         self.app_task = Some(cx.spawn(async move |this, cx| {
-            let (files, keys, failed) = cx
+            let moved = cx
                 .background_spawn(async move {
-                    let mut files = 0;
-                    let mut keys = 0;
-                    let mut failed = 0;
+                    use dfe_vfs::quarantine::{QuarantineItem, QuarantineKind};
+
+                    let mut items = Vec::new();
                     if let Some(location) = app.install_location.clone() {
-                        if removable_location(&location) {
-                            match trash::delete(&location) {
-                                Ok(()) => files += 1,
-                                Err(_) => failed += 1,
-                            }
+                        if removable_location(&location)
+                            && std::path::Path::new(&location).exists()
+                        {
+                            items.push(QuarantineItem {
+                                path: location,
+                                kind: QuarantineKind::File,
+                            });
                         }
                     }
                     let report = scan_leftovers(&app);
                     for item in report.items.iter().filter(|item| {
                         item.kind == LeftoverKind::Registry && item.confidence >= 70
                     }) {
-                        match delete_registry_key(&item.path) {
-                            Ok(()) => keys += 1,
-                            Err(_) => failed += 1,
-                        }
+                        items.push(QuarantineItem {
+                            path: item.path.clone(),
+                            kind: QuarantineKind::Registry,
+                        });
                     }
-                    (files, keys, failed)
+                    // The Uninstall entry itself goes too, or the row stays.
+                    if let Some(key) = dfe_vfs::apps::uninstall_registry_key(&app) {
+                        items.push(QuarantineItem {
+                            path: key,
+                            kind: QuarantineKind::Registry,
+                        });
+                    }
+                    dfe_vfs::quarantine::quarantine(&items)
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.notice = Some(format!(
-                    "Force removed {files} folder(s) and {keys} registry key(s) · {failed} failed"
-                ));
+                this.notice = Some(match moved {
+                    Ok(batch) => format!("{} item(s) moved to Quarantine", batch.items),
+                    Err(error) => format!("Force remove failed: {error}"),
+                });
+                this.quarantine_batches = dfe_vfs::quarantine::list_batches();
                 this.refresh_apps(cx);
+                this.close_leftover(cx);
             })
             .ok();
         }));

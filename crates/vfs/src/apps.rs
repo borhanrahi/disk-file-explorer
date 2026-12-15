@@ -85,6 +85,14 @@ pub(crate) fn xml_tag(text: &str, tag: &str) -> Option<String> {
     let value = text[start..end].trim();
     (!value.is_empty()).then(|| value.to_string())
 }
+/// The Uninstall registry key behind a row, when it came from the registry.
+/// Its id already is the full key path with the hive.
+pub fn uninstall_registry_key(app: &InstalledApp) -> Option<String> {
+    let is_registry = app.id.starts_with("HKLM\\") || app.id.starts_with("HKCU\\");
+    is_registry.then(|| app.id.clone())
+}
+
+/// Look in an install folder for an uninstaller the registry forgot to name.
 /// Only the top level is read, and only exe names that clearly mean
 /// "uninstaller" (unins000.exe, Uninstall Foo.exe, uninstaller.exe).
 pub fn find_uninstaller(install_location: Option<&str>) -> Option<String> {
@@ -211,24 +219,28 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     let mut apps = Vec::new();
     read_key(
         RegKey::predef(HKEY_LOCAL_MACHINE),
+        "HKLM",
         UNINSTALL,
         InstallScope::Machine,
         &mut apps,
     );
     read_key(
         RegKey::predef(HKEY_LOCAL_MACHINE),
+        "HKLM",
         UNINSTALL_32,
         InstallScope::Machine,
         &mut apps,
     );
     read_key(
         RegKey::predef(HKEY_CURRENT_USER),
+        "HKCU",
         UNINSTALL,
         InstallScope::User,
         &mut apps,
     );
     read_key(
         RegKey::predef(HKEY_CURRENT_USER),
+        "HKCU",
         UNINSTALL_32,
         InstallScope::User,
         &mut apps,
@@ -403,6 +415,7 @@ pub(crate) fn parse_store_line(line: &str) -> Option<InstalledApp> {
 #[cfg(windows)]
 fn read_key(
     root: winreg::RegKey,
+    hive: &str,
     path: &str,
     scope: dfe_core::InstallScope,
     out: &mut Vec<InstalledApp>,
@@ -435,7 +448,7 @@ fn read_key(
         }
         let estimated_size: Option<u32> = app.get_value("EstimatedSize").ok();
         out.push(InstalledApp {
-            id: format!("{path}\\{id}"),
+            id: format!("{hive}\\{path}\\{id}"),
             name: name.to_string(),
             version: clean(app.get_value("DisplayVersion").ok()),
             publisher: clean(app.get_value("Publisher").ok()),
