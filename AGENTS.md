@@ -50,8 +50,9 @@ For `cargo test`, also set `RUSTDOC` to that toolchain's `rustdoc.exe`.
 After a task is finished:
 
 1. Run `cargo check --workspace` and the matching tests.
-2. Clean the old build and make a fresh one: `cargo clean`, then
-   `cargo build -p disk-file-explorer`.
+2. Build the app: `cargo build -p disk-file-explorer`.
+   A full `cargo clean` + rebuild is **not** required per task - the artifacts are
+   6-9 GiB. Clean manually once or twice a day, or when disk space is needed.
 3. Launch the exe once as a smoke test.
 4. Push only when the build succeeds - never push a broken tree.
 
