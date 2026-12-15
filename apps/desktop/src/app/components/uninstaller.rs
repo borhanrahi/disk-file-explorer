@@ -561,6 +561,8 @@ impl ExplorerApp {
         for (index, entry) in self.startup.clone().into_iter().enumerate() {
             let (tone, ink) = app_tone(index);
             let removable = entry.clone();
+            let toggle = entry.clone();
+            let enabled = entry.enabled;
             list = list.child(
                 div()
                     .id(("startup-row", index))
@@ -615,6 +617,54 @@ impl ExplorerApp {
                             .text_size(px(theme::FONT_TINY))
                             .text_color(rgb(theme::FAINT))
                             .child(entry.source.clone()),
+                    )
+                    .child(
+                        div()
+                            .id(("startup-toggle", index))
+                            .h(px(28.))
+                            .px_3()
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if enabled { theme::EMERALD } else { theme::MUTED }))
+                            .bg(rgba(theme::BORDER_SOFT))
+                            .hover(|style| style.opacity(0.9))
+                            .active(|style| style.opacity(0.8))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                let target = !enabled;
+                                match dfe_vfs::set_startup_enabled(&toggle, target) {
+                                    Ok(()) => {
+                                        if let Some(row) = this
+                                            .startup
+                                            .iter_mut()
+                                            .find(|row| row.location == toggle.location)
+                                        {
+                                            row.enabled = target;
+                                        }
+                                        this.notice = Some(if target {
+                                            "Startup entry enabled".to_string()
+                                        } else {
+                                            "Startup entry disabled".to_string()
+                                        });
+                                    }
+                                    Err(error) => {
+                                        this.notice = Some(format!(
+                                            "Could not change startup entry: {error}"
+                                        ));
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .child(icons::icon(
+                                if enabled { icons::CHECK } else { icons::X },
+                                13.,
+                                if enabled { theme::EMERALD } else { theme::MUTED },
+                            ))
+                            .child(if enabled { "On" } else { "Off" }),
                     )
                     .child(
                         div()

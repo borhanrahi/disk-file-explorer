@@ -7,4 +7,6 @@ pub struct StartupEntry {
     pub source: String,
     /// Registry path plus value name, or the full file path.
     pub location: String,
+    /// Whether Windows will actually run it at sign-in (StartupApproved).
+    pub enabled: bool,
 }
