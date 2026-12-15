@@ -50,10 +50,22 @@ impl ExplorerApp {
     pub(crate) fn disk_analyzer_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let path = self.current_path();
         let body: AnyElement = if self.scan_running {
+            let detail = match self.scan_progress_view {
+                Some((files, dirs, bytes)) if bytes > 0 => format!(
+                    "{} \u{b7} {} files \u{b7} {} folders",
+                    format_bytes(bytes),
+                    files,
+                    dirs
+                ),
+                Some((files, dirs, _)) if files + dirs > 0 => {
+                    format!("{files} files \u{b7} {dirs} folders \u{b7} {path}")
+                }
+                _ => path.clone(),
+            };
             centered_note(
                 icons::HARD_DRIVE,
                 "Reading the folder tree\u{2026}",
-                &path,
+                &detail,
                 theme::ACCENT_SOFT,
             )
         } else if let Some(scan) = self.scan.clone() {

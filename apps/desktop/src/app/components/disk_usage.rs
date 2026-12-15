@@ -1,8 +1,9 @@
 //! Disk-usage modal backed by the recursive VFS scan.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use dfe_vfs::{ScanNode, ScanResult, scan};
+use dfe_vfs::{ScanNode, ScanResult};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
     StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
@@ -50,6 +51,10 @@ impl ExplorerApp {
             return;
         }
         self.scanning_path = Some(path.clone());
+        let progress = Arc::new(dfe_vfs::ScanProgress::default());
+        let progress_scan = progress.clone();
+        self.scan_progress = Some(progress);
+        self.scan_progress_view = None;
         if self.scan.is_none() {
             self.scan_running = true;
         }
@@ -59,7 +64,7 @@ impl ExplorerApp {
             let visible_key = target.clone();
             let (result, snapshot) = cx
                 .background_spawn(async move {
-                    let result = scan(&target);
+                    let result = dfe_vfs::scan_with_progress(&target, Some(progress_scan));
                     dfe_vfs::folder_cache::store(&target, &result);
                     let snapshot = dfe_vfs::snapshot::load(&target);
                     (result, snapshot)
@@ -86,6 +91,8 @@ impl ExplorerApp {
                 }
                 if this.scanning_path.as_deref() == Some(visible_key.as_str()) {
                     this.scanning_path = None;
+                    this.scan_progress = None;
+                    this.scan_progress_view = None;
                 }
                 cx.notify();
             })

@@ -40,7 +40,7 @@ pub use local::LocalVfs;
 pub use locations::{
     home_path, junk_is_safe, junk_locations, junk_requires_admin, known_locations,
 };
-pub use scan::{ExtensionStat, FileStat, ScanNode, ScanResult, scan};
+pub use scan::{ExtensionStat, FileStat, ScanNode, ScanProgress, ScanResult, scan, scan_with_progress};
 pub use transfer::{TransferOutcome, TransferProgress, copy_tree, move_tree, remove_path};
 
 /// True for "C:", "C:\" and similar drive roots.

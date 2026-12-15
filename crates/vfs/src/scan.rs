@@ -9,9 +9,37 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
+
+/// What a running scan has seen so far. Shared with the UI, which polls it.
+#[derive(Debug, Default)]
+pub struct ScanProgress {
+    files: AtomicU64,
+    dirs: AtomicU64,
+    bytes: AtomicU64,
+}
+
+impl ScanProgress {
+    pub fn files(&self) -> u64 {
+        self.files.load(Ordering::Relaxed)
+    }
+
+    pub fn dirs(&self) -> u64 {
+        self.dirs.load(Ordering::Relaxed)
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.bytes.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn add_bytes(&self, bytes: u64) {
+        self.bytes.fetch_add(bytes, Ordering::Relaxed);
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct ScanNode {
@@ -86,23 +114,28 @@ const MAX_CHILDREN: usize = 128;
 const MAX_LARGEST_FILES: usize = 64;
 
 pub fn scan(path: &str) -> ScanResult {
+    scan_with_progress(path, None)
+}
+
+/// Scan and report what has been seen so far through `progress`.
+pub fn scan_with_progress(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
     #[cfg(windows)]
     {
         // Reuse the stored tree when the NTFS journal proves nothing changed.
         if let Some(cached) = crate::cache::load_if_fresh(path) {
             return cached;
         }
-        if let Some(result) = crate::mft::scan_mft(path) {
+        if let Some(result) = crate::mft::scan_mft(path, progress.clone()) {
             crate::cache::save(&result);
             return result;
         }
     }
-    scan_tree(path)
+    scan_tree(path, progress)
 }
 
-fn scan_tree(path: &str) -> ScanResult {
+fn scan_tree(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
     let started = Instant::now();
-    let mut scanner = Scanner::new();
+    let mut scanner = Scanner::with_progress(progress);
     let root = scanner.walk(Path::new(path));
     let skipped = std::mem::take(&mut scanner.skipped);
     ScanResult {
@@ -129,6 +162,7 @@ struct Scanner {
     files: u64,
     dirs: u64,
     errors: u64,
+    progress: Option<Arc<ScanProgress>>,
     skipped: Vec<String>,
     extensions: BTreeMap<String, (u64, u64)>,
     largest: BinaryHeap<Reverse<(u64, String, String, u64)>>,
@@ -154,10 +188,18 @@ impl Scanner {
             files: 0,
             dirs: 0,
             errors: 0,
+            progress: None,
             skipped: Vec::new(),
             extensions: BTreeMap::new(),
             largest: BinaryHeap::new(),
             oldest: BinaryHeap::new(),
+        }
+    }
+
+    fn with_progress(progress: Option<Arc<ScanProgress>>) -> Self {
+        Self {
+            progress,
+            ..Self::new()
         }
     }
 
@@ -189,6 +231,9 @@ impl Scanner {
             }
         };
         self.dirs += 1;
+        if let Some(progress) = &self.progress {
+            progress.dirs.fetch_add(1, Ordering::Relaxed);
+        }
 
         let mut children = Vec::new();
         let mut child_dirs = Vec::new();
@@ -215,6 +260,10 @@ impl Scanner {
                 let file_name = entry.file_name().to_string_lossy().to_string();
                 let file_path = child_path.to_string_lossy().to_string();
                 self.files += 1;
+                if let Some(progress) = &self.progress {
+                    progress.files.fetch_add(1, Ordering::Relaxed);
+                    progress.bytes.fetch_add(size, Ordering::Relaxed);
+                }
                 node.size = node.size.saturating_add(size);
                 node.files += 1;
                 self.record_extension(&child_path, size);
@@ -266,7 +315,7 @@ impl Scanner {
         let parts: Vec<ScanPart> = child_dirs
             .par_iter()
             .map(|child_path| {
-                let mut scanner = Scanner::new();
+                let mut scanner = Scanner::with_progress(self.progress.clone());
                 let child = scanner.walk(child_path);
                 ScanPart {
                     node: child,

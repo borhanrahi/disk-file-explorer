@@ -301,6 +301,8 @@ pub struct ExplorerApp {
     scan: Option<ScanResult>,
     scan_task: Option<Task<()>>,
     scanning_path: Option<String>,
+    scan_progress: Option<Arc<dfe_vfs::ScanProgress>>,
+    scan_progress_view: Option<(u64, u64, u64)>,
     scan_cache: HashMap<String, ScanResult>,
     elevate_prompt: bool,
     elevate_asked: bool,
@@ -409,6 +411,8 @@ impl ExplorerApp {
             scan: None,
             scan_task: None,
             scanning_path: None,
+            scan_progress: None,
+            scan_progress_view: None,
             scan_cache: HashMap::new(),
             elevate_prompt: false,
             elevate_asked: false,
@@ -447,6 +451,19 @@ impl ExplorerApp {
                 let Ok(path) = this.read_with(cx, |this, _| this.current_path()) else {
                     break;
                 };
+                // While a scan runs, its counters are the live progress view.
+                let progress = this
+                    .read_with(cx, |this, _| this.scan_progress.clone())
+                    .ok()
+                    .flatten();
+                if let Some(progress) = progress {
+                    let view = (progress.files(), progress.dirs(), progress.bytes());
+                    this.update(cx, |this, cx| {
+                        this.scan_progress_view = Some(view);
+                        cx.notify();
+                    })
+                    .ok();
+                }
                 let Ok(stamp) = std::fs::metadata(&path).and_then(|metadata| metadata.modified())
                 else {
                     continue;

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
 
-use crate::scan::{FileStat, JournalMark, ScanNode, ScanResult};
+use crate::scan::{FileStat, JournalMark, ScanNode, ScanProgress, ScanResult};
 
 const MFT_RECORD_SIZE: usize = 1024;
 const MAX_DEPTH: usize = 256;
@@ -57,7 +57,7 @@ struct Record {
 
 /// Scan a drive root from the MFT. Returns `None` for non-roots, non-NTFS
 /// volumes, or when the process lacks the rights to read the volume.
-pub fn scan_mft(path: &str) -> Option<ScanResult> {
+pub fn scan_mft(path: &str, progress: Option<std::sync::Arc<ScanProgress>>) -> Option<ScanResult> {
     let drive = drive_root(path)?;
     let started = Instant::now();
     let mut volume = File::open(format!("\\\\.\\{drive}")).ok()?;
@@ -80,6 +80,7 @@ pub fn scan_mft(path: &str) -> Option<ScanResult> {
         &extents,
         data_size,
         info.bytes_per_sector as usize,
+        progress,
     )?;
     merge_extensions(&mut records);
 
@@ -316,6 +317,7 @@ fn parse_extents(
     extents: &[(u64, u64)],
     data_size: u64,
     sector_size: usize,
+    progress: Option<std::sync::Arc<ScanProgress>>,
 ) -> Option<(Vec<Option<Record>>, Option<(u64, Vec<(u64, u64)>)>)> {
     let (sender, receiver) = std::sync::mpsc::sync_channel::<Vec<u8>>(4);
     let mut records: Vec<Option<Record>> = Vec::new();
@@ -345,6 +347,9 @@ fn parse_extents(
                     }
                     read_total += want as u64;
                     remaining -= want as u64;
+                    if let Some(progress) = &progress {
+                        progress.add_bytes(want as u64);
+                    }
                     if sender.send(chunk).is_err() {
                         return;
                     }
