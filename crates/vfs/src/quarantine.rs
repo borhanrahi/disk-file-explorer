@@ -31,6 +31,33 @@ pub struct QuarantineBatch {
     pub size: u64,
 }
 
+/// One item that could not be taken, and why.
+#[derive(Clone, Debug)]
+pub struct QuarantineFailure {
+    pub path: String,
+    pub error: String,
+}
+
+/// What a quarantine run did: the batch that can undo it (when anything
+/// moved), the items that stayed behind, and the ones that were already gone.
+#[derive(Clone, Debug, Default)]
+pub struct QuarantineOutcome {
+    pub batch: Option<QuarantineBatch>,
+    pub failures: Vec<QuarantineFailure>,
+    pub skipped: usize,
+}
+
+impl QuarantineOutcome {
+    /// The paths that stayed behind - what the uninstaller retries.
+    pub fn failed_paths(&self) -> Vec<String> {
+        self.failures
+            .iter()
+            .map(|failure| failure.path.clone())
+            .filter(|path| !path.is_empty())
+            .collect()
+    }
+}
+
 struct ManifestRow {
     kind: QuarantineKind,
     size: u64,
@@ -44,10 +71,52 @@ pub fn quarantine(items: &[QuarantineItem]) -> Result<QuarantineBatch, String> {
     quarantine_at(&root, items)
 }
 
+/// Take the items away and keep every item that could not be moved, so the UI
+/// can name the process holding it instead of showing one joined error string.
+pub fn quarantine_report(items: &[QuarantineItem]) -> QuarantineOutcome {
+    match quarantine_root() {
+        Some(root) => quarantine_report_at(&root, items),
+        None => QuarantineOutcome {
+            failures: vec![QuarantineFailure {
+                path: String::new(),
+                error: "No local data directory".to_string(),
+            }],
+            ..QuarantineOutcome::default()
+        },
+    }
+}
+
 /// Same, into an explicit root (tests, and callers that choose their own).
+pub fn quarantine_report_at(root: &Path, items: &[QuarantineItem]) -> QuarantineOutcome {
+    match take(root, items) {
+        Ok(outcome) => outcome,
+        Err(error) => QuarantineOutcome {
+            failures: vec![QuarantineFailure {
+                path: String::new(),
+                error,
+            }],
+            ..QuarantineOutcome::default()
+        },
+    }
+}
+
+/// The batch-or-error view, kept for callers that only need the end result.
 pub fn quarantine_at(root: &Path, items: &[QuarantineItem]) -> Result<QuarantineBatch, String> {
+    let outcome = quarantine_report_at(root, items);
+    match outcome.batch {
+        Some(batch) => Ok(batch),
+        None => Err(outcome
+            .failures
+            .iter()
+            .map(|failure| format!("{}: {}", failure.path, failure.error))
+            .collect::<Vec<_>>()
+            .join("; ")),
+    }
+}
+
+fn take(root: &Path, items: &[QuarantineItem]) -> Result<QuarantineOutcome, String> {
     if items.is_empty() {
-        return Err("Nothing to quarantine".to_string());
+        return Ok(QuarantineOutcome::default());
     }
     let created = now_seconds();
     let batch_dir = create_batch_dir(root, created)?;
@@ -57,13 +126,15 @@ pub fn quarantine_at(root: &Path, items: &[QuarantineItem]) -> Result<Quarantine
 
     let mut rows = Vec::new();
     let mut total = 0u64;
-    let mut failures = Vec::new();
+    let mut failures: Vec<QuarantineFailure> = Vec::new();
+    let mut skipped = 0usize;
     for (index, item) in items.iter().enumerate() {
         match item.kind {
             QuarantineKind::File => {
                 let source = Path::new(&item.path);
                 if !source.exists() {
-                    continue; // already gone
+                    skipped += 1; // already gone
+                    continue;
                 }
                 let size = if source.is_dir() {
                     crate::cleanup::dir_size(source)
@@ -88,7 +159,10 @@ pub fn quarantine_at(root: &Path, items: &[QuarantineItem]) -> Result<Quarantine
                             original: item.path.clone(),
                         });
                     }
-                    Err(error) => failures.push(format!("{}: {error}", item.path)),
+                    Err(error) => failures.push(QuarantineFailure {
+                        path: item.path.clone(),
+                        error: error.to_string(),
+                    }),
                 }
             }
             QuarantineKind::Registry => {
@@ -104,7 +178,10 @@ pub fn quarantine_at(root: &Path, items: &[QuarantineItem]) -> Result<Quarantine
                         .map(|output| output.status.success())
                         .unwrap_or(false);
                     if !exported {
-                        failures.push(format!("{}: could not export", item.path));
+                        failures.push(QuarantineFailure {
+                            path: item.path.clone(),
+                            error: "could not export".to_string(),
+                        });
                         continue;
                     }
                     match crate::leftovers::delete_registry_key(&item.path) {
@@ -114,11 +191,17 @@ pub fn quarantine_at(root: &Path, items: &[QuarantineItem]) -> Result<Quarantine
                             stored,
                             original: item.path.clone(),
                         }),
-                        Err(error) => failures.push(format!("{}: {error}", item.path)),
+                        Err(error) => failures.push(QuarantineFailure {
+                            path: item.path.clone(),
+                            error,
+                        }),
                     }
                 }
                 #[cfg(not(windows))]
-                failures.push(format!("{}: registry is Windows-only", item.path));
+                failures.push(QuarantineFailure {
+                    path: item.path.clone(),
+                    error: "registry is Windows-only".to_string(),
+                });
             }
         }
     }
@@ -143,20 +226,24 @@ pub fn quarantine_at(root: &Path, items: &[QuarantineItem]) -> Result<Quarantine
 
     if rows.is_empty() {
         let _ = std::fs::remove_dir_all(&batch_dir);
-        return Err(if failures.is_empty() {
-            "Nothing was removed".to_string()
-        } else {
-            failures.join("; ")
+        return Ok(QuarantineOutcome {
+            batch: None,
+            failures,
+            skipped,
         });
     }
-    Ok(QuarantineBatch {
-        id: batch_dir
-            .file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_default(),
-        created,
-        items: rows.len(),
-        size: total,
+    Ok(QuarantineOutcome {
+        batch: Some(QuarantineBatch {
+            id: batch_dir
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            created,
+            items: rows.len(),
+            size: total,
+        }),
+        failures,
+        skipped,
     })
 }
 
@@ -446,5 +533,49 @@ mod tests {
         assert!(list_batches_at(&store).is_empty());
         assert!(!file.exists());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_missing_item_is_skipped_and_the_rest_still_move() {
+        let root = scratch("partial");
+        let store = root.join("quarantine");
+        let file = root.join("kept.txt");
+        std::fs::write(&file, b"x").unwrap();
+        let outcome = quarantine_report_at(
+            &store,
+            &[
+                QuarantineItem {
+                    path: file.to_string_lossy().to_string(),
+                    kind: QuarantineKind::File,
+                },
+                QuarantineItem {
+                    path: root.join("never-there.txt").to_string_lossy().to_string(),
+                    kind: QuarantineKind::File,
+                },
+            ],
+        );
+        assert_eq!(outcome.skipped, 1);
+        assert!(outcome.failures.is_empty());
+        assert!(outcome.failed_paths().is_empty());
+        assert_eq!(outcome.batch.map(|batch| batch.items), Some(1));
+        assert!(!file.exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_failed_item_keeps_its_own_path() {
+        let root = scratch("failure");
+        let store = root.join("quarantine");
+        // A registry key that does not exist cannot be exported.
+        let outcome = quarantine_report_at(
+            &store,
+            &[QuarantineItem {
+                path: r"HKCU\Software\dfe-does-not-exist".to_string(),
+                kind: QuarantineKind::Registry,
+            }],
+        );
+        assert!(outcome.batch.is_none());
+        assert_eq!(outcome.failed_paths(), vec![r"HKCU\Software\dfe-does-not-exist"]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
