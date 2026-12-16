@@ -2,7 +2,7 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-16 - `cargo check --workspace`, `cargo test --workspace` (77 passing),
+Last verified: 2026-12-16 - `cargo check --workspace`, `cargo test --workspace` (95 passing),
 `cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
 
 ## Shipping
@@ -34,23 +34,34 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Realtime refresh + scan cache | `app.rs` (`start_watcher`, `scan_cache`) |
 | Floating dock | `components/dock.rs` |
 
-### Junk Cleaner
+### Junk Cleaner / Deep Clean
 
-- `components/junk_cleaner.rs` - grouped catalog (Windows system, application temp,
-  browser caches, developer caches, usage traces), Safe/Advanced badges, per-group and
-  per-item selection, `Recommended` / `Select all` / `Clear`, Recycle Bin row with its real
-  size, live scanning state and live cleaning panel (freed bytes, items removed, skipped).
-- `crates/vfs/src/locations.rs` - the catalog: temp, Windows temp/logs/Prefetch/update and
-  Delivery Optimization caches, thumbnails, error reports, Defender leftovers, minidumps,
-  `Windows.old`, upgrade leftovers, shader caches, Chrome/Edge/Brave/Firefox, VS Code,
-  Discord/Slack/Teams, Cargo/Gradle/npm/pip/Yarn/Go, NuGet, Steam web cache, Crashpad,
-  recent items and browser/system usage traces.
-- `crates/vfs/src/cleanup.rs` - tolerant deletion (read-only cleared, locked files skipped
-  and counted), `CleanProgress` atomics, Recycle Bin size and emptying.
-- `crates/vfs/src/processes.rs` - detects running browsers and apps so their files are
-  never deleted underneath them.
-- Deep Clean: two-step confirm, admin-restart modal when protected items are involved,
-  reopens on the Junk Cleaner after elevation (`--junk-cleaner`), empties the Recycle Bin.
+- `crates/vfs/src/clean/cleaners.json` - 47 data-driven rules across Windows system,
+  application caches, browser data, developer caches, usage traces and custom/imported
+  groups, each normalized to an `actions` array. Rules whose software is absent are hidden
+  by `requires` probes (paths/globs or HKCU/HKLM keys).
+- `crates/vfs/src/clean/` - every action has a read-only scan half and an execute half:
+  delete (glob-aware), shell, sqlite.vacuum, winreg, json, cookie, chrome.autofill /
+  keywords / history, mozilla.url.history / favicons, deepscan and wipe.free_space.
+  Measured sizes, locked/denied counts and `needs_admin` travel with each rule; the SQLite
+  actions use bundled `libsqlite3-sys`, so nothing extra is installed.
+- Safety guards (`clean/guards.rs`) - 31 protected system paths plus user folders, drive and
+  profile roots, and user exclusions in `clean_exclusions.txt` layered on top of the
+  defaults. The 24 h age guard is intentionally omitted.
+- User rules - custom locations saved to `clean_rules.json` (`add_custom_location`) and
+  BleachBit XML import (`import_bleachbit_into_user_rules`); both are library APIs today.
+- Job runner - `JobStatus` carries shared progress, the cancel flag and the current rule. A
+  clean checks cancel between rules so the running rule finishes; a scan stops between
+  rules. Rules marked `needs_admin` are handed to a short-lived elevated `--clean-worker`
+  process as a job JSON with the parent-computed exclusions and answer through an outcome
+  file, so the window never restarts.
+- `components/junk_cleaner.rs` - six grouped categories with per-rule rows (Safe/Advanced,
+  Admin, locked and denied badges, measured size), Recommended / Select all / Clear,
+  Recycle Bin row with its real size, scan and clean panels with Cancel, open-app warnings,
+  two-step Deep Clean selection (everything except app/browser data plus Recycle Bin) and
+  a separate Wipe free space action via `--clean-wipe`.
+- `crates/vfs/src/cleanup.rs` - tolerant deletion helpers, `CleanProgress` atomics, Recycle
+  Bin size and emptying; `processes.rs` detects running browsers/apps for the warnings.
 
 ### Deep uninstaller (v1)
 
@@ -152,8 +163,9 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 
 ## Needs testing
 
-- Junk Cleaner: Deep Clean admin restart (approve and cancel), browser/app-open skip,
-  Recycle Bin empty, huge caches with locked or read-only files.
+- Junk Cleaner: per-job elevated worker (approve and cancel), free-space wipe, custom
+  rules and BleachBit import, huge caches with locked or read-only files,
+  browser/app-open skip and Recycle Bin empty.
 - Uninstaller: the entry admin offer (approve/cancel), leftover deletion of locked files
   (failed rows should stay checked for a retry), startup-entry removal, the startup On/Off
   toggle, Store apps in the list, and Quarantine Restore/Delete.

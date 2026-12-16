@@ -92,15 +92,15 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 
 | Feature | Reference | Ours |
 | --- | --- | --- |
-| Data-driven rules | `cleaners.json`: 129 rules / 44 categories, each normalized to an `actions` array | ◐ ~7 fixed junk locations
-| Action types | delete, shell, sqlite.vacuum, winreg, json, cookie, chrome.*, mozilla.*, deepscan, wipe-free-space | ◐ delete only
-| Preview sizes | Per-rule measured size, locked/held counts, accessibility | ◐ folder sizes
-| Per-software presence | Rules for software you don't have are hidden | ✗ |
-| User rules / imports | Custom locations + BleachBit import | ✗ |
-| Safety guards | ~30 default protected paths, 24 h age guard, user exclusions added not replacing | ◐ junk list is fixed
-| Elevation | Elevated clean worker, per-job | ◐ entire app restart
-| Progress | Job runner with per-rule progress and cancel | ◐ progress field exists
-| Recycle bin / free-space wipe | Separate actions | ◐ recycle bin size shown
+| Data-driven rules | `cleaners.json`: 129 rules / 44 categories, each normalized to an `actions` array | ✅ `cleaners.json`: 47 rules / 6 groups, each with an `actions` array
+| Action types | delete, shell, sqlite.vacuum, winreg, json, cookie, chrome.*, mozilla.*, deepscan, wipe-free-space | ✅ all, each with scan and execute halves
+| Preview sizes | Per-rule measured size, locked/held counts, accessibility | ✅ per-rule size, locked/denied counts, admin badge
+| Per-software presence | Rules for software you don't have are hidden | ✅ `requires` path/glob or registry probes
+| User rules / imports | Custom locations + BleachBit import | ✅ custom locations (`clean_rules.json`) + BleachBit XML import (library APIs)
+| Safety guards | ~30 default protected paths, 24 h age guard, user exclusions added not replacing | ✅ 31 protected paths + user folders/roots + user exclusions; 24 h age guard omitted by request
+| Elevation | Elevated clean worker, per-job | ✅ `--clean-worker` helper per job, guards handed over in the job file
+| Progress | Job runner with per-rule progress and cancel | ✅ per-rule progress/current rule, cancel between rules
+| Recycle bin / free-space wipe | Separate actions | ✅ Recycle Bin row + `--clean-wipe` free-space wipe button
 
 ### Startup
 
