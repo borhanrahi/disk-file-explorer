@@ -107,13 +107,13 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Feature | Reference | Ours |
 | --- | --- | --- |
 | Run/RunOnce keys (HKLM/HKCU, 32/64) | ✅ | ✅
-| Policy Run key | ✅ | ✗
+| Policy Run key | ✅ | ✅
 | Startup folders | ✅ | ✅
-| Scheduled tasks | ✅ (filtered to non-Microsoft) | ✗
-| Automatic services | ✅ (filtered) | ✗
-| Store startup tasks | ✅ | ✗
-| Enable/disable | `StartupApproved` registry writes, Task Manager compatible | ◐ delete only
-| Read-only entries | Note where to switch them instead | ✗
+| Scheduled tasks | ✅ (filtered to non-Microsoft) | ✅
+| Automatic services | ✅ (filtered) | ✅
+| Store startup tasks | ✅ | ✅
+| Enable/disable | `StartupApproved` registry writes, Task Manager compatible | ✅ same writes
+| Read-only entries | Note where to switch them instead | ✅ note instead of a dead toggle
 
 ### Drive health
 

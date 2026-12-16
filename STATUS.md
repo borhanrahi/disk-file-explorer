@@ -2,7 +2,7 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-16 - `cargo check --workspace`, `cargo test --workspace` (64 passing),
+Last verified: 2026-12-16 - `cargo check --workspace`, `cargo test --workspace` (77 passing),
 `cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
 
 ## Shipping
@@ -61,14 +61,25 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   force remove for broken entries, an entry-time admin offer (restart reopens the page),
   and a leftover review modal (all items checked, delete selected or skip, failed items
   marked for retry).
-- `crates/vfs/src/startup.rs` + `crates/core/src/startup.rs` list and remove Run-key and
-  Startup-folder entries. Entries also carry their `StartupApproved` state, and the On/Off
-  toggle writes the same decision Task Manager uses.
+- `crates/vfs/src/startup.rs` + `crates/core/src/startup.rs` read every mechanism Windows
+  starts things from: Run and RunOnce in both hives and both registry views, the policy Run
+  keys, both Startup folders, scheduled tasks (through the Task Scheduler service, so no
+  elevation is needed, with the `\Microsoft\` tree filtered out), automatic services
+  (non-`System32` images only) and Store startup tasks. Entries carry their
+  `StartupApproved` state and the On/Off toggle writes the same decision Task Manager uses.
+  Read-only sources are listed with a note about where they are switched
+  (Task Scheduler, `services.msc`, Settings, Group Policy) instead of a dead toggle.
 - Microsoft Store/AppX packages are part of the inventory (PowerShell query, manifest display
   names, a `Remove-AppxPackage` command).
+- `crates/vfs/src/games.rs` adds the launchers: Steam (`libraryfolders.vdf` +
+  `appmanifest_*.acf`, plumbing filtered out), Epic (`LauncherInstalled.dat`) and GOG
+  (registry per game). Games the launcher owns hand removal back to it.
 - Removals go to Quarantine (`crates/vfs/src/quarantine.rs`): files are renamed into a batch,
   registry keys exported before deletion, and the Uninstaller page lists batches with
-  Restore and Delete.
+  Restore and Delete. The run reports each item that stayed behind
+  (`QuarantineOutcome`), so a failed row names the process holding it
+  (Restart Manager) and `Retry failed` retries just that set - as this process when it is
+  already elevated, otherwise by relaunching elevated.
 
 ## In progress
 
@@ -118,10 +129,9 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 
 ### Uninstaller remaining
 
-- Microsoft Store / AppX / MSIX inventory.
-- Steam / Epic / GOG libraries and portable apps.
-- Leftover modal polish: name the process holding a failed item and retry elevated.
-- Startup services (Run keys and Startup folders are covered).
+- Nothing on the remaining list: Store/AppX/MSIX inventory, the game libraries, the
+  holder-named leftover rows and the elevated retry all ship.
+- Still worth testing: quarantine Restore/Delete on a real locked file.
 
 ## Not started
 

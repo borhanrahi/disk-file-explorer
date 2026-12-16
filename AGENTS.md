@@ -35,15 +35,16 @@ crates - keep it that way.
 
 ## Toolchain on this machine
 
-The default `rustc` is a standalone MSVC 1.95 without `link.exe`. Build with the rustup
-GNU toolchain instead:
+Use the toolchain on `PATH` - it is a rustup MSVC install with Visual Studio 2022
+providing `link.exe`:
 
 ```powershell
-$env:RUSTC='C:\Users\Triangle\.rustup\toolchains\stable-x86_64-pc-windows-gnu\bin\rustc.exe'
-& 'C:\Users\Triangle\.rustup\toolchains\stable-x86_64-pc-windows-gnu\bin\cargo.exe' check --workspace
+cargo check --workspace
 ```
 
-For `cargo test`, also set `RUSTDOC` to that toolchain's `rustdoc.exe`.
+If `link.exe` is ever missing, the rustup GNU toolchain at
+`$env:USERPROFILE\.rustup\toolchains\stable-x86_64-pc-windows-gnu\bin\` works too
+(`$env:RUSTC` and `$env:RUSTDOC` must point into it for `check`/`test`).
 
 ## Task flow
 
