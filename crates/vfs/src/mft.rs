@@ -615,12 +615,19 @@ fn build_result(
 
     let mut totals = Totals::default();
     totals.dirs += 1;
+    let root_modified = records
+        .get(ROOT_RECORD)
+        .and_then(|record| record.as_ref())
+        .map(|record| record.modified)
+        .unwrap_or(0);
     let mut root = ScanNode {
         name: drive.to_string(),
         path: drive.to_string(),
         size: 0,
         allocated: 0,
         files: 0,
+        dirs: 0,
+        modified: root_modified,
         is_dir: true,
         children: Vec::new(),
         omitted: 0,
@@ -628,6 +635,9 @@ fn build_result(
     for (node, part) in parts {
         root.size = root.size.saturating_add(node.size);
         root.files = root.files.saturating_add(node.files);
+        if node.is_dir {
+            root.dirs = root.dirs.saturating_add(1).saturating_add(node.dirs);
+        }
         root.children.push(node);
         totals.merge(part);
     }
@@ -779,6 +789,8 @@ fn build_node(
         size: 0,
         allocated: record.allocated,
         files: 0,
+        dirs: 0,
+        modified: record.modified,
         is_dir: record.is_dir,
         children: Vec::new(),
         omitted: 0,
@@ -800,6 +812,9 @@ fn build_node(
                 node.size = node.size.saturating_add(child.size);
                 node.allocated = node.allocated.saturating_add(child.allocated);
                 node.files = node.files.saturating_add(child.files);
+                if child.is_dir {
+                    node.dirs = node.dirs.saturating_add(1).saturating_add(child.dirs);
+                }
                 node.children.push(child);
             }
         }

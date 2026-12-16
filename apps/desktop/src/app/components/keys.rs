@@ -19,9 +19,44 @@ impl ExplorerApp {
             return;
         }
 
+        if self.page == AppPage::DiskAnalyzer && self.tree_filter_editing {
+            match key {
+                "escape" => {
+                    if self.tree_filter.is_empty() {
+                        self.tree_filter_editing = false;
+                    } else {
+                        self.tree_filter.clear();
+                    }
+                }
+                "enter" => self.tree_filter_editing = false,
+                "backspace" => {
+                    self.tree_filter.pop();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.tree_filter.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
         if matches!(self.page, AppPage::DiskAnalyzer | AppPage::Storage) {
+            if self.page == AppPage::DiskAnalyzer && mod_key && key == "f" {
+                self.tree_filter_editing = true;
+                cx.notify();
+                return;
+            }
             if key == "escape" {
-                self.set_page(AppPage::Explorer, cx);
+                if self.page == AppPage::DiskAnalyzer && !self.tree_filter.is_empty() {
+                    self.tree_filter.clear();
+                    cx.notify();
+                } else {
+                    self.set_page(AppPage::Explorer, cx);
+                }
             }
             return;
         }

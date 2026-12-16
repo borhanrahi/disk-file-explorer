@@ -50,6 +50,10 @@ pub struct ScanNode {
     pub allocated: u64,
     /// Files under this node (1 for a file leaf).
     pub files: u64,
+    /// Folders under this node (not counting this folder itself).
+    pub dirs: u64,
+    /// Unix seconds of the last modification; 0 when unknown.
+    pub modified: u64,
     pub is_dir: bool,
     pub children: Vec<ScanNode>,
     /// Children dropped from `children` because the folder was huge.
@@ -156,7 +160,11 @@ pub fn scan_fresh(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult
 fn scan_tree(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
     let started = Instant::now();
     let mut scanner = Scanner::with_progress(progress);
-    let root = scanner.walk(Path::new(path));
+    let root_modified = std::fs::metadata(path)
+        .ok()
+        .map(|metadata| modified_seconds(&metadata))
+        .unwrap_or(0);
+    let root = scanner.walk(Path::new(path), root_modified);
     let skipped = std::mem::take(&mut scanner.skipped);
     ScanResult {
         total: root.size,
@@ -329,7 +337,7 @@ impl Scanner {
 
     /// Walk one directory. Child folders are handed to other threads at every
     /// level, since folder IO is what dominates.
-    fn walk(&mut self, path: &Path) -> ScanNode {
+    fn walk(&mut self, path: &Path, modified: u64) -> ScanNode {
         let name = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
@@ -340,6 +348,8 @@ impl Scanner {
             size: 0,
             allocated: 0,
             files: 0,
+            dirs: 0,
+            modified,
             is_dir: true,
             children: Vec::new(),
             omitted: 0,
@@ -376,11 +386,12 @@ impl Scanner {
             if is_reparse(&metadata) {
                 continue;
             }
+            let child_modified = modified_seconds(&metadata);
             if metadata.is_dir() {
-                child_dirs.push(child_path);
+                child_dirs.push((child_path, child_modified));
             } else {
                 let size = metadata.len();
-                let modified = modified_seconds(&metadata);
+                let modified = child_modified;
                 let file_name = entry.file_name().to_string_lossy().to_string();
                 let file_path = child_path.to_string_lossy().to_string();
                 self.files += 1;
@@ -402,6 +413,8 @@ impl Scanner {
                         size,
                         allocated: 0,
                         files: 1,
+                        dirs: 0,
+                        modified,
                         is_dir: false,
                         children: Vec::new(),
                         omitted: 0,
@@ -413,10 +426,11 @@ impl Scanner {
         if child_dirs.len() > 1 {
             self.merge_parallel(&mut node, &mut children, child_dirs);
         } else {
-            for child_path in child_dirs {
-                let child = self.walk(&child_path);
+            for (child_path, child_modified) in child_dirs {
+                let child = self.walk(&child_path, child_modified);
                 node.size = node.size.saturating_add(child.size);
                 node.files = node.files.saturating_add(child.files);
+                node.dirs = node.dirs.saturating_add(1).saturating_add(child.dirs);
                 push_child(&mut children, &mut node.omitted, child);
             }
         }
@@ -434,13 +448,13 @@ impl Scanner {
         &mut self,
         node: &mut ScanNode,
         children: &mut Vec<ScanNode>,
-        child_dirs: Vec<PathBuf>,
+        child_dirs: Vec<(PathBuf, u64)>,
     ) {
         let parts: Vec<ScanPart> = child_dirs
             .par_iter()
-            .map(|child_path| {
+            .map(|(child_path, child_modified)| {
                 let mut scanner = Scanner::with_progress(self.progress.clone());
-                let child = scanner.walk(child_path);
+                let child = scanner.walk(child_path, *child_modified);
                 ScanPart {
                     node: child,
                     files: scanner.files,
@@ -456,6 +470,9 @@ impl Scanner {
         for part in parts {
             node.size = node.size.saturating_add(part.node.size);
             node.files = node.files.saturating_add(part.node.files);
+            if part.node.is_dir {
+                node.dirs = node.dirs.saturating_add(1).saturating_add(part.node.dirs);
+            }
             push_child(children, &mut node.omitted, part.node);
             self.files += part.files;
             self.dirs += part.dirs;
@@ -700,6 +717,8 @@ mod tests {
             size: 30,
             allocated: 4096,
             files: 2,
+            dirs: 0,
+            modified: 0,
             is_dir: true,
             children: vec![
                 ScanNode {
@@ -708,6 +727,8 @@ mod tests {
                     size: 10,
                     allocated: 0,
                     files: 1,
+                    dirs: 0,
+                    modified: 0,
                     is_dir: false,
                     children: Vec::new(),
                     omitted: 0,
@@ -718,6 +739,8 @@ mod tests {
                     size: 20,
                     allocated: 0,
                     files: 1,
+                    dirs: 0,
+                    modified: 0,
                     is_dir: false,
                     children: Vec::new(),
                     omitted: 0,

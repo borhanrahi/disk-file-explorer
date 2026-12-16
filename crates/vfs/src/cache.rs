@@ -208,12 +208,14 @@ fn encode_node(text: &mut String, node: &ScanNode, parent: usize, index: &mut us
     let me = *index;
     *index += 1;
     text.push_str(&format!(
-        "node\t{parent}\t{}\t{}\t{}\t{}\t{}\n",
+        "node\t{parent}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
         node.size,
         node.files,
         u8::from(node.is_dir),
         escape(&node.name),
-        node.allocated
+        node.allocated,
+        node.dirs,
+        node.modified
     ));
     for child in &node.children {
         encode_node(text, child, me, index);
@@ -227,6 +229,8 @@ struct RawNode {
     is_dir: bool,
     name: String,
     allocated: u64,
+    dirs: u64,
+    modified: u64,
 }
 
 fn decode(text: &str) -> Option<ScanResult> {
@@ -244,6 +248,7 @@ fn decode(text: &str) -> Option<ScanResult> {
     let mut journal = None;
     let mut volume_used = None;
     let mut raws: Vec<RawNode> = Vec::new();
+    let mut legacy_nodes = false;
     let mut extensions = Vec::new();
     let mut largest = Vec::new();
     let mut oldest = Vec::new();
@@ -265,18 +270,37 @@ fn decode(text: &str) -> Option<ScanResult> {
                 })
             }
             "volume_used" => volume_used = Some(parts.next()?.parse().ok()?),
-            "node" => raws.push(RawNode {
-                parent: parts.next()?.parse().ok()?,
-                size: parts.next()?.parse().ok()?,
-                files: parts.next()?.parse().ok()?,
-                is_dir: parts.next()? == "1",
-                name: unescape(parts.next()?),
-                // Older cache files end the line at the name.
-                allocated: parts
+            "node" => {
+                let parent = parts.next()?.parse().ok()?;
+                let size = parts.next()?.parse().ok()?;
+                let files = parts.next()?.parse().ok()?;
+                let is_dir = parts.next()? == "1";
+                let name = unescape(parts.next()?);
+                // Older cache files end the line at the name, or stop after
+                // allocated; missing directory counts are rebuilt below.
+                let allocated = parts
                     .next()
                     .and_then(|value| value.parse().ok())
-                    .unwrap_or(0),
-            }),
+                    .unwrap_or(0);
+                let dirs = parts.next().and_then(|value| value.parse::<u64>().ok());
+                let modified = parts
+                    .next()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(0);
+                if dirs.is_none() {
+                    legacy_nodes = true;
+                }
+                raws.push(RawNode {
+                    parent,
+                    size,
+                    files,
+                    is_dir,
+                    name,
+                    allocated,
+                    dirs: dirs.unwrap_or(0),
+                    modified,
+                });
+            }
             "ext" => extensions.push(ExtensionStat {
                 extension: unescape(parts.next()?),
                 size: parts.next()?.parse().ok()?,
@@ -318,6 +342,8 @@ fn decode(text: &str) -> Option<ScanResult> {
                 size: raw.size,
                 allocated: raw.allocated,
                 files: raw.files,
+                dirs: raw.dirs,
+                modified: raw.modified,
                 is_dir: raw.is_dir,
                 children: Vec::new(),
                 omitted: 0,
@@ -332,6 +358,9 @@ fn decode(text: &str) -> Option<ScanResult> {
     let mut root = stack.pop()?.1;
     root.name = root_path;
     assign_paths(&mut root, "");
+    if legacy_nodes {
+        fill_subtree_dirs(&mut root);
+    }
 
     Some(ScanResult {
         total,
@@ -352,6 +381,24 @@ fn decode(text: &str) -> Option<ScanResult> {
         journal,
         cached: false,
     })
+}
+
+/// Rebuild the descendant folder count for caches written before the field
+/// existed. Visible children are all a legacy cache can offer.
+fn fill_subtree_dirs(node: &mut ScanNode) -> u64 {
+    if !node.is_dir {
+        node.dirs = 0;
+        return 0;
+    }
+    let mut dirs = 0u64;
+    for child in &mut node.children {
+        let child_dirs = fill_subtree_dirs(child);
+        if child.is_dir {
+            dirs = dirs.saturating_add(1).saturating_add(child_dirs);
+        }
+    }
+    node.dirs = dirs;
+    dirs
 }
 
 fn assign_paths(node: &mut ScanNode, parent: &str) {
@@ -459,6 +506,8 @@ mod tests {
             size: 10,
             allocated: 0,
             files: 1,
+            dirs: 1,
+            modified: 0,
             is_dir: true,
             children: vec![ScanNode {
                 name: "Users".to_string(),
@@ -466,6 +515,8 @@ mod tests {
                 size: 10,
                 allocated: 0,
                 files: 1,
+                dirs: 0,
+                modified: 0,
                 is_dir: true,
                 children: vec![ScanNode {
                     name: "a.txt".to_string(),
@@ -473,6 +524,8 @@ mod tests {
                     size: 10,
                     allocated: 0,
                     files: 1,
+                    dirs: 0,
+                    modified: 0,
                     is_dir: false,
                     children: Vec::new(),
                     omitted: 0,

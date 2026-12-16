@@ -203,3 +203,18 @@ cargo test --workspace
 ```
 
 Run them before calling a slice done. `cargo check --workspace` is the per-commit gate.
+
+
+----
+
+Remaining tasks
+Add tree state to ExplorerApp: expanded folder paths, tree filter query + editing flag, sort column/direction (and escape/filter key handling in keys.rs).
+Extend scan data (optional but needed for parity): add descendant folder count and modified timestamp to ScanNode in scan.rs / mft.rs, and carry them through cache.rs encode/decode with defaults for old caches.
+Replace the flat folder table in disk_analyzer.rs with a Prune-style expandable Tree card styled in our Kestrel light theme:
+Indented folder rows with chevron to expand/collapse (lazy for huge trees / capped children with "N more omitted" note).
+Columns: Folder, % of drive, Size (click to sort), Allocated, Items, Files, Folders, Modified.
+Per-row folder icon, right-click context menu, click to navigate into Explorer (preserve existing behavior).
+In-card search/filter field and possibly "Tree" in the view switcher or the existing left-column position, keeping the extension/changes sidebar.
+Show "folders the scan did not open" or omitted count like the reference if data is available.
+Verify: cargo check --workspace, cargo test --workspace, build, launch smoke test.
+Commit in a plain-message slice.

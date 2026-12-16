@@ -93,6 +93,17 @@ pub(crate) enum AnalyzerView {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TreeSort {
+    Name,
+    Size,
+    Allocated,
+    Items,
+    Files,
+    Folders,
+    Modified,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum AppChip {
     All,
     Large,
@@ -302,6 +313,11 @@ pub struct ExplorerApp {
     context_menu: Option<ContextMenuState>,
     page: AppPage,
     analyzer_view: AnalyzerView,
+    tree_expanded: HashSet<String>,
+    tree_filter: String,
+    tree_filter_editing: bool,
+    tree_sort: TreeSort,
+    tree_sort_desc: bool,
     apps: Vec<InstalledApp>,
     apps_loaded: bool,
     apps_filter: String,
@@ -431,6 +447,11 @@ impl ExplorerApp {
             context_menu: None,
             page: AppPage::Dashboard,
             analyzer_view: AnalyzerView::Treemap,
+            tree_expanded: HashSet::new(),
+            tree_filter: String::new(),
+            tree_filter_editing: false,
+            tree_sort: TreeSort::Size,
+            tree_sort_desc: true,
             apps: Vec::new(),
             apps_loaded: false,
             apps_filter: String::new(),
@@ -1224,6 +1245,10 @@ impl ExplorerApp {
         self.quick_look = None;
         self.scan_open = false;
         self.elevate_prompt = false;
+        self.tree_filter_editing = false;
+        if page != AppPage::DiskAnalyzer {
+            self.tree_filter.clear();
+        }
         self.junk_selected.clear();
         self.deep_armed = false;
         if page == AppPage::Uninstaller {
