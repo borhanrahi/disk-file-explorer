@@ -1,64 +1,101 @@
-//! Startup entries: the Run keys and the Startup folders.
+//! Startup entries: the Run keys, the Startup folders, scheduled tasks,
+//! automatic services and Store startup tasks.
+//!
+//! Windows spreads this over four mechanisms and keeps the enabled/disabled
+//! decision somewhere else again (`StartupApproved`). Only the Run keys and the
+//! Startup folders can be switched from here; the rest are listed with a note
+//! about the place that owns them.
 
 use dfe_core::StartupEntry;
 
 #[cfg(windows)]
 pub fn startup_entries() -> Vec<StartupEntry> {
+    let mut out = Vec::new();
+    run_keys(&mut out);
+    startup_folders(&mut out);
+    scheduled_tasks(&mut out);
+    automatic_services(&mut out);
+    store_startup_tasks(&mut out);
+
+    out.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.source.cmp(&b.source))
+    });
+    // Windows keeps the enabled/disabled decision outside the Run key.
+    for entry in out.iter_mut().filter(|entry| entry.manageable) {
+        if let Some(enabled) = approved_enabled(entry) {
+            entry.enabled = enabled;
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+fn run_keys(out: &mut Vec<StartupEntry>) {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
 
-    let mut out = Vec::new();
     let keys = [
         (
             RegKey::predef(HKEY_CURRENT_USER),
             "HKCU",
             r"Software\Microsoft\Windows\CurrentVersion\Run",
             "HKCU Run",
+            true,
         ),
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
             "HKLM",
             r"Software\Microsoft\Windows\CurrentVersion\Run",
             "HKLM Run",
+            true,
         ),
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
             "HKLM",
             r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
             "HKLM Run (32-bit)",
+            true,
         ),
         (
             RegKey::predef(HKEY_CURRENT_USER),
             "HKCU",
             r"Software\Microsoft\Windows\CurrentVersion\RunOnce",
             "HKCU RunOnce",
+            true,
         ),
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
             "HKLM",
             r"Software\Microsoft\Windows\CurrentVersion\RunOnce",
             "HKLM RunOnce",
+            true,
         ),
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
             "HKLM",
             r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce",
             "HKLM RunOnce (32-bit)",
+            true,
         ),
         (
             RegKey::predef(HKEY_CURRENT_USER),
             "HKCU",
             r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
             "HKCU Run (policy)",
+            false,
         ),
         (
             RegKey::predef(HKEY_LOCAL_MACHINE),
             "HKLM",
             r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
             "HKLM Run (policy)",
+            false,
         ),
     ];
-    for (root, hive, path, source) in keys {
+    for (root, hive, path, source, manageable) in keys {
         let Ok(key) = root.open_subkey_with_flags(path, KEY_READ) else {
             continue;
         };
@@ -67,16 +104,33 @@ pub fn startup_entries() -> Vec<StartupEntry> {
             if command.trim().is_empty() {
                 continue;
             }
-            out.push(StartupEntry {
-                location: format!("{hive}\\{path}\\{name}"),
-                name,
-                command,
-                source: source.to_string(),
-                enabled: true,
+            let location = format!("{hive}\\{path}\\{name}");
+            out.push(if manageable {
+                StartupEntry {
+                    location,
+                    name,
+                    command,
+                    source: source.to_string(),
+                    enabled: true,
+                    manageable: true,
+                    note: None,
+                }
+            } else {
+                StartupEntry::read_only(
+                    name,
+                    command,
+                    source,
+                    location,
+                    true,
+                    "Set by Group Policy - change it in the policy editor",
+                )
             });
         }
     }
+}
 
+#[cfg(windows)]
+fn startup_folders(out: &mut Vec<StartupEntry>) {
     let folders = [
         (
             std::env::var_os("APPDATA").map(std::path::PathBuf::from),
@@ -111,18 +165,181 @@ pub fn startup_entries() -> Vec<StartupEntry> {
                 source: source.to_string(),
                 location: path.to_string_lossy().to_string(),
                 enabled: true,
+                manageable: true,
+                note: None,
             });
         }
     }
+}
 
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    // Windows keeps the enabled/disabled decision outside the Run key.
-    for entry in out.iter_mut() {
-        if let Some(enabled) = approved_enabled(entry) {
-            entry.enabled = enabled;
+/// Scheduled tasks, read through the Task Scheduler service so no elevation
+/// is needed. Windows' own `\Microsoft\` subtree is skipped, which leaves the
+/// tasks a user or an installer created.
+#[cfg(windows)]
+fn scheduled_tasks(out: &mut Vec<StartupEntry>) {
+    const SCRIPT: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
+        Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\*' } | ForEach-Object { \
+        $action = $_.Actions | Select-Object -First 1; \
+        \"$($_.TaskPath)$($_.TaskName)`t$($_.State)`t$($action.Execute) $($action.Arguments)\" }";
+    let Ok(output) = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .output()
+    else {
+        return;
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    for line in text.lines() {
+        if let Some(entry) = parse_scheduled_task(line) {
+            out.push(entry);
         }
     }
+}
+
+/// One tab-separated `Get-ScheduledTask` line: full path, state, action.
+/// Kept separate so it is testable.
+pub(crate) fn parse_scheduled_task(line: &str) -> Option<StartupEntry> {
+    let mut parts = line.splitn(3, '\t');
+    let name = parts.next()?.trim();
+    let state = parts.next()?.trim();
+    let command = parts.next().unwrap_or("").trim();
+    if name.is_empty() {
+        return None;
+    }
+    // A task whose action is a COM handler runs no program of its own.
+    if command.is_empty() {
+        return None;
+    }
+    Some(StartupEntry::read_only(
+        name.trim_start_matches('\\').to_string(),
+        command.to_string(),
+        "Scheduled task",
+        name.to_string(),
+        !state.eq_ignore_ascii_case("Disabled"),
+        "Switch it in Task Scheduler (taskschd.msc)",
+    ))
+}
+
+/// Auto-start services that are not part of Windows itself. Drivers and the
+/// `System32`/`SysWOW64` images are skipped: they are the operating system,
+/// not something a user installed.
+#[cfg(windows)]
+fn automatic_services(out: &mut Vec<StartupEntry>) {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+
+    const SERVICES: &str = r"SYSTEM\CurrentControlSet\Services";
+    let Ok(root) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(SERVICES, KEY_READ)
+    else {
+        return;
+    };
+    for name in root.enum_keys().flatten() {
+        let Ok(key) = root.open_subkey_with_flags(&name, KEY_READ) else {
+            continue;
+        };
+        // 2 = automatic, 3 = manual, 4 = disabled, 0/1 = boot/system driver.
+        let start: u32 = key.get_value("Start").unwrap_or(3);
+        if start != 2 {
+            continue;
+        }
+        // 0x10 own process, 0x20 shared process; anything else is a driver.
+        let kind: u32 = key.get_value("Type").unwrap_or(0x10);
+        if kind & 0x30 == 0 {
+            continue;
+        }
+        let image: String = key.get_value("ImagePath").unwrap_or_default();
+        let command = expand_variables(image.trim());
+        let lower = command.to_lowercase();
+        if command.is_empty()
+            || lower.contains("\\system32\\")
+            || lower.contains("\\syswow64\\")
+            || lower.contains("%systemroot%")
+        {
+            continue;
+        }
+        let display: String = key.get_value("DisplayName").unwrap_or_default();
+        // Localised service names are resource references; the key name reads
+        // better than "@%SystemRoot%\...,-1234".
+        let label = if display.trim().is_empty() || display.starts_with('@') {
+            name.clone()
+        } else {
+            display
+        };
+        out.push(StartupEntry::read_only(
+            label,
+            command,
+            "Automatic service",
+            format!(r"HKLM\{SERVICES}\{name}"),
+            true,
+            "Switch it in Services (services.msc)",
+        ));
+    }
+}
+
+/// Expand `%SystemRoot%`-style variables in a stored service path.
+fn expand_variables(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('%') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let name = &after[..end];
+        match std::env::var(name) {
+            Ok(expanded) => out.push_str(&expanded),
+            Err(_) => {
+                out.push('%');
+                out.push_str(name);
+                out.push('%');
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
     out
+}
+
+/// Store (UWP) startup tasks: one subkey per registered task under the
+/// package's own AppModel data, with a `State` value for the decision.
+#[cfg(windows)]
+fn store_startup_tasks(out: &mut Vec<StartupEntry>) {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+
+    const APPMODEL: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
+    let Ok(root) =
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(APPMODEL, KEY_READ)
+    else {
+        return;
+    };
+    for package in root.enum_keys().flatten() {
+        let Ok(package_key) = root.open_subkey_with_flags(&package, KEY_READ) else {
+            continue;
+        };
+        for task in package_key.enum_keys().flatten() {
+            let Ok(task_key) = package_key.open_subkey_with_flags(&task, KEY_READ) else {
+                continue;
+            };
+            let Ok(state) = task_key.get_value::<u32, _>("State") else {
+                continue;
+            };
+            // 0 = not registered, 1 = disabled, 2 = enabled.
+            if state == 0 {
+                continue;
+            }
+            let location = format!("HKCU\\{APPMODEL}\\{package}\\{task}");
+            out.push(StartupEntry::read_only(
+                task,
+                package.clone(),
+                "Store startup task",
+                location,
+                state == 2,
+                "Switch it in Settings > Apps > Startup",
+            ));
+        }
+    }
 }
 
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
@@ -196,6 +413,12 @@ pub fn set_startup_enabled(entry: &StartupEntry, enabled: bool) -> Result<(), St
     use winreg::RegValue;
     use winreg::enums::{KEY_READ, KEY_WRITE, REG_BINARY};
 
+    if !entry.manageable {
+        return Err(entry
+            .note
+            .clone()
+            .unwrap_or_else(|| "This entry cannot be switched here".to_string()));
+    }
     let (hive, subkey) =
         approved_subkey(entry).ok_or("This entry has no StartupApproved decision")?;
     let key = match approved_root(hive).open_subkey_with_flags(&subkey, KEY_READ | KEY_WRITE) {
@@ -260,6 +483,12 @@ pub fn delete_startup_entry(entry: &StartupEntry) -> Result<(), String> {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE};
 
+    if !entry.manageable {
+        return Err(entry
+            .note
+            .clone()
+            .unwrap_or_else(|| "This entry cannot be removed here".to_string()));
+    }
     if let Some(rest) = entry.location.strip_prefix("HKCU\\") {
         let (path, name) = rest.rsplit_once('\\').ok_or("Invalid startup key")?;
         let key = RegKey::predef(HKEY_CURRENT_USER)
@@ -284,7 +513,7 @@ pub fn delete_startup_entry(_entry: &StartupEntry) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::toggle_bytes;
+    use super::{expand_variables, parse_scheduled_task, toggle_bytes};
 
     #[test]
     fn toggling_sets_the_low_bit_and_the_timestamp() {
@@ -299,5 +528,37 @@ mod tests {
         let filetime = (1_700_000_000u64 + 11_644_473_600) * 10_000_000;
         assert_eq!(&enabled[1..9], &filetime.to_le_bytes());
         assert_eq!(enabled.len(), 12);
+    }
+
+    #[test]
+    fn a_scheduled_task_becomes_a_read_only_entry() {
+        let line = "\\Vendor Agent\tReady\tC:\\Tools\\agent.exe --quiet";
+        let entry = parse_scheduled_task(line).unwrap();
+        assert_eq!(entry.name, "Vendor Agent");
+        assert_eq!(entry.command, r"C:\Tools\agent.exe --quiet");
+        assert!(entry.enabled);
+        assert!(!entry.manageable);
+        assert!(entry.note.unwrap().contains("Task Scheduler"));
+    }
+
+    #[test]
+    fn a_disabled_task_reads_as_off() {
+        let entry = parse_scheduled_task("\\Backup\tDisabled\tC:\\Tools\\backup.exe").unwrap();
+        assert!(!entry.enabled);
+    }
+
+    #[test]
+    fn a_com_handler_task_is_not_a_program() {
+        // No action program: the task only fires a COM handler.
+        assert!(parse_scheduled_task("\\Handler\tReady\t").is_none());
+        assert!(parse_scheduled_task("").is_none());
+    }
+
+    #[test]
+    fn service_paths_expand_their_variables() {
+        let expanded = expand_variables(r"C:\Program Files\Vendor\svc.exe -k run");
+        assert_eq!(expanded, r"C:\Program Files\Vendor\svc.exe -k run");
+        let unknown = expand_variables("%DFE_SURELY_MISSING%\\x.exe");
+        assert_eq!(unknown, "%DFE_SURELY_MISSING%\\x.exe");
     }
 }
