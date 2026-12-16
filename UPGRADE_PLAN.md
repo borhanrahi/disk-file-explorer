@@ -76,16 +76,16 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Parallel / chunked IO | 4 MB sequential chunks; parsing in worker threads | ✅ 32 MB chunks, rayon parse, reader thread |
 | Logical **and** allocated size | `$DATA` real size and runlist allocation per file | ◐ real size only (from `$DATA`) |
 | Alternate data streams / index allocation | Summed separately for honest totals | ✗ |
-| `$Bitmap` ground truth | Record 6 read to compare used space against the volume | ✗ |
-| Extension records | `$ATTRIBUTE_LIST` split `$DATA` merged by base record | ✗ |
+| `$Bitmap` ground truth | Record 6 read to compare used space against the volume | ✅ `volume_used` from record 6 |
+| Extension records | `$ATTRIBUTE_LIST` split `$DATA` merged by base record | ✅ merged into the base record |
 | Hard links | Counted once per record, extra names reported | ◐ counted once (tree by record) |
 | Sparse/compressed | Flagged and reported | ✗ |
 | Exclusions | User's folders/extensions honored, omissions reported (`diskExclusions.js`) | ✗ |
 | Tree folding | Per-folder file cap + byte budget + size floor so a huge drive fits memory (`foldFiles.js`) | ◐ child cap 128 per folder |
 | Live progress tree | Depth-limited partial tree while the walk runs (`liveTree.js`) | ✗ |
 | Saved scans / compare | Snapshot of a scan, later diffed (`HistoryView`, `compareScans.js`) | ✅ snapshot save + diff (folder sizes)
-| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view | ◐ largest files; no search/export
-| Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) | ◐ same process, relaunch elevated
+| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view | ◐ largest files + CSV export; no in-tree search
+| Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) | ✅ short-lived `--mft-helper` process hands the tree back through a JSON file; the window never restarts |
 | Treemap + sunburst | Frontend rendering | ✅ both
 
 ### Deep Clean (Junk Cleaner)
@@ -127,9 +127,9 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 
 | Feature | Reference | Ours |
 | --- | --- | --- |
-| Snapshot cache (stale-while-revalidate) | Yes, atomic JSON snapshots | ◐ scan index with journal + TTL
+| Snapshot cache (stale-while-revalidate) | Yes, atomic JSON snapshots | ✅ any stored index serves at once, refreshed behind the view, 10 min drive window |
 | Live tree during scan | Yes | ✗ |
-| Quarantine (undo removals) | Yes | ✗
+| Quarantine (undo removals) | Yes | ✅ batches with Restore and Delete |
 | Duplicates | Yes | ✅ find + delete
 | i18n (40 languages) | Yes | ✗ English only
 | Dashboard | Yes | ✗

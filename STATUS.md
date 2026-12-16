@@ -2,8 +2,8 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-15 - `cargo check --workspace`, `cargo test --workspace` (33 passing),
-`cargo build -p disk-file-explorer` and a launch smoke test on Windows.
+Last verified: 2026-12-16 - `cargo check --workspace`, `cargo test --workspace` (64 passing),
+`cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
 
 ## Shipping
 
@@ -81,15 +81,29 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   12 largest items.
 - `components/disk_analyzer.rs` is the full page: drive pills with free space, folder
   table, extension breakdown, treemap, sunburst, largest files, junk presets, snapshot
-  save/diff, and an admin offer only when a drive really cannot be read.
+  save/diff, CSV export, and an admin offer only when a drive really cannot be read.
+- Opening is cache-first: the stored tree is served immediately (`read 480 ms` on `C:\`),
+  then refreshed behind the view. A drive index younger than ten minutes is reused as-is;
+  an older `$MFT` index also stays when the process is not elevated, because a walk is
+  slower and skips protected folders. `Rescan` still forces a read.
+- An add/rename/delete inside a non-drive folder refreshes the open analyzer by itself
+  (`Folder changed - refreshing`). Content-only edits need `Rescan` or the index window.
+- "Read with administrator" starts a short-lived helper (`--mft-helper <path> <out>`) with
+  one UAC prompt. The helper writes the tree and exits; the same window keeps its page,
+  path and scroll and installs the result. The app no longer relaunches, and an elevated
+  process never shows the banner.
+- Time labels are honest: `read 480 ms` for a cache read, `$MFT 1.90 s` / `2.10 s` for a
+  scan, plus a `cached - 6 m` chip. The snapshot diff is computed once per scan instead of
+  inside render.
 - The `$MFT` fast path (`crates/vfs/src/mft.rs`) reads the whole table for drive roots when
   elevated, with the recursive walk as fallback. It merges `$ATTRIBUTE_LIST` extension records,
   takes allocated sizes from runlists and cross-checks the volume against `$Bitmap`.
   Measured: `C:\` (SSD, 1.54M files) in ~1.3-3 s; `F:\` (HDD, 2M files) in 33 s vs WizTree's 39 s.
-- The scan index (`crates/vfs/src/cache.rs`) keeps the last `$MFT` tree with the USN journal
-  position. Reused when the journal is unchanged, or for 5 minutes when it moved; folder scans
-  are answered from a fresh drive index as subtrees.
-  **Needs more testing**: journal deltas are not applied yet.
+- The scan index (`crates/vfs/src/cache.rs`) keeps the last tree and serves any matching
+  file; the journal no longer gates reuse, because reading it needs administrator rights.
+  Folder scans are answered from the drive index as subtrees, and walk results are kept for
+  drives under 600k files.
+  **Still missing**: journal deltas are not applied, so changes show as a new scan.
 
 ### Storage page
 
@@ -114,6 +128,12 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 - **Archive VFS** - browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting first.
 - **Media engine** - hardware-decoded playback, waveform scrubber, PiP.
 - **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning.
+  Today the analyzer shows the old tree and refreshes on its window or on `Rescan`; it never
+  reports which files were added or removed between scans.
+- **Byte-budget tree folding** - fold beyond the 128-child cap so a huge drive fits a byte
+  budget, with a per-extension breakdown on the folded block.
+- **Analyzer exclusions** - user-picked folders/extensions honored by the scanner and reported
+  as omitted.
 - **Richer visualizations** - treemap drill-down and an animated sunburst.
 - **Windows shell integration** - native context menus, drag & drop, `CF_HDROP` clipboard
   (copy files between this app and Explorer), `IFileOperation`, undo history, properties dialog.
@@ -130,9 +150,14 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 - Drive health: SMART counters appear only when the app runs elevated.
 - File transfer: dock progress pill, cancel mid-copy (no partial target left), cut clearing
   the clipboard only after success, cross-volume moves.
-- Scan index reuse: a cached drive reopens instantly, rescans after edits (journal match and TTL).
-- Admin restart from the disk analyzer: UAC approve and cancel; the old window closes once
-  the elevated one starts.
+- Scan index reuse: a cached drive reopens instantly; a drive index younger than ten minutes
+  skips the refresh; an older `$MFT` index is kept when not elevated and replaced by an elevated
+  read when the helper is approved.
+- Read with administrator from the disk analyzer: approve and cancel. Approve must keep the same
+  window on the same page, show no second window, drop the banner, and install the `$MFT` tree;
+  cancel must only report that the read was cancelled.
+- Folder auto-refresh: adding, renaming or deleting a file in an open non-drive folder updates
+  the analyzer within a few seconds (`Folder changed - refreshing`).
 - Right-click target menu from the analyzer and storage pages.
 - Duplicate delete: the first copy is kept, the rest go to the Recycle Bin.
 
