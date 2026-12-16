@@ -343,6 +343,8 @@ pub struct ExplorerApp {
     elevate_task: Option<Task<()>>,
     watch_task: Option<Task<()>>,
     snapshot: Option<Snapshot>,
+    /// Analyzer delta against the last saved snapshot, computed once per scan.
+    scan_changes: Option<(String, i64, Vec<dfe_vfs::snapshot::FolderDelta>)>,
     path_editing: bool,
     path_draft: String,
     visible: Arc<Vec<EntryInfo>>,
@@ -360,7 +362,8 @@ impl ExplorerApp {
             .iter()
             .position(|arg| arg == "--disk-analyzer")
             .and_then(|index| args.get(index + 1))
-            .cloned();
+            .cloned()
+            .map(|target| launch_target(&target));
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let (drives, locations, _start, tab) = initial_state();
@@ -459,6 +462,7 @@ impl ExplorerApp {
             elevate_task: None,
             watch_task: None,
             snapshot: None,
+            scan_changes: None,
             path_editing: false,
             path_draft: String::new(),
             visible,
@@ -515,6 +519,16 @@ impl ExplorerApp {
                 if !changed {
                     continue;
                 }
+                // A cached folder tree is cheap to re-read, so an add, rename
+                // or delete inside the folder being analyzed refreshes it on
+                // its own. A whole drive is not cheap, so it waits for the
+                // index window or an explicit Rescan.
+                let auto_refresh = this
+                    .read_with(cx, |this, _| {
+                        this.page == AppPage::DiskAnalyzer
+                            && !dfe_vfs::is_drive_root(&this.current_path())
+                    })
+                    .unwrap_or(false);
                 this.update(cx, |this, cx| {
                     if let Some(tab) = this.tabs.get_mut(this.active) {
                         let _ = tab.load();
@@ -524,6 +538,10 @@ impl ExplorerApp {
                     this.scan_cache
                         .retain(|key, _| !key.to_ascii_lowercase().starts_with(&prefix));
                     dfe_vfs::folder_cache::discard_all();
+                    if auto_refresh {
+                        this.notice = Some("Folder changed \u{b7} refreshing".to_string());
+                        this.rescan(cx);
+                    }
                     cx.notify();
                 })
                 .ok();
@@ -1683,6 +1701,21 @@ fn same_path(a: &str, b: &str) -> bool {
         .eq_ignore_ascii_case(b.trim_end_matches(['\\', '/']))
 }
 
+/// A launch target arrives as `C:`, `C:\` or `C:\"` depending on the shell
+/// that started us. A drive root must keep its slash, because `C:` alone means
+/// "wherever C: was last" rather than the root of the drive.
+fn launch_target(target: &str) -> String {
+    let cleaned = target
+        .trim()
+        .trim_matches('"')
+        .trim_end_matches(['\\', '/']);
+    if cleaned.len() == 2 && cleaned.ends_with(':') {
+        format!("{cleaned}\\")
+    } else {
+        cleaned.to_string()
+    }
+}
+
 fn open_path(path: &str) {
     #[cfg(target_os = "windows")]
     {
@@ -1701,6 +1734,16 @@ fn open_path(path: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_targets_keep_a_drive_root_absolute() {
+        assert_eq!(launch_target("C:"), "C:\\");
+        assert_eq!(launch_target("C:\\"), "C:\\");
+        assert_eq!(launch_target("C:\\\""), "C:\\");
+        assert_eq!(launch_target("\"C:\\\""), "C:\\");
+        assert_eq!(launch_target("E:\\Work"), "E:\\Work");
+        assert_eq!(launch_target("E:\\Work\\"), "E:\\Work");
+    }
 
     #[test]
     fn duplicate_names_get_a_counter() {

@@ -189,13 +189,6 @@ fn query_journal(_volume: &File) -> Option<JournalMark> {
     None
 }
 
-/// The journal position right now for a drive root, used to validate a cache.
-pub fn journal_mark(path: &str) -> Option<JournalMark> {
-    let drive = drive_root(path)?;
-    let volume = File::open(format!("\\\\.\\{drive}")).ok()?;
-    query_journal(&volume)
-}
-
 fn parse_boot_sector(bytes: &[u8]) -> Option<BootInfo> {
     if bytes.len() < 0x38 || &bytes[3..11] != b"NTFS    " {
         return None;
@@ -680,6 +673,7 @@ fn build_result(
         truncated: false,
         skipped: Vec::new(),
         elapsed,
+        index_age: None,
         extensions: extensions
             .into_iter()
             .map(|(extension, (size, files))| crate::scan::ExtensionStat {

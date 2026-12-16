@@ -1,54 +1,74 @@
-//! Persistent scan index.
+//! Persistent drive index.
 //!
-//! The last `$MFT` scan of a drive is kept on disk together with the NTFS
-//! change journal position. On the next open, the journal is re-read: if it
-//! still reports the same id and next USN, nothing on the volume changed and
-//! the stored tree is reused instantly. Any change (or any doubt) falls back
-//! to a full scan.
+//! The last scan of a drive is kept on disk: an `$MFT` read when the app runs
+//! elevated, otherwise a walk within a file budget. The next open serves it
+//! immediately and refreshes behind the view. The NTFS journal no longer gates
+//! reuse, because reading it needs administrator rights and would otherwise
+//! force a full walk on every open.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::scan::{ExtensionStat, FileStat, JournalMark, ScanNode, ScanResult};
 
-/// How long a stored index may be reused after the journal moved.
-const CACHE_TTL_SECONDS: u64 = 300;
+/// How long a stored index may be trusted before a refresh is due.
+const CACHE_TTL_SECONDS: u64 = 600;
 
-/// Reuse the stored scan when the journal proves the volume is unchanged, or
-/// when the stored scan is recent enough that a short staleness is acceptable.
-pub fn load_if_fresh(path: &str) -> Option<ScanResult> {
+/// Reuse the stored scan for `path` regardless of how old it is. The UI shows
+/// it at once and refreshes behind it; the journal is no longer a gate,
+/// because reading it needs administrator rights and would otherwise force a
+/// full walk on every open.
+pub fn load_any(path: &str) -> Option<ScanResult> {
     if crate::mft::drive_root(path).is_none() {
         return None;
     }
     let file = cache_file(path)?;
-    let age = std::fs::metadata(&file)
-        .and_then(|metadata| metadata.modified())
-        .ok()
-        .and_then(|modified| modified.elapsed().ok())
-        .map(|elapsed| elapsed.as_secs())
-        .unwrap_or(u64::MAX);
+    let started = std::time::Instant::now();
     let cached = decode(&std::fs::read_to_string(&file).ok()?)?;
     let key = path.trim_end_matches(['\\', '/']);
     if !cached.root.path.eq_ignore_ascii_case(key) {
         return None;
     }
-    // A busy system drive writes something every few seconds, so a moved
-    // journal is normal; only distrust the index once it is old.
-    let journal_moved = match cached.journal {
-        Some(stored) => crate::mft::journal_mark(path) != Some(stored),
-        None => true,
-    };
-    if journal_moved && age > CACHE_TTL_SECONDS {
-        return None;
-    }
     let mut result = cached;
     result.cached = true;
+    // Report what this open cost, not what the scan that filled the index cost.
+    result.elapsed = started.elapsed();
+    result.index_age = Some(file_age_seconds(&file));
     Some(result)
 }
 
-/// Store a completed `$MFT` scan. Scans without a journal mark are not saved.
+/// Age of a stored index file in seconds; `u64::MAX` when it cannot be read.
+fn file_age_seconds(file: &std::path::Path) -> u64 {
+    std::fs::metadata(file)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|modified| modified.elapsed().ok())
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(u64::MAX)
+}
+
+/// Age of the stored index in seconds, when one exists.
+pub fn age_seconds(path: &str) -> Option<u64> {
+    let file = cache_file(path)?;
+    Some(file_age_seconds(&file))
+}
+
+/// True when a stored index exists and is young enough to skip a refresh.
+pub fn is_fresh(path: &str) -> bool {
+    age_seconds(path).is_some_and(|age| age <= CACHE_TTL_SECONDS)
+}
+
+/// Files beyond this are not persisted: a walk tree carries one full path per
+/// node, so a multi-million-file drive would write hundreds of megabytes.
+const MAX_CACHED_FILES: u64 = 600_000;
+
+/// Store a completed drive scan. `$MFT` scans are always kept; a walk is kept
+/// too, within a size budget, so the next open is instant even unelevated.
 pub fn save(result: &ScanResult) {
-    if result.journal.is_none() || !result.source_mft {
+    if crate::mft::drive_root(&result.root.path).is_none() {
+        return;
+    }
+    if !result.source_mft && result.files > MAX_CACHED_FILES {
         return;
     }
     let Some(file) = cache_file(&result.root.path) else {
@@ -75,9 +95,13 @@ pub fn scan_from_drive_index(path: &str) -> Option<ScanResult> {
     }
     let key = path.trim_end_matches(['\\', '/']);
     let drive = &path[..2];
-    let index = load_if_fresh(drive)?;
+    let index = load_any(drive)?;
     let target = find_node(&index.root, key)?.clone();
-    Some(crate::scan::subtree_result(target))
+    let mut result = crate::scan::subtree_result(target);
+    // The subtree is free; the file read is what this open cost.
+    result.elapsed = index.elapsed;
+    result.index_age = index.index_age;
+    Some(result)
 }
 
 fn find_node<'a>(node: &'a ScanNode, target: &str) -> Option<&'a ScanNode> {
@@ -127,11 +151,11 @@ fn cache_file(path: &str) -> Option<PathBuf> {
     )
 }
 
-pub(crate) fn encode_public(result: &ScanResult) -> String {
+pub fn encode_public(result: &ScanResult) -> String {
     encode(result)
 }
 
-pub(crate) fn decode_public(text: &str) -> Option<ScanResult> {
+pub fn decode_public(text: &str) -> Option<ScanResult> {
     decode(text)
 }
 
@@ -321,6 +345,7 @@ fn decode(text: &str) -> Option<ScanResult> {
         skipped: Vec::new(),
         source_mft: true,
         elapsed: Duration::from_millis(scan_ms),
+        index_age: None,
         extensions,
         largest_files: largest,
         oldest_files: oldest,

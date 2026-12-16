@@ -97,7 +97,10 @@ pub struct ScanResult {
     pub skipped: Vec<String>,
     /// Set when the tree came from the NTFS `$MFT` instead of a directory walk.
     pub source_mft: bool,
+    /// How long it took to produce this tree: a scan, or the cache read.
     pub elapsed: Duration,
+    /// Seconds since the stored index was written, when it came from one.
+    pub index_age: Option<u64>,
     /// Per-extension totals, largest first.
     pub extensions: Vec<ExtensionStat>,
     /// Largest files in the tree, largest first.
@@ -117,24 +120,37 @@ pub fn scan(path: &str) -> ScanResult {
     scan_with_progress(path, None)
 }
 
-/// Scan and report what has been seen so far through `progress`.
+/// Scan and report what has been seen so far through `progress`. A stored
+/// index is served immediately when one exists; use [`scan_fresh`] to force a
+/// real read.
 pub fn scan_with_progress(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
     #[cfg(windows)]
     {
-        // Reuse the stored tree when the NTFS journal proves nothing changed.
-        if let Some(cached) = crate::cache::load_if_fresh(path) {
+        // Instant open: the last index for the drive is shown as-is.
+        if let Some(cached) = crate::cache::load_any(path) {
             return cached;
         }
-        // A folder is just a subtree of the drive index, when one is fresh.
+        // A folder is just a subtree of the drive index, when one exists.
         if let Some(result) = crate::cache::scan_from_drive_index(path) {
             return result;
         }
+    }
+    scan_fresh(path, progress)
+}
+
+/// Read the tree again, ignoring every stored index.
+pub fn scan_fresh(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
+    #[cfg(windows)]
+    {
         if let Some(result) = crate::mft::scan_mft(path, progress.clone()) {
             crate::cache::save(&result);
             return result;
         }
     }
-    scan_tree(path, progress)
+    let result = scan_tree(path, progress);
+    // Keep the walk too, so a non-elevated reopen does not pay for it again.
+    crate::cache::save(&result);
+    result
 }
 
 fn scan_tree(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
@@ -154,6 +170,7 @@ fn scan_tree(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
         skipped,
         source_mft: false,
         elapsed: started.elapsed(),
+        index_age: None,
         extensions: scanner.extensions(),
         largest_files: scanner.largest_files(),
         oldest_files: scanner.oldest_files(),
@@ -198,18 +215,20 @@ pub(crate) fn subtree_result(root: ScanNode) -> ScanResult {
         })
         .collect();
     oldest_files.sort_by(|a, b| a.modified.cmp(&b.modified));
+    let files = root.files;
     ScanResult {
         total: root.size,
         allocated: root.allocated,
         volume_used: None,
         root,
-        files: totals.files,
+        files,
         dirs: totals.dirs,
         errors: 0,
         truncated: false,
         skipped: Vec::new(),
         source_mft: true,
         elapsed: Duration::ZERO,
+        index_age: None,
         extensions,
         largest_files,
         oldest_files,

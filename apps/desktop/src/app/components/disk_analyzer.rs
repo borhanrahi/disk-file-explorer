@@ -106,19 +106,13 @@ impl ExplorerApp {
 
     fn analyzer_body(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> AnyElement {
         let path = self.current_path();
-        let changes = self.snapshot.as_ref().map(|before| {
-            let after = snapshot::from_scan(scan, &path);
-            (
-                snapshot::format_age(before.taken),
-                scan.total as i64 - before.total as i64,
-                snapshot::diff(before, &after),
-            )
-        });
+        let changes = self.scan_changes.clone();
         let diff = changes
             .as_ref()
             .map(|(age, total, _)| (age.as_str(), *total));
         // A drive root that fell back to the walk means no volume access.
         let needs_admin = cfg!(windows)
+            && !dfe_vfs::is_elevated()
             && !scan.source_mft
             && dfe_vfs::is_drive_root(&path)
             && !dfe_vfs::has_volume_access(&path);
@@ -157,6 +151,24 @@ impl ExplorerApp {
                 AnalyzerView::Largest => largest_panel(scan, cx),
             })
             .into_any_element()
+    }
+
+    /// Recompute the delta against the saved snapshot once per scan, never on
+    /// every frame: walking the whole tree inside render is what made the page
+    /// sluggish on a drive-sized scan.
+    pub(crate) fn refresh_analyzer_changes(&mut self, path: &str) {
+        let changes = match (self.scan.as_ref(), self.snapshot.as_ref()) {
+            (Some(scan), Some(before)) => {
+                let after = snapshot::from_scan(scan, path);
+                Some((
+                    snapshot::format_age(before.taken),
+                    scan.total as i64 - before.total as i64,
+                    snapshot::diff(before, &after),
+                ))
+            }
+            _ => None,
+        };
+        self.scan_changes = changes;
     }
 
     /// Right-click menu for an analyzer row, without leaving the page.
@@ -204,10 +216,10 @@ impl ExplorerApp {
             .child(
                 ui::pill_button(
                     "elevate-banner",
-                    "Restart as administrator",
+                    "Read with administrator",
                     icons::SHIELD_ALERT,
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.restart_elevated(cx))),
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.elevate_scan(cx))),
             )
     }
 
@@ -318,15 +330,83 @@ impl ExplorerApp {
                             .child(
                                 ui::pill_button(
                                     "elevate-restart",
-                                    "Restart as administrator",
+                                    "Read with administrator",
                                     icons::SHIELD_ALERT,
                                 )
                                 .on_click(cx.listener(
-                                    |this, _: &ClickEvent, _, cx| this.restart_elevated(cx),
+                                    |this, _: &ClickEvent, _, cx| this.elevate_scan(cx),
                                 )),
                             ),
                     ),
             )
+    }
+
+    /// Read this drive through a short-lived elevated helper, the way Prune
+    /// does it: one UAC prompt, the tree comes back to this window, and the
+    /// page, path and scroll survive. Restarting the whole app lost all of
+    /// that, and the relaunch could land on the wrong page.
+    pub(crate) fn elevate_scan(&mut self, cx: &mut Context<Self>) {
+        if dfe_vfs::is_elevated() {
+            self.rescan(cx);
+            return;
+        }
+        let target = self.current_path();
+        let Some(dir) = dfe_vfs::data_dir() else {
+            self.notice = Some("No local data directory for the helper".to_string());
+            cx.notify();
+            return;
+        };
+        self.elevate_prompt = false;
+        if self.scan.is_none() {
+            self.scan_running = true;
+        }
+        self.notice = Some("Waiting for administrator rights\u{2026}".to_string());
+        self.elevate_task = Some(cx.spawn(async move |this, cx| {
+            let path = target.clone();
+            let out = dir.join(format!("helper-scan-{}.json", std::process::id()));
+            let result = cx
+                .background_spawn(async move {
+                    let exe = std::env::current_exe().ok()?;
+                    let exe = exe.to_str()?;
+                    let args = [
+                        "--mft-helper".to_string(),
+                        path.clone(),
+                        out.to_string_lossy().into_owned(),
+                    ];
+                    if !dfe_vfs::run_elevated(exe, &args) {
+                        let _ = std::fs::remove_file(&out);
+                        return None;
+                    }
+                    let text = std::fs::read_to_string(&out).ok();
+                    let _ = std::fs::remove_file(&out);
+                    dfe_vfs::cache::decode_public(&text?)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                match result {
+                    Some(scan) => {
+                        let cached_name = scan.root.path.clone();
+                        dfe_vfs::cache::save(&scan);
+                        this.scan = Some(scan);
+                        this.scan_running = false;
+                        this.scan_progress = None;
+                        this.scan_progress_view = None;
+                        this.elevate_asked = true;
+                        if same_path(&this.current_path(), &target) {
+                            this.refresh_analyzer_changes(&target);
+                        }
+                        this.notice = Some(format!("{cached_name} read with administrator rights"));
+                    }
+                    None => {
+                        this.scan_running = false;
+                        this.notice = Some("Administrator read was cancelled".to_string());
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     pub(crate) fn restart_elevated(&mut self, cx: &mut Context<Self>) {
@@ -398,6 +478,7 @@ impl ExplorerApp {
         match snapshot::save(&snapshot) {
             Ok(()) => {
                 self.snapshot = Some(snapshot);
+                self.refresh_analyzer_changes(&path);
                 self.notice = Some(format!("Snapshot saved for {path}"));
             }
             Err(error) => self.notice = Some(format!("Could not save snapshot: {error}")),
@@ -412,10 +493,14 @@ impl ExplorerApp {
         diff: Option<(&str, i64)>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let elapsed = if scan.source_mft {
-            format!("$MFT {:.2} s", scan.elapsed.as_secs_f64())
+        // A cached tree reports what the read cost; a scan reports the walk.
+        let taken = seconds_label(scan.elapsed);
+        let elapsed = if scan.cached {
+            format!("read {taken}")
+        } else if scan.source_mft {
+            format!("$MFT {taken}")
         } else {
-            format!("{:.2} s", scan.elapsed.as_secs_f64())
+            taken
         };
         div()
             .flex()
@@ -436,7 +521,10 @@ impl ExplorerApp {
                             .child(chip(elapsed, theme::FOLDER_MINT, theme::ON_FOLDER_MINT))
                             .when(scan.cached, |row| {
                                 row.child(chip(
-                                    "cached".to_string(),
+                                    match scan.index_age {
+                                        Some(age) => format!("cached \u{b7} {}", age_label(age)),
+                                        None => "cached".to_string(),
+                                    },
                                     theme::FOLDER_MINT,
                                     theme::ON_FOLDER_MINT,
                                 ))
@@ -616,12 +704,16 @@ impl ExplorerApp {
             .flex_wrap()
             .gap_3()
             .child(kpi_card(
-                "Scan time",
-                format!("{:.2} s", scan.elapsed.as_secs_f64()),
+                if scan.cached { "Index read" } else { "Scan time" },
+                seconds_label(scan.elapsed),
                 format!(
                     "{} files indexed{}",
                     scan.files,
-                    if scan.cached { " \u{b7} from cache" } else { "" }
+                    match (scan.cached, scan.index_age) {
+                        (true, Some(age)) => format!(" \u{b7} index {} old", age_label(age)),
+                        (true, None) => " \u{b7} from index".to_string(),
+                        _ => String::new(),
+                    }
                 ),
                 theme::FOLDER_PERIWINKLE,
                 theme::ON_FOLDER_PERIWINKLE,
@@ -1308,11 +1400,17 @@ fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
 /// Quote a path for a Windows command line. A trailing separator must go:
 /// `"C:\"` would escape the closing quote and arrive as `C:"`.
 fn shell_argument(path: &str) -> String {
-    let cleaned = path.trim_end_matches(['\\', '/']);
+    let trimmed = path.trim_end_matches(['\\', '/']);
+    // A drive root must keep its slash: `C:` means "wherever C: was last".
+    let cleaned = if trimmed.len() == 2 && trimmed.ends_with(':') {
+        format!("{trimmed}\\")
+    } else {
+        trimmed.to_string()
+    };
     if cleaned.contains(' ') {
         format!("\"{cleaned}\"")
     } else {
-        cleaned.to_string()
+        cleaned
     }
 }
 
@@ -1335,6 +1433,30 @@ fn scan_csv(scan: &ScanResult) -> String {
     let mut text = String::from("path,size,allocated,files\n");
     row(&mut text, &scan.root);
     text
+}
+
+/// `480 ms` below a second, `2.10 s` above it.
+fn seconds_label(elapsed: std::time::Duration) -> String {
+    let seconds = elapsed.as_secs_f64();
+    if seconds < 1.0 {
+        let millis = (seconds * 1000.0).round().max(1.0) as u64;
+        format!("{millis} ms")
+    } else {
+        format!("{seconds:.2} s")
+    }
+}
+
+/// `45 s`, `12 m`, `3 h`, `2 d` for an index age in seconds.
+fn age_label(seconds: u64) -> String {
+    if seconds >= 86_400 {
+        format!("{} d", seconds / 86_400)
+    } else if seconds >= 3_600 {
+        format!("{} h", seconds / 3_600)
+    } else if seconds >= 60 {
+        format!("{} m", seconds / 60)
+    } else {
+        format!("{seconds} s")
+    }
 }
 
 fn signed_bytes(delta: i64) -> String {
@@ -1457,7 +1579,7 @@ fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::shell_argument;
+    use super::{age_label, seconds_label, shell_argument};
 
     #[test]
     fn the_folder_table_exports_as_csv() {
@@ -1476,8 +1598,19 @@ mod tests {
 
     #[test]
     fn paths_are_quoted_for_the_relaunch() {
-        assert_eq!(shell_argument("C:\\"), "C:");
+        // A drive root keeps its slash: `C:` alone is a relative path.
+        assert_eq!(shell_argument("C:\\"), "C:\\");
         assert_eq!(shell_argument("C:\\Program Files"), "\"C:\\Program Files\"");
         assert_eq!(shell_argument("E:\\Work\\repo"), "E:\\Work\\repo");
+    }
+
+    #[test]
+    fn elapsed_labels_read_like_a_person_wrote_them() {
+        assert_eq!(seconds_label(std::time::Duration::from_millis(482)), "482 ms");
+        assert_eq!(seconds_label(std::time::Duration::from_millis(2_100)), "2.10 s");
+        assert_eq!(age_label(45), "45 s");
+        assert_eq!(age_label(720), "12 m");
+        assert_eq!(age_label(9_000), "2 h");
+        assert_eq!(age_label(180_000), "2 d");
     }
 }

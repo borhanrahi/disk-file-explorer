@@ -22,19 +22,7 @@ impl ExplorerApp {
 
     pub(crate) fn start_scan(&mut self, cx: &mut Context<Self>) {
         let path = self.current_path();
-        let cached = self
-            .scan_cache
-            .get(&path)
-            .cloned()
-            .or_else(|| dfe_vfs::folder_cache::load(&path));
-        if let Some(cached) = cached {
-            // Stale-while-revalidate: show it at once, refresh behind it.
-            self.scan_cache.insert(path.clone(), cached.clone());
-            self.scan = Some(cached);
-            self.scan_running = false;
-            cx.notify();
-        }
-        self.spawn_scan(path, cx);
+        self.spawn_scan(path, false, cx);
     }
 
     /// Drop the cached scan for the current folder and read it again.
@@ -42,10 +30,10 @@ impl ExplorerApp {
         let path = self.current_path();
         self.scan_cache.remove(&path);
         dfe_vfs::folder_cache::discard_all();
-        self.spawn_scan(path, cx);
+        self.spawn_scan(path, true, cx);
     }
 
-    fn spawn_scan(&mut self, path: String, cx: &mut Context<Self>) {
+    fn spawn_scan(&mut self, path: String, force: bool, cx: &mut Context<Self>) {
         // Single flight: one scan per path at a time.
         if self.scanning_path.as_deref() == Some(path.as_str()) {
             return;
@@ -59,12 +47,59 @@ impl ExplorerApp {
             self.scan_running = true;
         }
         self.scan_task = Some(cx.spawn(async move |this, cx| {
+            // Show the stored tree at once. It is the difference between an
+            // instant page and a spinner while a million files are walked.
+            let mut shown_cached = false;
+            let mut stored_mft = false;
+            if !force {
+                let key = path.clone();
+                let stored = cx
+                    .background_spawn(async move {
+                        dfe_vfs::folder_cache::load(&key)
+                            .or_else(|| dfe_vfs::cache::load_any(&key))
+                            .or_else(|| dfe_vfs::cache::scan_from_drive_index(&key))
+                    })
+                    .await;
+                if let Some(stored) = stored {
+                    stored_mft = stored.source_mft;
+                    let key = path.clone();
+                    shown_cached = this
+                        .update(cx, |this, cx| {
+                            if same_path(&this.current_path(), &key) {
+                                this.scan = Some(stored);
+                                this.scan_running = false;
+                                this.refresh_analyzer_changes(&key);
+                            }
+                            cx.notify();
+                            true
+                        })
+                        .unwrap_or(false);
+                }
+            }
+            // A drive index younger than ten minutes is good enough. An older
+            // `$MFT` index also stays when the process is not elevated: a walk
+            // is slower and skips protected folders, so a silent refresh would
+            // make the answer worse, not newer. Rescan still forces one.
+            let keep_index = dfe_vfs::cache::is_fresh(&path)
+                || (stored_mft && !dfe_vfs::is_elevated());
+            if shown_cached && dfe_vfs::is_drive_root(&path) && keep_index {
+                this.update(cx, |this, cx| {
+                    if this.scanning_path.as_deref() == Some(path.as_str()) {
+                        this.scanning_path = None;
+                        this.scan_progress = None;
+                        this.scan_progress_view = None;
+                    }
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
             let target = path.clone();
             let cache_key = target.clone();
             let visible_key = target.clone();
             let (result, snapshot) = cx
                 .background_spawn(async move {
-                    let result = dfe_vfs::scan_with_progress(&target, Some(progress_scan));
+                    let result = dfe_vfs::scan_fresh(&target, Some(progress_scan));
                     dfe_vfs::folder_cache::store(&target, &result);
                     let snapshot = dfe_vfs::snapshot::load(&target);
                     (result, snapshot)
@@ -87,6 +122,7 @@ impl ExplorerApp {
                 if same_path(&this.current_path(), &visible_key) {
                     this.scan = Some(result);
                     this.snapshot = snapshot;
+                    this.refresh_analyzer_changes(&visible_key);
                     this.scan_running = false;
                 }
                 if this.scanning_path.as_deref() == Some(visible_key.as_str()) {

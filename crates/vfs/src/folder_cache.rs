@@ -26,9 +26,16 @@ pub fn load(path: &str) -> Option<ScanResult> {
     if age > TTL_SECONDS {
         return None;
     }
+    let started = std::time::Instant::now();
     let cached = crate::cache::decode_public(&std::fs::read_to_string(&file).ok()?)?;
     let key = path.trim_end_matches(['\\', '/']);
-    cached.root.path.eq_ignore_ascii_case(key).then_some(cached)
+    if !cached.root.path.eq_ignore_ascii_case(key) {
+        return None;
+    }
+    let mut result = cached;
+    result.elapsed = started.elapsed();
+    result.index_age = Some(age);
+    Some(result)
 }
 
 /// Keep `result` on disk for the next open of `path`.

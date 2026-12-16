@@ -11,9 +11,28 @@ use gpui::{
 };
 
 fn main() {
+    if let Some(code) = scan_helper() {
+        std::process::exit(code);
+    }
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(run);
+}
+
+/// `--mft-helper <target> <out>`: read the volume as a short-lived elevated
+/// helper and hand the tree back to the waiting window. No window opens, so
+/// the app never restarts and never loses the page it was on.
+fn scan_helper() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let index = args.iter().position(|arg| arg == "--mft-helper")?;
+    let target = args.get(index + 1)?;
+    let out = args.get(index + 2)?;
+    let result = dfe_vfs::scan_fresh(target, None);
+    let text = dfe_vfs::cache::encode_public(&result);
+    Some(match std::fs::write(out, text) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    })
 }
 
 fn run(cx: &mut App) {
