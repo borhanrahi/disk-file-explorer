@@ -196,7 +196,7 @@ impl ExplorerApp {
                                 div()
                                     .text_size(px(theme::FONT_TINY))
                                     .text_color(rgb(theme::FAINT))
-                                    .child(format!("{junk_count} locations")),
+                                    .child(format!("{junk_count} rules to clean")),
                             )
                             .child(
                                 ui::pill_button(

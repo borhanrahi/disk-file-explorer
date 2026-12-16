@@ -297,7 +297,7 @@ impl ExplorerApp {
                             .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::MUTED))
                             .child(if junk {
-                                "Some cleanup targets are protected: Windows update cache, logs, Prefetch, Windows.old and Defender leftovers. Administrator rights let the Junk Cleaner remove them; the app reopens on the same page."
+                                "Some cleanup targets need administrator rights: Windows update cache, logs, Prefetch and other protected items. Cleaning them asks for elevation for that job only; the window never restarts."
                             } else if uninstaller {
                                 "Some leftovers live in protected places: registry keys under HKLM, Program Files and other users AppData. Administrator rights let the Deep Uninstaller remove them; the app reopens on the same page."
                             } else {
@@ -309,7 +309,7 @@ impl ExplorerApp {
                             .text_size(px(theme::FONT_TINY))
                             .text_color(rgb(theme::FAINT))
                             .child(if junk {
-                                "Without them those protected items are skipped."
+                                "Without approval those protected rules are skipped."
                             } else if uninstaller {
                                 "Without them those protected leftovers are skipped."
                             } else {
@@ -709,7 +709,7 @@ impl ExplorerApp {
         let junk_detail = if self.junk_stats.is_empty() {
             "Nothing to clean".to_string()
         } else {
-            format!("{} locations \u{b7} safe to clean", self.junk_stats.len())
+            format!("{} rules \u{b7} safe to clean", self.junk_stats.len())
         };
         div()
             .flex()

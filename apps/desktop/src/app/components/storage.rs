@@ -1,7 +1,8 @@
 //! Storage page: drive overview, space categories, junk cleanup, large files
 //! and duplicate detection.
 
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dfe_vfs::{DuplicateGroup, ScanResult};
@@ -41,39 +42,72 @@ impl ExplorerApp {
     }
 
     pub(crate) fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
-        let locations = self.junk_locations.clone();
+        if let Some(cancel) = &self.junk_scan_cancel {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.junk_scan_cancel = Some(cancel.clone());
         self.junk_scanning = true;
         self.junk_task = Some(cx.spawn(async move |this, cx| {
-            let (stats, recycle, browsers) = cx
+            let scan_cancel = cancel.clone();
+            let task_cancel = cancel.clone();
+            let (scanned, recycle, browsers, exclusions) = cx
                 .background_spawn(async move {
+                    let scanned = dfe_vfs::clean::scan_available(&scan_cancel);
                     (
-                        dfe_vfs::junk_sizes(&locations),
+                        scanned,
                         dfe_vfs::recycle_bin_size(),
                         dfe_vfs::running_apps(),
+                        dfe_vfs::clean::user_exclusions().len(),
                     )
                 })
                 .await;
             this.update(cx, |this, cx| {
-                this.junk_stats = stats;
+                // A newer scan owns the page now; drop this one's answer.
+                let current = this
+                    .junk_scan_cancel
+                    .as_ref()
+                    .map(|active| Arc::ptr_eq(active, &task_cancel))
+                    .unwrap_or(false);
+                if !current {
+                    return;
+                }
+                this.clean_rules = scanned;
+                this.junk_stats = this
+                    .clean_rules
+                    .iter()
+                    .filter(|entry| entry.scan.applicable || entry.scan.size > 0)
+                    .map(|entry| {
+                        (
+                            entry.rule.name.clone(),
+                            entry.rule.id.clone(),
+                            entry.scan.size,
+                        )
+                    })
+                    .collect();
                 this.recycle_size = recycle;
                 this.open_apps = browsers.into_iter().map(str::to_string).collect();
+                this.clean_exclusions = exclusions;
                 if this.junk_selected.is_empty() {
                     let mut recommended: std::collections::HashSet<String> = this
-                        .junk_stats
+                        .clean_rules
                         .iter()
-                        .filter(|(_, path, _)| {
-                            this.junk_locations
-                                .iter()
-                                .find(|location| &location.path == path)
-                                .map(|location| dfe_vfs::junk_is_safe(&location.id))
-                                .unwrap_or(false)
-                        })
-                        .map(|(_, path, _)| path.clone())
+                        .filter(|entry| entry.scan.applicable && entry.rule.safe)
+                        .map(|entry| entry.rule.id.clone())
                         .collect();
                     recommended.insert(crate::app::RECYCLE_BIN.to_string());
                     this.junk_selected = recommended;
+                } else {
+                    let known: std::collections::HashSet<String> = this
+                        .clean_rules
+                        .iter()
+                        .map(|entry| entry.rule.id.clone())
+                        .collect();
+                    this.junk_selected
+                        .retain(|id| id == crate::app::RECYCLE_BIN || known.contains(id));
                 }
                 this.junk_scanning = false;
+                this.junk_scan_cancel = None;
                 cx.notify();
             })
             .ok();
@@ -81,109 +115,144 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    pub(crate) fn clean_selected_junk(&mut self, cx: &mut Context<Self>) {
-        let empty_bin = self.junk_selected.contains(crate::app::RECYCLE_BIN);
-        let selected: Vec<_> = self
-            .junk_locations
-            .iter()
-            .filter(|location| self.junk_selected.contains(&location.path))
-            .cloned()
-            .collect();
-        if selected.is_empty() && !empty_bin {
-            return;
+    pub(crate) fn cancel_junk_scan(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancel) = &self.junk_scan_cancel {
+            cancel.store(true, Ordering::Relaxed);
         }
-        let total: u64 = self
-            .junk_stats
-            .iter()
-            .filter(|(_, path, _)| self.junk_selected.contains(path))
-            .map(|(_, _, size)| *size)
-            .sum::<u64>()
-            + if empty_bin { self.recycle_size } else { 0 };
-        let offer_elevation = !dfe_vfs::is_elevated()
-            && selected
-                .iter()
-                .any(|location| dfe_vfs::junk_requires_admin(&location.id));
-        self.junk_selected.clear();
-        self.run_junk_clean(selected, total, empty_bin, offer_elevation, cx);
+        self.notice = Some("Stopping the scan after the current rule".to_string());
+        cx.notify();
     }
 
-    pub(crate) fn run_junk_clean(
-        &mut self,
-        locations: Vec<dfe_core::Location>,
-        total: u64,
-        empty_bin: bool,
-        offer_elevation: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let open = dfe_vfs::running_apps();
-        let (locked, locations): (Vec<_>, Vec<_>) = locations
-            .into_iter()
-            .partition(|location: &dfe_core::Location| {
-                dfe_vfs::junk_app(&location.id)
-                    .map(|browser| open.contains(&browser))
-                    .unwrap_or(false)
-            });
-        let mut locked: Vec<&'static str> = locked
-            .iter()
-            .filter_map(|location| dfe_vfs::junk_app(&location.id))
-            .collect();
-        locked.sort_unstable();
-        locked.dedup();
-        if locations.is_empty() && !empty_bin {
-            self.notice = Some(if locked.is_empty() {
-                "Nothing left to clean".to_string()
+    pub(crate) fn cancel_junk_clean(&mut self, cx: &mut Context<Self>) {
+        if let Some(status) = &self.junk_progress {
+            status.cancel();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn clean_selected_junk(&mut self, cx: &mut Context<Self>) {
+        let empty_bin = self.junk_selected.contains(crate::app::RECYCLE_BIN);
+        let elevated = dfe_vfs::is_elevated();
+        let mut normal: Vec<dfe_vfs::clean::Rule> = Vec::new();
+        let mut admin: Vec<dfe_vfs::clean::Rule> = Vec::new();
+        let mut total = if empty_bin { self.recycle_size } else { 0 };
+        for entry in &self.clean_rules {
+            if !self.junk_selected.contains(&entry.rule.id) {
+                continue;
+            }
+            total = total.saturating_add(entry.scan.size);
+            if !elevated && entry.scan.needs_admin {
+                admin.push(entry.rule.clone());
             } else {
-                format!("Close {} first - its files are in use", locked.join(", "))
-            });
-            cx.notify();
+                normal.push(entry.rule.clone());
+            }
+        }
+        if normal.is_empty() && admin.is_empty() && !empty_bin {
             return;
         }
-        let progress = dfe_vfs::CleanProgress::default();
-        progress.total.store(total, Ordering::Relaxed);
-        let result_progress = progress.clone();
-        self.junk_progress = Some(progress.clone());
+        self.junk_selected.clear();
+        self.run_clean_job(normal, admin, total, empty_bin, cx);
+    }
+
+    pub(crate) fn run_clean_job(
+        &mut self,
+        normal: Vec<dfe_vfs::clean::Rule>,
+        admin: Vec<dfe_vfs::clean::Rule>,
+        total: u64,
+        empty_bin: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let status = dfe_vfs::clean::JobStatus::new(total);
+        self.junk_progress = Some(status.clone());
+        let task_status = status.clone();
         self.junk_task = Some(cx.spawn(async move |this, cx| {
-            let (freed, recycled) = cx
+            let (outcome, admin_skipped) = cx
                 .background_spawn(async move {
-                    let freed = dfe_vfs::clean_junk_with_progress(&locations, &progress);
-                    let recycled = if empty_bin {
+                    let mut outcome = dfe_vfs::clean::CleanOutcome::default();
+                    if !normal.is_empty() {
+                        outcome.merge(dfe_vfs::clean::execute_rules(&normal, &status));
+                    }
+                    if empty_bin {
                         let before = dfe_vfs::recycle_bin_size();
                         if dfe_vfs::empty_recycle_bin() {
-                            progress.freed.fetch_add(before, Ordering::Relaxed);
-                            progress.processed.fetch_add(before, Ordering::Relaxed);
-                            before
-                        } else {
-                            0
+                            status.progress.freed.fetch_add(before, Ordering::Relaxed);
+                            status
+                                .progress
+                                .processed
+                                .fetch_add(before.max(1), Ordering::Relaxed);
+                            outcome.freed = outcome.freed.saturating_add(before);
                         }
-                    } else {
-                        0
-                    };
-                    // Only now is the whole job done: the ticker stops here.
-                    progress.finished.store(true, Ordering::Relaxed);
-                    (freed.saturating_add(recycled), recycled > 0)
+                    }
+                    let mut admin_skipped = !admin.is_empty();
+                    if !admin.is_empty() && !status.is_cancelled() {
+                        let stamp = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|elapsed| elapsed.as_nanos())
+                            .unwrap_or(0);
+                        let base = std::env::temp_dir()
+                            .join(format!("dfe-clean-{}-{stamp}", std::process::id()));
+                        let job_path = base.with_extension("job.json");
+                        let out_path = base.with_extension("out.json");
+                        let exclusions = dfe_vfs::clean::user_exclusions();
+                        let written =
+                            dfe_vfs::clean::write_worker_job(&job_path, &admin, &exclusions).is_ok();
+                        let launched = written
+                            && std::env::current_exe().ok().is_some_and(|exe| {
+                                dfe_vfs::run_elevated(
+                                    &exe.to_string_lossy(),
+                                    &[
+                                        "--clean-worker".to_string(),
+                                        job_path.to_string_lossy().to_string(),
+                                        out_path.to_string_lossy().to_string(),
+                                    ],
+                                )
+                            });
+                        if launched {
+                            if let Ok(elevated_outcome) =
+                                dfe_vfs::clean::read_worker_outcome(&out_path)
+                            {
+                                status
+                                    .progress
+                                    .freed
+                                    .fetch_add(elevated_outcome.freed, Ordering::Relaxed);
+                                status.progress.processed.fetch_add(
+                                    elevated_outcome.freed.max(1),
+                                    Ordering::Relaxed,
+                                );
+                                status
+                                    .progress
+                                    .removed
+                                    .fetch_add(elevated_outcome.removed, Ordering::Relaxed);
+                                status
+                                    .progress
+                                    .failed
+                                    .fetch_add(elevated_outcome.failed, Ordering::Relaxed);
+                                outcome.merge(elevated_outcome);
+                                admin_skipped = false;
+                            }
+                        }
+                        let _ = std::fs::remove_file(&job_path);
+                        let _ = std::fs::remove_file(&out_path);
+                    }
+                    status.progress.finished.store(true, Ordering::Relaxed);
+                    (outcome, admin_skipped)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.junk_progress = None;
-                this.notice = Some(format!(
-                    "Freed {}{} · {} items · {} skipped{}",
-                    format_bytes(freed),
-                    if recycled {
-                        " and emptied the Recycle Bin"
-                    } else {
-                        ""
-                    },
-                    result_progress.removed.load(Ordering::Relaxed),
-                    result_progress.failed.load(Ordering::Relaxed),
-                    if locked.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" · left {} alone (open)", locked.join(", "))
-                    }
-                ));
-                if offer_elevation && !dfe_vfs::is_elevated() {
-                    this.elevate_prompt = true;
+                let mut message = format!(
+                    "Freed {} · {} items · {} skipped",
+                    format_bytes(outcome.freed),
+                    outcome.removed,
+                    outcome.failed
+                );
+                if admin_skipped {
+                    message.push_str(" · administrator rules skipped (elevation declined)");
                 }
+                if task_status.is_cancelled() {
+                    message.push_str(" · cancelled after the current rule");
+                }
+                this.notice = Some(message);
                 this.scan_cache.clear();
                 this.start_junk_scan(cx);
                 cx.notify();
@@ -195,8 +264,6 @@ impl ExplorerApp {
                 cx.background_executor()
                     .timer(Duration::from_millis(80))
                     .await;
-                // Keep drawing until the result task clears the panel; the
-                // file phase can report finished while the bin is still emptying.
                 let keep = this
                     .update(cx, |this, cx| {
                         cx.notify();
@@ -213,6 +280,52 @@ impl ExplorerApp {
             }
         }));
         cx.notify();
+    }
+
+    pub(crate) fn wipe_free_space(&mut self, cx: &mut Context<Self>) {
+        let root = std::env::var("SystemDrive")
+            .map(|drive| format!("{drive}\\"))
+            .unwrap_or_else(|_| "C:\\".to_string());
+        self.notice = Some("Wiping free space on the system drive…".to_string());
+        cx.notify();
+        let _ = cx.spawn(async move |this, cx| {
+            let written = cx
+                .background_spawn(async move {
+                    let stamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|elapsed| elapsed.as_nanos())
+                        .unwrap_or(0);
+                    let out = std::env::temp_dir()
+                        .join(format!("dfe-wipe-{}-{stamp}.txt", std::process::id()));
+                    let exe = std::env::current_exe().ok()?;
+                    let ok = dfe_vfs::run_elevated(
+                        &exe.to_string_lossy(),
+                        &[
+                            "--clean-wipe".to_string(),
+                            root,
+                            out.to_string_lossy().to_string(),
+                        ],
+                    );
+                    let written = if ok {
+                        std::fs::read_to_string(&out)
+                            .ok()
+                            .and_then(|text| text.trim().parse::<u64>().ok())
+                    } else {
+                        None
+                    };
+                    let _ = std::fs::remove_file(&out);
+                    written
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(match written {
+                    Some(bytes) => format!("Wiped free space · {} written", format_bytes(bytes)),
+                    None => "Free space wipe was cancelled or could not run".to_string(),
+                });
+                cx.notify();
+            })
+            .ok();
+        });
     }
 
     fn delete_duplicate_copies(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {

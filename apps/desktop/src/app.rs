@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use dfe_core::{
@@ -261,14 +261,16 @@ pub struct ExplorerApp {
     active: usize,
     drives: Vec<DriveInfo>,
     locations: Vec<Location>,
-    junk_locations: Vec<Location>,
     junk_stats: Vec<(String, String, u64)>,
+    clean_rules: Vec<dfe_vfs::clean::ScannedRule>,
+    clean_exclusions: usize,
+    junk_scan_cancel: Option<Arc<AtomicBool>>,
     junk_scanning: bool,
     junk_task: Option<Task<()>>,
     junk_selected: HashSet<String>,
     recycle_size: u64,
     open_apps: Vec<String>,
-    junk_progress: Option<dfe_vfs::CleanProgress>,
+    junk_progress: Option<dfe_vfs::clean::JobStatus>,
     junk_ticker: Option<Task<()>>,
     deep_armed: bool,
     duplicates: Option<Vec<DuplicateGroup>>,
@@ -388,8 +390,10 @@ impl ExplorerApp {
             active: 0,
             drives,
             locations,
-            junk_locations: dfe_vfs::junk_locations(),
             junk_stats: Vec::new(),
+            clean_rules: Vec::new(),
+            clean_exclusions: dfe_vfs::clean::user_exclusions().len(),
+            junk_scan_cancel: None,
             junk_scanning: false,
             junk_task: None,
             junk_selected: HashSet::new(),

@@ -1,4 +1,5 @@
-//! Junk Cleaner: one place for every reclaimable cache and temp folder.
+//! Junk Cleaner: rule-driven Deep Clean with measured previews, safe guards
+//! and per-job progress.
 
 use std::sync::atomic::Ordering;
 
@@ -12,13 +13,25 @@ use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
 
-const GROUPS: [(&str, &str); 5] = [
+const GROUPS: [(&str, &str); 6] = [
     ("system", "Windows system"),
-    ("app", "Application temp"),
-    ("browser", "Browser caches"),
+    ("apps", "Application caches"),
+    ("browsers", "Browser data"),
     ("dev", "Developer caches"),
-    ("trace", "Usage traces"),
+    ("traces", "Usage traces"),
+    ("custom", "Custom & imported"),
 ];
+
+fn category_group(category: &str) -> &'static str {
+    match category {
+        "system" => "system",
+        "apps" => "apps",
+        "browsers" => "browsers",
+        "dev" => "dev",
+        "traces" => "traces",
+        _ => "custom",
+    }
+}
 
 impl ExplorerApp {
     pub(crate) fn open_junk_cleaner(&mut self, cx: &mut Context<Self>) {
@@ -27,19 +40,24 @@ impl ExplorerApp {
     }
 
     pub(crate) fn junk_cleaner_view(&mut self, cx: &mut Context<Self>) -> Div {
-        let total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
-        let bin_selected = self.junk_selected.contains(crate::app::RECYCLE_BIN);
-        let selected_total: u64 = self
-            .junk_stats
+        let visible: Vec<&dfe_vfs::clean::ScannedRule> = self
+            .clean_rules
             .iter()
-            .filter(|(_, path, _)| self.junk_selected.contains(path))
-            .map(|(_, _, size)| *size)
+            .filter(|entry| entry.scan.applicable || entry.scan.size > 0)
+            .collect();
+        let visible_count = visible.len();
+        let visible_items: u64 = visible.iter().map(|entry| entry.scan.items).sum();
+        let total: u64 = visible.iter().map(|entry| entry.scan.size).sum();
+        let bin_selected = self.junk_selected.contains(crate::app::RECYCLE_BIN);
+        let selected_total: u64 = visible
+            .iter()
+            .filter(|entry| self.junk_selected.contains(&entry.rule.id))
+            .map(|entry| entry.scan.size)
             .sum::<u64>()
             + if bin_selected { self.recycle_size } else { 0 };
-        let selected_count = self
-            .junk_stats
+        let selected_count = visible
             .iter()
-            .filter(|(_, path, _)| self.junk_selected.contains(path))
+            .filter(|entry| self.junk_selected.contains(&entry.rule.id))
             .count()
             + if bin_selected { 1 } else { 0 };
         let scanning = self.junk_scanning;
@@ -57,26 +75,19 @@ impl ExplorerApp {
             .pb_3();
 
         for (group_index, (kind, title)) in GROUPS.iter().enumerate() {
-            let rows: Vec<(String, String, u64)> = self
-                .junk_stats
+            let rows: Vec<&dfe_vfs::clean::ScannedRule> = visible
                 .iter()
-                .filter(|(_, path, _)| {
-                    self.junk_locations
-                        .iter()
-                        .find(|location| &location.path == path)
-                        .map(|location| location.kind == *kind)
-                        .unwrap_or(false)
-                })
-                .cloned()
+                .filter(|entry| category_group(&entry.rule.category) == *kind)
+                .copied()
                 .collect();
             if rows.is_empty() {
                 continue;
             }
-            let group_total: u64 = rows.iter().map(|(_, _, size)| *size).sum();
+            let group_total: u64 = rows.iter().map(|entry| entry.scan.size).sum();
             let all_selected = rows
                 .iter()
-                .all(|(_, path, _)| self.junk_selected.contains(path));
-            let group_paths: Vec<String> = rows.iter().map(|(_, path, _)| path.clone()).collect();
+                .all(|entry| self.junk_selected.contains(&entry.rule.id));
+            let group_ids: Vec<String> = rows.iter().map(|entry| entry.rule.id.clone()).collect();
 
             let mut card = div()
                 .rounded(px(theme::RADIUS_LG))
@@ -112,12 +123,12 @@ impl ExplorerApp {
                                 .justify_center()
                                 .cursor_pointer()
                                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    let all = paths_selected(&this.junk_selected, &group_paths);
-                                    for path in &group_paths {
+                                    let all = paths_selected(&this.junk_selected, &group_ids);
+                                    for id in &group_ids {
                                         if all {
-                                            this.junk_selected.remove(path);
+                                            this.junk_selected.remove(id);
                                         } else {
-                                            this.junk_selected.insert(path.clone());
+                                            this.junk_selected.insert(id.clone());
                                         }
                                     }
                                     this.note_open_selection(cx);
@@ -147,20 +158,27 @@ impl ExplorerApp {
                         ),
                 );
 
-            for (row_index, (label, path, size)) in rows.into_iter().enumerate() {
-                let checked = self.junk_selected.contains(&path);
-                let toggle = path.clone();
-                let id = self
-                    .junk_locations
-                    .iter()
-                    .find(|location| location.path == path)
-                    .map(|location| location.id.clone())
-                    .unwrap_or_default();
-                let safe = dfe_vfs::junk_is_safe(&id);
+            for (row_index, entry) in rows.into_iter().enumerate() {
+                let rule_id = entry.rule.id.clone();
+                let checked = self.junk_selected.contains(&rule_id);
+                let toggle = rule_id.clone();
+                let safe = entry.rule.safe;
+                let needs_admin = entry.scan.needs_admin;
+                let locked = entry.scan.locked;
+                let denied = entry.scan.denied;
+                let size = entry.scan.size;
+                let name = entry.rule.name.clone();
+                let description = entry.rule.description.clone();
+                let icon = if *kind == "system" {
+                    icons::HARD_DRIVE
+                } else {
+                    icons::TRASH_2
+                };
                 card = card.child(
                     div()
                         .id(("junk-row", group_index * 1000 + row_index))
-                        .h(px(40.))
+                        .min_h(px(44.))
+                        .py_1()
                         .px_2()
                         .rounded(px(theme::RADIUS_SM))
                         .flex()
@@ -201,34 +219,74 @@ impl ExplorerApp {
                                     ))
                                 }),
                         )
-                        .child(icons::icon(
-                            if *kind == "system" {
-                                icons::HARD_DRIVE
-                            } else {
-                                icons::TRASH_2
-                            },
-                            14.,
-                            theme::SLATE,
-                        ))
-                        .child(
-                            div()
-                                .w(px(170.))
-                                .flex_none()
-                                .truncate()
-                                .text_size(px(theme::FONT_UI))
-                                .text_color(rgb(theme::TEXT_SOFT))
-                                .child(label),
-                        )
+                        .child(icons::icon(icon, 14., theme::SLATE))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .truncate()
-                                .font_family(theme::MONO_FONT)
-                                .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::FAINT))
-                                .child(path),
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_UI))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child(name),
+                                )
+                                .when(!description.is_empty(), |column| {
+                                    column.child(
+                                        div()
+                                            .truncate()
+                                            .font_family(theme::MONO_FONT)
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::FAINT))
+                                            .child(description),
+                                    )
+                                }),
                         )
+                        .when(needs_admin, |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .rounded_full()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .bg(rgb(theme::FOLDER_AMBER))
+                                    .text_color(rgb(theme::ON_FOLDER_AMBER))
+                                    .child("Admin"),
+                            )
+                        })
+                        .when(locked > 0, |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .rounded_full()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .bg(rgb(theme::FOLDER_AMBER))
+                                    .text_color(rgb(theme::ON_FOLDER_AMBER))
+                                    .child(format!("{locked} locked")),
+                            )
+                        })
+                        .when(denied > 0, |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .rounded_full()
+                                    .px_1p5()
+                                    .py_0p5()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .bg(rgb(theme::FOLDER_ROSE))
+                                    .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                    .child(format!("{denied} denied")),
+                            )
+                        })
                         .child(
                             div()
                                 .flex_none()
@@ -324,7 +382,7 @@ impl ExplorerApp {
                 ),
         );
 
-        if self.junk_stats.is_empty() && !scanning {
+        if visible.is_empty() && !scanning {
             list = list.child(
                 div()
                     .flex()
@@ -377,10 +435,11 @@ impl ExplorerApp {
                                     .text_size(px(theme::FONT_BODY))
                                     .text_color(rgb(theme::MUTED))
                                     .child(format!(
-                                        "{} locations · {} reclaimable · {} selected",
-                                        self.junk_locations.len(),
+                                        "{} rules · {} reclaimable · {} selected · {} protected",
+                                        visible_count,
                                         format_bytes(total),
-                                        format_bytes(selected_total)
+                                        format_bytes(selected_total),
+                                        self.clean_exclusions
                                     )),
                             ),
                     )
@@ -418,9 +477,16 @@ impl ExplorerApp {
                             .child(
                                 ui::pill_button("junk-analyze", "Analyze", icons::ROTATE_CW).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.deep_armed = false; this.start_junk_scan(cx);
+                                        this.deep_armed = false;
+                                        this.start_junk_scan(cx);
                                     }),
                                 ),
+                            )
+                            .child(
+                                ui::pill_button("junk-wipe", "Wipe free space", icons::HARD_DRIVE)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.wipe_free_space(cx);
+                                    })),
                             )
                             .child(
                                 div()
@@ -442,7 +508,8 @@ impl ExplorerApp {
                                             .active(|style| style.opacity(0.8))
                                             .on_click(cx.listener(
                                                 |this, _: &ClickEvent, _, cx| {
-                                                    this.deep_armed = false; this.clean_selected_junk(cx);
+                                                    this.deep_armed = false;
+                                                    this.clean_selected_junk(cx);
                                                 },
                                             ))
                                     })
@@ -505,7 +572,8 @@ impl ExplorerApp {
                                     } else {
                                         "Deep Clean"
                                     }),
-                            ),                    ),
+                            ),
+                    ),
             )
             .when(deep_armed, |page| {
                 page.child(
@@ -535,11 +603,12 @@ impl ExplorerApp {
                                         .text_size(px(theme::FONT_META))
                                         .text_color(rgb(theme::ON_FOLDER_ROSE))
                                         .opacity(0.85)
-                                        .child("Everything except browser data is selected. Uncheck what you want to keep. This also empties the Recycle Bin."),
+                                        .child("Everything except app and browser data is selected. Uncheck what you want to keep. This also empties the Recycle Bin."),
                                 ),
                         ),
                 )
-            })            .child(
+            })
+            .child(
                 div()
                     .flex_none()
                     .flex()
@@ -549,16 +618,13 @@ impl ExplorerApp {
                         ui::pill_button("junk-recommended", "Recommended", icons::CHECK)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 let mut recommended: std::collections::HashSet<String> = this
-                                    .junk_stats
+                                    .clean_rules
                                     .iter()
-                                    .filter(|(_, path, _)| {
-                                        this.junk_locations
-                                            .iter()
-                                            .find(|location| &location.path == path)
-                                            .map(|location| dfe_vfs::junk_is_safe(&location.id))
-                                            .unwrap_or(false)
+                                    .filter(|entry| {
+                                        (entry.scan.applicable || entry.scan.size > 0)
+                                            && entry.rule.safe
                                     })
-                                    .map(|(_, path, _)| path.clone())
+                                    .map(|entry| entry.rule.id.clone())
                                     .collect();
                                 recommended.insert(crate::app::RECYCLE_BIN.to_string());
                                 this.junk_selected = recommended;
@@ -568,8 +634,14 @@ impl ExplorerApp {
                     .child(
                         ui::pill_button("junk-all", "Select all", icons::CHECK).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.junk_selected =
-                                    this.junk_stats.iter().map(|(_, path, _)| path.clone()).collect();
+                                this.junk_selected = this
+                                    .clean_rules
+                                    .iter()
+                                    .filter(|entry| {
+                                        entry.scan.applicable || entry.scan.size > 0
+                                    })
+                                    .map(|entry| entry.rule.id.clone())
+                                    .collect();
                                 this.junk_selected.insert(crate::app::RECYCLE_BIN.to_string());
                                 this.note_open_selection(cx);
                             }),
@@ -591,21 +663,21 @@ impl ExplorerApp {
                             .child(if scanning {
                                 "Scanning…".to_string()
                             } else {
-                                format!("{} items found", self.junk_stats.len())
+                                format!("{} rules · {} items found", visible_count, visible_items)
                             }),
                     ),
             );
         if let Some(progress) = &self.junk_progress {
-            page = page.child(self.cleaning_panel(progress));
-        } else if self.junk_scanning && self.junk_stats.is_empty() {
-            page = page.child(self.scanning_panel());
+            page = page.child(self.cleaning_panel(progress, cx));
+        } else if self.junk_scanning && visible.is_empty() {
+            page = page.child(self.scanning_panel(cx));
         } else {
             page = page.child(list);
         }
         page
     }
 
-    fn scanning_panel(&self) -> Div {
+    fn scanning_panel(&mut self, cx: &mut Context<Self>) -> Div {
         div()
             .flex_1()
             .min_h_0()
@@ -634,10 +706,7 @@ impl ExplorerApp {
                 div()
                     .text_size(px(theme::FONT_BODY))
                     .text_color(rgb(theme::MUTED))
-                    .child(format!(
-                        "{} locations · temp, caches, logs and app data",
-                        self.junk_locations.len()
-                    )),
+                    .child("Measuring every rule · temp, caches, logs and app data"),
             )
             .child(
                 div()
@@ -645,7 +714,7 @@ impl ExplorerApp {
                     .flex()
                     .flex_col()
                     .gap_2()
-                    .children(self.junk_locations.iter().take(6).map(|location| {
+                    .children(GROUPS.iter().map(|(kind, title)| {
                         div()
                             .h(px(34.))
                             .px_3()
@@ -654,14 +723,22 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icons::icon(icons::TRASH_2, 13., theme::FAINT))
+                            .child(icons::icon(
+                                if *kind == "system" {
+                                    icons::HARD_DRIVE
+                                } else {
+                                    icons::TRASH_2
+                                },
+                                13.,
+                                theme::FAINT,
+                            ))
                             .child(
                                 div()
                                     .flex_1()
                                     .truncate()
                                     .text_size(px(theme::FONT_META))
                                     .text_color(rgb(theme::MUTED))
-                                    .child(location.label.clone()),
+                                    .child(*title),
                             )
                             .child(
                                 div()
@@ -672,13 +749,43 @@ impl ExplorerApp {
                             )
                     })),
             )
+            .child(
+                div()
+                    .id("junk-scan-cancel")
+                    .h(px(28.))
+                    .px_4()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .flex()
+                    .items_center()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::TEXT_SOFT))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.cancel_junk_scan(cx)
+                    }))
+                    .child("Cancel scan"),
+            )
     }
 
-    fn cleaning_panel(&self, progress: &dfe_vfs::CleanProgress) -> Div {
+    fn cleaning_panel(&self, status: &dfe_vfs::clean::JobStatus, cx: &mut Context<Self>) -> Div {
+        let progress = &status.progress;
         let total = progress.total.load(Ordering::Relaxed);
         let freed = progress.freed.load(Ordering::Relaxed);
         let removed = progress.removed.load(Ordering::Relaxed);
         let failed = progress.failed.load(Ordering::Relaxed);
+        let index = status.rule_index.load(Ordering::Relaxed);
+        let count = status.rule_count.load(Ordering::Relaxed);
+        let cancelled = status.is_cancelled();
+        let current = match (status.current_name(), count) {
+            (Some(name), count) if count > 0 => {
+                format!("Rule {} of {}: {}", index + 1, count, name)
+            }
+            (Some(name), _) => name,
+            (None, _) => "Preparing the job…".to_string(),
+        };
         div()
             .flex_1()
             .min_h_0()
@@ -702,6 +809,12 @@ impl ExplorerApp {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(theme::TEXT))
                     .child("Cleaning…"),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_BODY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(current),
             )
             .child(
                 div()
@@ -732,21 +845,44 @@ impl ExplorerApp {
                         failed
                     )),
             )
+            .child(
+                div()
+                    .id("junk-clean-cancel")
+                    .h(px(28.))
+                    .px_4()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .flex()
+                    .items_center()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(theme::TEXT_SOFT))
+                    .when(!cancelled, |button| {
+                        button
+                            .cursor_pointer()
+                            .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.cancel_junk_clean(cx)
+                            }))
+                    })
+                    .child(if cancelled {
+                        "Stopping after this rule…"
+                    } else {
+                        "Cancel after this rule"
+                    }),
+            )
     }
+
     fn note_open_selection(&mut self, cx: &mut Context<Self>) {
         if self.open_apps.is_empty() {
             cx.notify();
             return;
         }
         let mut busy: Vec<&'static str> = self
-            .junk_selected
+            .clean_rules
             .iter()
-            .filter_map(|path| {
-                self.junk_locations
-                    .iter()
-                    .find(|location| &location.path == path)
-                    .and_then(|location| dfe_vfs::junk_app(&location.id))
-            })
+            .filter(|entry| self.junk_selected.contains(&entry.rule.id))
+            .filter_map(|entry| dfe_vfs::clean::rule_running_app(&entry.rule))
             .filter(|app| self.open_apps.iter().any(|open| open == app))
             .collect();
         busy.sort_unstable();
@@ -762,44 +898,22 @@ impl ExplorerApp {
 
     pub(crate) fn deep_clean(&mut self, cx: &mut Context<Self>) {
         if !self.deep_armed {
-            let needs_admin = !dfe_vfs::is_elevated()
-                && self
-                    .junk_locations
-                    .iter()
-                    .any(|location| dfe_vfs::junk_requires_admin(&location.id));
-            if needs_admin {
-                self.notice =
-                    Some("Some deep-clean items need administrator rights".to_string());
-                self.elevate_prompt = true;
-                cx.notify();
-                return;
-            }
             self.deep_armed = true;
             self.junk_selected = self
-                .junk_stats
+                .clean_rules
                 .iter()
-                .filter(|(_, path, _)| {
-                    self.junk_locations
-                        .iter()
-                        .find(|location| &location.path == path)
-                        .map(|location| dfe_vfs::junk_app(&location.id).is_none())
-                        .unwrap_or(true)
+                .filter(|entry| {
+                    (entry.scan.applicable || entry.scan.size > 0)
+                        && dfe_vfs::clean::rule_running_app(&entry.rule).is_none()
                 })
-                .map(|(_, path, _)| path.clone())
+                .map(|entry| entry.rule.id.clone())
                 .collect();
+            self.junk_selected.insert(crate::app::RECYCLE_BIN.to_string());
             self.note_open_selection(cx);
             return;
         }
         self.deep_armed = false;
-        let locations = self.junk_locations.clone();
-        let total: u64 = self
-            .junk_stats
-            .iter()
-            .map(|(_, _, size)| *size)
-            .sum::<u64>()
-            + self.recycle_size;
-        self.junk_selected.clear();
-        self.run_junk_clean(locations, total, true, false, cx);
+        self.clean_selected_junk(cx);
     }
 }
 
