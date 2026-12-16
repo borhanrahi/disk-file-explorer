@@ -429,7 +429,7 @@ impl ExplorerApp {
             transfer_ticker: None,
             quick_look: None,
             context_menu: None,
-            page: AppPage::Explorer,
+            page: AppPage::Dashboard,
             analyzer_view: AnalyzerView::Treemap,
             apps: Vec::new(),
             apps_loaded: false,
@@ -500,6 +500,9 @@ impl ExplorerApp {
         } else if let Some(target) = analyzer_target {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
+        } else {
+            // Normal launch lands on the Dashboard, not the file explorer.
+            app.open_dashboard(cx);
         }
         app
     }
