@@ -65,6 +65,7 @@ impl ExplorerApp {
         self.leftover_deleting = false;
         self.leftover_failed.clear();
         self.leftover_holders.clear();
+        self.leftover_holder_by_path.clear();
         self.confirm_registry = false;
         cx.notify();
     }
@@ -72,6 +73,7 @@ impl ExplorerApp {
     pub(crate) fn inspect_app(&mut self, id: String, cx: &mut Context<Self>) {
         self.leftover_failed.clear();
         self.leftover_holders.clear();
+        self.leftover_holder_by_path.clear();
         let Some(app) = self.apps.iter().find(|app| app.id == id).cloned() else {
             return;
         };
@@ -125,6 +127,7 @@ impl ExplorerApp {
         self.leftover_selected.clear();
         self.leftover_failed.clear();
         self.leftover_holders.clear();
+        self.leftover_holder_by_path.clear();
         self.confirm_force = false;
         self.confirm_registry = false;
         self.wizard = Some(UninstallWizard {
@@ -620,7 +623,7 @@ impl ExplorerApp {
         self.confirm_registry = false;
         self.leftover_deleting = true;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let (files_ok, _keys_ok, failed, holders) = cx
+            let (files_ok, failed, holder_map) = cx
                 .background_spawn(async move {
                     use dfe_vfs::quarantine::{QuarantineItem, QuarantineKind};
 
@@ -639,22 +642,45 @@ impl ExplorerApp {
                             kind: QuarantineKind::Registry,
                         });
                     }
-                    let (moved, failed) = match dfe_vfs::quarantine::quarantine(&items) {
-                        Ok(batch) => (batch.items as u64, Vec::new()),
-                        Err(error) => (0, vec![error]),
-                    };
-                    let holders = dfe_vfs::file_holders(&failed);
-                    (moved, 0, failed, holders)
+                    // The outcome names the individual items that stayed
+                    // behind, so a locked row can say what is holding it.
+                    let outcome = dfe_vfs::quarantine::quarantine_report(&items);
+                    let failed = outcome.failed_paths();
+                    let mut holder_map = std::collections::HashMap::new();
+                    for path in failed.iter() {
+                        let holders = dfe_vfs::file_holders(std::slice::from_ref(path));
+                        holder_map.insert(path.clone(), holders);
+                    }
+                    let moved = outcome.batch.map(|batch| batch.items as u64).unwrap_or(0);
+                    (moved, failed, holder_map)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.leftover_deleting = false;
+                let mut holders: Vec<String> = Vec::new();
+                for names in holder_map.values() {
+                    for name in names {
+                        if !holders.contains(name) {
+                            holders.push(name.clone());
+                        }
+                    }
+                }
                 this.notice = Some(if failed.is_empty() {
-                    format!("Moved {files_ok} item(s) to Quarantine")
-                } else {
+                    if files_ok == 0 {
+                        "Nothing was left to move".to_string()
+                    } else {
+                        format!("Moved {files_ok} item(s) to Quarantine")
+                    }
+                } else if holders.is_empty() {
                     format!(
                         "Moved {files_ok} item(s) to Quarantine · {} failed - close the app and retry",
                         failed.len()
+                    )
+                } else {
+                    format!(
+                        "Moved {files_ok} item(s) to Quarantine · {} failed, held by {} - close it and retry",
+                        failed.len(),
+                        holders.join(", ")
                     )
                 });
                 this.quarantine_batches = dfe_vfs::quarantine::list_batches();
@@ -662,8 +688,9 @@ impl ExplorerApp {
                     // Nothing left to review: get out of the way.
                     this.close_leftover(cx);
                 } else {
-                    this.leftover_failed = failed.iter().cloned().collect();
+                    this.leftover_failed = failed.into_iter().collect();
                     this.leftover_holders = holders;
+                    this.leftover_holder_by_path = holder_map;
                     if let Some(target) = this.inspect_target.clone() {
                         this.scan_leftovers_for(target, cx);
                     }
@@ -673,6 +700,22 @@ impl ExplorerApp {
             .ok();
         }));
         cx.notify();
+    }
+
+    /// Retry only the items that failed: here when this process already has
+    /// administrator rights, otherwise by relaunching elevated.
+    fn retry_failed_leftovers(&mut self, cx: &mut Context<Self>) {
+        if self.leftover_failed.is_empty() {
+            return;
+        }
+        if !dfe_vfs::is_elevated() {
+            self.restart_elevated(cx);
+            return;
+        }
+        self.leftover_selected = self.leftover_failed.clone();
+        // The registry delete was already confirmed on the first attempt.
+        self.confirm_registry = true;
+        self.delete_selected_leftovers(cx);
     }
 
     pub(crate) fn uninstall_wizard_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1772,64 +1815,20 @@ impl ExplorerApp {
         }
         for (index, entry) in self.startup.clone().into_iter().enumerate() {
             let (tone, ink) = app_tone(index);
+            let enabled = entry.enabled;
+            let manageable = entry.manageable;
+            let note = entry.note.clone().unwrap_or_else(|| "Managed elsewhere".to_string());
             let removable = entry.clone();
             let toggle = entry.clone();
-            let enabled = entry.enabled;
-            list = list.child(
+
+            // Only the Run keys and the Startup folders can be switched here.
+            // Tasks, services and Store tasks say where they are switched.
+            let actions = if manageable {
                 div()
-                    .id(("startup-row", index))
-                    .rounded(px(theme::RADIUS_XL))
-                    .bg(rgb(theme::WINDOW))
-                    .p_4()
+                    .flex_none()
                     .flex()
                     .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .size(px(40.))
-                            .flex_none()
-                            .rounded(px(theme::RADIUS_LG))
-                            .bg(rgb(tone))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icons::icon(icons::TERMINAL, 18., ink)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(theme::FONT_TITLE))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(entry.name.clone()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_family(theme::MONO_FONT)
-                                    .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::MUTED))
-                                    .child(entry.command.clone()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .rounded_full()
-                            .px_2()
-                            .py_0p5()
-                            .bg(rgba(theme::BORDER_SOFT))
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
-                            .child(entry.source.clone()),
-                    )
+                    .gap_2()
                     .child(
                         div()
                             .id(("startup-toggle", index))
@@ -1910,7 +1909,76 @@ impl ExplorerApp {
                             }))
                             .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
                             .child("Remove"),
-                    ),
+                    )
+            } else {
+                div()
+                    .flex_none()
+                    .max_w(px(220.))
+                    .rounded_full()
+                    .px_3()
+                    .py_1()
+                    .bg(rgba(theme::BORDER_SOFT))
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(note)
+            };
+
+            list = list.child(
+                div()
+                    .id(("startup-row", index))
+                    .rounded(px(theme::RADIUS_XL))
+                    .bg(rgb(theme::WINDOW))
+                    .p_4()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .size(px(40.))
+                            .flex_none()
+                            .rounded(px(theme::RADIUS_LG))
+                            .bg(rgb(tone))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon(icons::TERMINAL, 18., ink)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_TITLE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(entry.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_family(theme::MONO_FONT)
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::MUTED))
+                                    .child(entry.command.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .rounded_full()
+                            .px_2()
+                            .py_0p5()
+                            .bg(rgba(theme::BORDER_SOFT))
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::FAINT))
+                            .child(entry.source.clone()),
+                    )
+                    .child(actions),
             );
         }
         list
@@ -2348,6 +2416,12 @@ impl ExplorerApp {
                                         let checked = self.leftover_selected.contains(&item.path);
                                         let failed = self.leftover_failed.contains(&item.path);
                                         let toggle = item.path.clone();
+                                        // Named per row so a locked item says what holds it.
+                                        let holders = self
+                                            .leftover_holder_by_path
+                                            .get(&item.path)
+                                            .cloned()
+                                            .unwrap_or_default();
                                         div()
                                             .id(("leftover-row", index))
                                             .h(px(24.))
@@ -2437,6 +2511,20 @@ impl ExplorerApp {
                                                         .child("Failed"),
                                                 )
                                             })
+                                            .when(!holders.is_empty(), |row| {
+                                                row.child(
+                                                    div()
+                                                        .flex_none()
+                                                        .max_w(px(170.))
+                                                        .truncate()
+                                                        .text_size(px(theme::FONT_TINY))
+                                                        .text_color(rgb(theme::ROSE))
+                                                        .child(format!(
+                                                            "Held by {}",
+                                                            holders.join(", ")
+                                                        )),
+                                                )
+                                            })
                                     },
                                 )),
                         )
@@ -2490,12 +2578,16 @@ impl ExplorerApp {
                                     row.child(
                                         ui::pill_button(
                                             "leftover-retry-admin",
-                                            "Retry as administrator",
+                                            if dfe_vfs::is_elevated() {
+                                                "Retry failed"
+                                            } else {
+                                                "Retry as administrator"
+                                            },
                                             icons::SHIELD_ALERT,
                                         )
                                         .on_click(cx.listener(
                                             |this, _: &ClickEvent, _, cx| {
-                                                this.restart_elevated(cx)
+                                                this.retry_failed_leftovers(cx)
                                             },
                                         )),
                                     )

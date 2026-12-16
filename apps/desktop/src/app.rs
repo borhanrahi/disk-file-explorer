@@ -321,6 +321,8 @@ pub struct ExplorerApp {
     leftover_selected: HashSet<String>,
     leftover_failed: HashSet<String>,
     leftover_holders: Vec<String>,
+    /// Which process holds each failed item, named on its own row.
+    leftover_holder_by_path: HashMap<String, Vec<String>>,
     quarantine_batches: Vec<dfe_vfs::quarantine::QuarantineBatch>,
     drive_health: Vec<dfe_vfs::DriveHealth>,
     health_scanning: bool,
@@ -440,6 +442,7 @@ impl ExplorerApp {
             leftover_selected: HashSet::new(),
             leftover_failed: HashSet::new(),
             leftover_holders: Vec::new(),
+            leftover_holder_by_path: HashMap::new(),
             quarantine_batches: Vec::new(),
             drive_health: Vec::new(),
             health_scanning: false,
