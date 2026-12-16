@@ -7,6 +7,7 @@ description = "Virtual file system layer for Disk File Explorer"
 
 [dependencies]
 dfe-core.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 dirs = "6"
 rayon = "1"

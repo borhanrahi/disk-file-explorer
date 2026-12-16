@@ -312,6 +312,7 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     store_apps(&mut apps);
     unregistered_apps(&mut apps);
     chocolatey_apps(&mut apps);
+    apps.extend(crate::games::game_apps());
     // Some entries never name their uninstaller; the app's own folder usually has one.
     for app in apps.iter_mut() {
         if app.uninstall_string.is_none() && app.quiet_uninstall_string.is_none() {
