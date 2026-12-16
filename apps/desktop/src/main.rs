@@ -14,6 +14,9 @@ fn main() {
     if let Some(code) = scan_helper() {
         std::process::exit(code);
     }
+    if let Some(code) = clean_helper() {
+        std::process::exit(code);
+    }
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(run);
@@ -33,6 +36,32 @@ fn scan_helper() -> Option<i32> {
         Ok(()) => 0,
         Err(_) => 1,
     })
+}
+
+/// `--clean-worker <job.json> <out.json>`: run the admin-only rules the
+/// unelevated scan found, with the guards the parent computed.
+/// `--clean-wipe <root> <out>`: overwrite the free space of one volume.
+fn clean_helper() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(index) = args.iter().position(|arg| arg == "--clean-worker") {
+        let (Some(job), Some(out)) = (args.get(index + 1), args.get(index + 2)) else {
+            return Some(1);
+        };
+        let ok = dfe_vfs::clean::run_worker_job(
+            std::path::Path::new(job),
+            std::path::Path::new(out),
+        )
+        .is_ok();
+        return Some(if ok { 0 } else { 1 });
+    }
+    if let Some(index) = args.iter().position(|arg| arg == "--clean-wipe") {
+        let (Some(root), Some(out)) = (args.get(index + 1), args.get(index + 2)) else {
+            return Some(1);
+        };
+        let ok = dfe_vfs::clean::wipe_free_space_worker(root, std::path::Path::new(out)).is_ok();
+        return Some(if ok { 0 } else { 1 });
+    }
+    None
 }
 
 fn run(cx: &mut App) {

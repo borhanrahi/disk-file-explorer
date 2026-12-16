@@ -6,6 +6,7 @@
 
 pub mod apps;
 pub mod cache;
+pub mod clean;
 pub mod processes;
 pub mod cleanup;
 pub mod drives;

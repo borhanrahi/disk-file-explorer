@@ -1,0 +1,606 @@
+[
+  {
+    "id": "temp-user",
+    "name": "User temporary files",
+    "category": "system",
+    "description": "%TEMP% contents left by apps",
+    "safe": true,
+    "requires": ["%TEMP%"],
+    "actions": [{ "type": "delete", "paths": ["%TEMP%/*"] }]
+  },
+  {
+    "id": "temp-windows",
+    "name": "Windows temporary files",
+    "category": "system",
+    "description": "System-wide temp folder",
+    "safe": true,
+    "requires": ["%WINDIR%/Temp"],
+    "actions": [{ "type": "delete", "paths": ["%WINDIR%/Temp/*"] }]
+  },
+  {
+    "id": "prefetch",
+    "name": "Prefetch data",
+    "category": "system",
+    "description": "Windows program launch traces",
+    "safe": false,
+    "requires": ["%WINDIR%/Prefetch"],
+    "actions": [{ "type": "delete", "paths": ["%WINDIR%/Prefetch/*"] }]
+  },
+  {
+    "id": "update-downloads",
+    "name": "Windows Update downloads",
+    "category": "system",
+    "description": "Downloaded update packages waiting to install",
+    "safe": false,
+    "requires": ["%WINDIR%/SoftwareDistribution/Download"],
+    "actions": [{ "type": "delete", "paths": ["%WINDIR%/SoftwareDistribution/Download/*"] }]
+  },
+  {
+    "id": "crash-dumps",
+    "name": "Application crash dumps",
+    "category": "system",
+    "description": "Crash dumps left by failed programs",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/CrashDumps"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/CrashDumps/*"] }]
+  },
+  {
+    "id": "wer-reports",
+    "name": "Error reporting queue",
+    "category": "system",
+    "description": "Queued and archived Windows Error Reports",
+    "safe": true,
+    "requires": [
+      "%PROGRAMDATA%/Microsoft/Windows/WER/ReportQueue",
+      "%PROGRAMDATA%/Microsoft/Windows/WER/ReportArchive"
+    ],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%PROGRAMDATA%/Microsoft/Windows/WER/ReportQueue/*",
+          "%PROGRAMDATA%/Microsoft/Windows/WER/ReportArchive/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "thumbnail-cache",
+    "name": "Thumbnail cache",
+    "category": "system",
+    "description": "Explorer thumbnail database (rebuilds itself)",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Microsoft/Windows/Explorer"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": ["%LOCALAPPDATA%/Microsoft/Windows/Explorer/thumbcache_*.db"]
+      }
+    ]
+  },
+  {
+    "id": "icon-cache",
+    "name": "Icon cache",
+    "category": "system",
+    "description": "Explorer icon database (rebuilds itself)",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Microsoft/Windows/Explorer"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": ["%LOCALAPPDATA%/Microsoft/Windows/Explorer/iconcache_*.db"]
+      }
+    ]
+  },
+  {
+    "id": "d3d-shader-cache",
+    "name": "Direct3D shader cache",
+    "category": "system",
+    "description": "Compiled GPU shaders (rebuilt on demand)",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/D3DSCache"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/D3DSCache/*"] }]
+  },
+  {
+    "id": "windows-logs",
+    "name": "Windows component logs",
+    "category": "system",
+    "description": "CBS servicing logs",
+    "safe": false,
+    "requires": ["%WINDIR%/Logs/CBS"],
+    "actions": [{ "type": "delete", "paths": ["%WINDIR%/Logs/CBS/*"] }]
+  },
+  {
+    "id": "dns-cache",
+    "name": "DNS resolver cache",
+    "category": "system",
+    "description": "Flush cached DNS lookups",
+    "safe": true,
+    "requires": [],
+    "actions": [{ "type": "shell", "command": "ipconfig /flushdns" }]
+  },
+  {
+    "id": "recent-docs",
+    "name": "Recent documents",
+    "category": "traces",
+    "description": "Recently opened files list",
+    "safe": true,
+    "requires": ["%APPDATA%/Microsoft/Windows/Recent"],
+    "actions": [
+      { "type": "delete", "paths": ["%APPDATA%/Microsoft/Windows/Recent/*"] }
+    ]
+  },
+  {
+    "id": "jump-lists",
+    "name": "Jump lists",
+    "category": "traces",
+    "description": "Taskbar and Start pinned recent items",
+    "safe": false,
+    "requires": ["%APPDATA%/Microsoft/Windows/Recent"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%APPDATA%/Microsoft/Windows/Recent/AutomaticDestinations/*",
+          "%APPDATA%/Microsoft/Windows/Recent/CustomDestinations/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "run-mru",
+    "name": "Run dialog history",
+    "category": "traces",
+    "description": "Commands typed into the Run box",
+    "safe": false,
+    "requires": ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU"],
+    "actions": [
+      {
+        "type": "winreg",
+        "keys": ["HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU"]
+      }
+    ]
+  },
+  {
+    "id": "teams-cache",
+    "name": "Microsoft Teams cache",
+    "category": "apps",
+    "description": "Classic Teams web cache",
+    "safe": true,
+    "requires": ["%APPDATA%/Microsoft/Teams"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%APPDATA%/Microsoft/Teams/Cache/*",
+          "%APPDATA%/Microsoft/Teams/Code Cache/*",
+          "%APPDATA%/Microsoft/Teams/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "discord-cache",
+    "name": "Discord cache",
+    "category": "apps",
+    "description": "Discord renderer and GPU caches",
+    "safe": true,
+    "requires": ["%APPDATA%/discord"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%APPDATA%/discord/Cache/*",
+          "%APPDATA%/discord/Code Cache/*",
+          "%APPDATA%/discord/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "slack-cache",
+    "name": "Slack cache",
+    "category": "apps",
+    "description": "Slack renderer and GPU caches",
+    "safe": true,
+    "requires": ["%APPDATA%/Slack"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%APPDATA%/Slack/Cache/*",
+          "%APPDATA%/Slack/Code Cache/*",
+          "%APPDATA%/Slack/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "spotify-cache",
+    "name": "Spotify cache",
+    "category": "apps",
+    "description": "Cached album art and audio chunks",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Spotify"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/Spotify/Storage/*"] }]
+  },
+  {
+    "id": "zoom-logs",
+    "name": "Zoom logs",
+    "category": "apps",
+    "description": "Zoom meeting and client logs",
+    "safe": true,
+    "requires": ["%APPDATA%/Zoom"],
+    "actions": [{ "type": "delete", "paths": ["%APPDATA%/Zoom/logs/*"] }]
+  },
+  {
+    "id": "steam-htmlcache",
+    "name": "Steam web cache",
+    "category": "apps",
+    "description": "Steam store and community browser cache",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Steam/htmlcache"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/Steam/htmlcache/*"] }]
+  },
+  {
+    "id": "epic-webcache",
+    "name": "Epic Games Launcher web cache",
+    "category": "apps",
+    "description": "Epic Launcher storefront cache",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/EpicGamesLauncher/Saved/webcache"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": ["%LOCALAPPDATA%/EpicGamesLauncher/Saved/webcache/*"]
+      }
+    ]
+  },
+  {
+    "id": "vscode-cache",
+    "name": "VS Code cache",
+    "category": "apps",
+    "description": "Visual Studio Code renderer caches",
+    "safe": true,
+    "requires": ["%APPDATA%/Code"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%APPDATA%/Code/Cache/*",
+          "%APPDATA%/Code/CachedData/*",
+          "%APPDATA%/Code/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "vscode-logs",
+    "name": "VS Code logs",
+    "category": "apps",
+    "description": "Visual Studio Code session logs",
+    "safe": true,
+    "requires": ["%APPDATA%/Code/logs"],
+    "actions": [{ "type": "delete", "paths": ["%APPDATA%/Code/logs/*"] }]
+  },
+  {
+    "id": "chrome-cache",
+    "name": "Chrome cache",
+    "category": "browsers",
+    "description": "Cached pages, scripts and images",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Google/Chrome/User Data"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%LOCALAPPDATA%/Google/Chrome/User Data/*/Cache/*",
+          "%LOCALAPPDATA%/Google/Chrome/User Data/*/Code Cache/*",
+          "%LOCALAPPDATA%/Google/Chrome/User Data/*/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "chrome-cookies",
+    "name": "Chrome cookies",
+    "category": "browsers",
+    "description": "Signs you out of websites",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/Google/Chrome/User Data"],
+    "actions": [
+      {
+        "type": "cookie",
+        "paths": ["%LOCALAPPDATA%/Google/Chrome/User Data/*/Network/Cookies"]
+      }
+    ]
+  },
+  {
+    "id": "chrome-history",
+    "name": "Chrome history",
+    "category": "browsers",
+    "description": "Browsing and download history",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/Google/Chrome/User Data"],
+    "actions": [
+      {
+        "type": "chrome.history",
+        "paths": ["%LOCALAPPDATA%/Google/Chrome/User Data/*/History"]
+      }
+    ]
+  },
+  {
+    "id": "chrome-autofill",
+    "name": "Chrome saved form entries",
+    "category": "browsers",
+    "description": "Autofill addresses and form history",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/Google/Chrome/User Data"],
+    "actions": [
+      {
+        "type": "chrome.autofill",
+        "paths": ["%LOCALAPPDATA%/Google/Chrome/User Data/*/Web Data"]
+      }
+    ]
+  },
+  {
+    "id": "chrome-keywords",
+    "name": "Chrome search keywords",
+    "category": "browsers",
+    "description": "Custom search engine entries",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/Google/Chrome/User Data"],
+    "actions": [
+      {
+        "type": "chrome.keywords",
+        "paths": ["%LOCALAPPDATA%/Google/Chrome/User Data/*/Web Data"]
+      }
+    ]
+  },
+  {
+    "id": "edge-cache",
+    "name": "Edge cache",
+    "category": "browsers",
+    "description": "Cached pages, scripts and images",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Microsoft/Edge/User Data"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%LOCALAPPDATA%/Microsoft/Edge/User Data/*/Cache/*",
+          "%LOCALAPPDATA%/Microsoft/Edge/User Data/*/Code Cache/*",
+          "%LOCALAPPDATA%/Microsoft/Edge/User Data/*/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "edge-cookies",
+    "name": "Edge cookies",
+    "category": "browsers",
+    "description": "Signs you out of websites",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/Microsoft/Edge/User Data"],
+    "actions": [
+      {
+        "type": "cookie",
+        "paths": ["%LOCALAPPDATA%/Microsoft/Edge/User Data/*/Network/Cookies"]
+      }
+    ]
+  },
+  {
+    "id": "edge-history",
+    "name": "Edge history",
+    "category": "browsers",
+    "description": "Browsing and download history",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/Microsoft/Edge/User Data"],
+    "actions": [
+      {
+        "type": "chrome.history",
+        "paths": ["%LOCALAPPDATA%/Microsoft/Edge/User Data/*/History"]
+      }
+    ]
+  },
+  {
+    "id": "brave-cache",
+    "name": "Brave cache",
+    "category": "browsers",
+    "description": "Cached pages, scripts and images",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": [
+          "%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data/*/Cache/*",
+          "%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data/*/Code Cache/*",
+          "%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data/*/GPUCache/*"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "brave-cookies",
+    "name": "Brave cookies",
+    "category": "browsers",
+    "description": "Signs you out of websites",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data"],
+    "actions": [
+      {
+        "type": "cookie",
+        "paths": [
+          "%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data/*/Network/Cookies"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "brave-history",
+    "name": "Brave history",
+    "category": "browsers",
+    "description": "Browsing and download history",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data"],
+    "actions": [
+      {
+        "type": "chrome.history",
+        "paths": ["%LOCALAPPDATA%/BraveSoftware/Brave-Browser/User Data/*/History"]
+      }
+    ]
+  },
+  {
+    "id": "firefox-cache",
+    "name": "Firefox cache",
+    "category": "browsers",
+    "description": "Cached pages, scripts and images",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Mozilla/Firefox/Profiles"],
+    "actions": [
+      {
+        "type": "delete",
+        "paths": ["%LOCALAPPDATA%/Mozilla/Firefox/Profiles/*/cache2/*"]
+      }
+    ]
+  },
+  {
+    "id": "firefox-cookies",
+    "name": "Firefox cookies",
+    "category": "browsers",
+    "description": "Signs you out of websites",
+    "safe": false,
+    "requires": ["%APPDATA%/Mozilla/Firefox/Profiles"],
+    "actions": [
+      {
+        "type": "cookie",
+        "paths": ["%APPDATA%/Mozilla/Firefox/Profiles/*/cookies.sqlite"]
+      }
+    ]
+  },
+  {
+    "id": "firefox-history",
+    "name": "Firefox history",
+    "category": "browsers",
+    "description": "Browsing and download history",
+    "safe": false,
+    "requires": ["%APPDATA%/Mozilla/Firefox/Profiles"],
+    "actions": [
+      {
+        "type": "mozilla.url.history",
+        "paths": ["%APPDATA%/Mozilla/Firefox/Profiles/*/places.sqlite"]
+      }
+    ]
+  },
+  {
+    "id": "firefox-favicons",
+    "name": "Firefox favicons",
+    "category": "browsers",
+    "description": "Cached site icons",
+    "safe": false,
+    "requires": ["%APPDATA%/Mozilla/Firefox/Profiles"],
+    "actions": [
+      {
+        "type": "mozilla.favicons",
+        "paths": ["%APPDATA%/Mozilla/Firefox/Profiles/*/places.sqlite"]
+      }
+    ]
+  },
+  {
+    "id": "firefox-vacuum",
+    "name": "Firefox database vacuum",
+    "category": "browsers",
+    "description": "Compact the places database after history cleanup",
+    "safe": true,
+    "requires": ["%APPDATA%/Mozilla/Firefox/Profiles"],
+    "actions": [
+      {
+        "type": "sqlite.vacuum",
+        "paths": ["%APPDATA%/Mozilla/Firefox/Profiles/*/places.sqlite"]
+      }
+    ]
+  },
+  {
+    "id": "cargo-cache",
+    "name": "Cargo registry cache",
+    "category": "dev",
+    "description": "Downloaded crate archives",
+    "safe": true,
+    "requires": ["%USERPROFILE%/.cargo/registry/cache"],
+    "actions": [
+      { "type": "delete", "paths": ["%USERPROFILE%/.cargo/registry/cache/*"] }
+    ]
+  },
+  {
+    "id": "cargo-git-checkouts",
+    "name": "Cargo git checkouts",
+    "category": "dev",
+    "description": "Checked-out git dependencies",
+    "safe": true,
+    "requires": ["%USERPROFILE%/.cargo/git/checkouts"],
+    "actions": [
+      { "type": "delete", "paths": ["%USERPROFILE%/.cargo/git/checkouts/*"] }
+    ]
+  },
+  {
+    "id": "npm-cache",
+    "name": "npm cache",
+    "category": "dev",
+    "description": "npm content-addressable cache",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/npm-cache"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/npm-cache/_cacache/*"] }]
+  },
+  {
+    "id": "yarn-cache",
+    "name": "Yarn cache",
+    "category": "dev",
+    "description": "Downloaded Yarn packages",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/Yarn/Cache"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/Yarn/Cache/*"] }]
+  },
+  {
+    "id": "pip-cache",
+    "name": "pip cache",
+    "category": "dev",
+    "description": "Downloaded Python wheels",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/pip/Cache"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/pip/Cache/*"] }]
+  },
+  {
+    "id": "go-build-cache",
+    "name": "Go build cache",
+    "category": "dev",
+    "description": "Compiled Go packages",
+    "safe": true,
+    "requires": ["%LOCALAPPDATA%/go-build"],
+    "actions": [{ "type": "delete", "paths": ["%LOCALAPPDATA%/go-build/*"] }]
+  },
+  {
+    "id": "gradle-cache",
+    "name": "Gradle cache",
+    "category": "dev",
+    "description": "Downloaded Gradle artifacts",
+    "safe": true,
+    "requires": ["%USERPROFILE%/.gradle/caches"],
+    "actions": [{ "type": "delete", "paths": ["%USERPROFILE%/.gradle/caches/*"] }]
+  },
+  {
+    "id": "deepscan-temp-files",
+    "name": "Stray temporary files",
+    "category": "system",
+    "description": "Deep scan of AppData for leftover .tmp files",
+    "safe": false,
+    "requires": ["%LOCALAPPDATA%"],
+    "actions": [
+      {
+        "type": "deepscan",
+        "roots": ["%LOCALAPPDATA%"],
+        "names": ["*.tmp", "*.temp"]
+      }
+    ]
+  }
+]

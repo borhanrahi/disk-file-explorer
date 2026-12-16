@@ -7,10 +7,12 @@ description = "Virtual file system layer for Disk File Explorer"
 
 [dependencies]
 dfe-core.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 dirs = "6"
 rayon = "1"
+libsqlite3-sys = { version = "0.30", features = ["bundled"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101", features = [
