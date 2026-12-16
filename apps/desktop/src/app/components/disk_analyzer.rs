@@ -219,7 +219,12 @@ impl ExplorerApp {
                     "Read with administrator",
                     icons::SHIELD_ALERT,
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.elevate_scan(cx))),
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    if this.just_activated() {
+                        return;
+                    }
+                    this.elevate_scan(cx);
+                })),
             )
     }
 
@@ -334,7 +339,12 @@ impl ExplorerApp {
                                     icons::SHIELD_ALERT,
                                 )
                                 .on_click(cx.listener(
-                                    |this, _: &ClickEvent, _, cx| this.elevate_scan(cx),
+                                    |this, _: &ClickEvent, _, cx| {
+                                        if this.just_activated() {
+                                            return;
+                                        }
+                                        this.elevate_scan(cx);
+                                    },
                                 )),
                             ),
                     ),
@@ -850,7 +860,7 @@ impl ExplorerApp {
                         cx.listener(move |this, _: &ClickEvent, _window, cx| {
                             // A click that started on the admin offer must not
                             // finish on a row that moved under the pointer.
-                            if this.elevated_read {
+                            if this.elevated_read || this.just_activated() {
                                 return;
                             }
                             this.scan_open = false;
@@ -1196,7 +1206,7 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 )
                 .on_click(
                     cx.listener(move |this, _: &ClickEvent, _window, cx| {
-                        if this.elevated_read {
+                        if this.elevated_read || this.just_activated() {
                             return;
                         }
                         let parent = std::path::Path::new(&path)

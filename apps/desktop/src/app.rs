@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dfe_core::{
     DriveInfo, EntryInfo, EntryKind, InstallScope, InstalledApp,
@@ -10,7 +10,7 @@ use dfe_core::{
 };
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ParentElement,
-    Render, ScrollStrategy, StatefulInteractiveElement, Styled, Task, UniformListScrollHandle,
+    Render, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription, Task, UniformListScrollHandle,
     Window, deferred, div, millis, prelude::*, px, rgb,
     rgba,
 };
@@ -344,6 +344,10 @@ pub struct ExplorerApp {
     elevate_asked: bool,
     /// True from the moment an elevated read starts until its result lands.
     elevated_read: bool,
+    /// When this window last became active; a click that only focuses the
+    /// window must not also press whatever sat under the pointer.
+    activated_at: Instant,
+    _activation: Option<Subscription>,
     elevate_task: Option<Task<()>>,
     watch_task: Option<Task<()>>,
     snapshot: Option<Snapshot>,
@@ -465,6 +469,8 @@ impl ExplorerApp {
             elevate_prompt: false,
             elevate_asked: false,
             elevated_read: false,
+            activated_at: Instant::now(),
+            _activation: None,
             elevate_task: None,
             watch_task: None,
             snapshot: None,
@@ -477,6 +483,11 @@ impl ExplorerApp {
             notice_task: None,
         };
         app.start_watcher(cx);
+        app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
+            if window.is_window_active() {
+                this.activated_at = Instant::now();
+            }
+        }));
         // Relaunched with elevation: land back on the page that asked for it.
         if junk_cleaner {
             app.open_junk_cleaner(cx);
@@ -1186,6 +1197,12 @@ impl ExplorerApp {
             })
             .ok();
         }));
+    }
+
+    /// True for the brief moment after this window gains focus. The click
+    /// that brings a window to the front must not also press a control.
+    pub(crate) fn just_activated(&self) -> bool {
+        self.activated_at.elapsed() < Duration::from_millis(350)
     }
 
     fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
