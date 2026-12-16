@@ -342,6 +342,8 @@ pub struct ExplorerApp {
     scan_cache: HashMap<String, ScanResult>,
     elevate_prompt: bool,
     elevate_asked: bool,
+    /// True from the moment an elevated read starts until its result lands.
+    elevated_read: bool,
     elevate_task: Option<Task<()>>,
     watch_task: Option<Task<()>>,
     snapshot: Option<Snapshot>,
@@ -462,6 +464,7 @@ impl ExplorerApp {
             scan_cache: HashMap::new(),
             elevate_prompt: false,
             elevate_asked: false,
+            elevated_read: false,
             elevate_task: None,
             watch_task: None,
             snapshot: None,

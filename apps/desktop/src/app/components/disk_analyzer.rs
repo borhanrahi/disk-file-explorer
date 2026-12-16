@@ -357,6 +357,7 @@ impl ExplorerApp {
             return;
         };
         self.elevate_prompt = false;
+        self.elevated_read = true;
         if self.scan.is_none() {
             self.scan_running = true;
         }
@@ -383,6 +384,7 @@ impl ExplorerApp {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.elevated_read = false;
                 match result {
                     Some(scan) => {
                         let cached_name = scan.root.path.clone();
@@ -844,9 +846,13 @@ impl ExplorerApp {
                     .gap_2()
                     .cursor_pointer()
                     .hover(|style| style.bg(rgba(theme::HOVER)))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
+                    .on_click(
+                        cx.listener(move |this, _: &ClickEvent, _window, cx| {
+                            // A click that started on the admin offer must not
+                            // finish on a row that moved under the pointer.
+                            if this.elevated_read {
+                                return;
+                            }
                             this.scan_open = false;
                             this.navigate(open_path.clone(), cx);
                             this.set_page(AppPage::Explorer, cx);
@@ -1188,9 +1194,11 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         cx.stop_propagation();
                     }),
                 )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, _: &MouseDownEvent, _window, cx| {
+                .on_click(
+                    cx.listener(move |this, _: &ClickEvent, _window, cx| {
+                        if this.elevated_read {
+                            return;
+                        }
                         let parent = std::path::Path::new(&path)
                             .parent()
                             .map(|parent| parent.to_string_lossy().to_string())
