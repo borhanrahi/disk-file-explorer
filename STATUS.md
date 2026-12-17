@@ -163,9 +163,11 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 
 ### Quick look
 
-- Text files (first 64 KB, with a truncation note) and folders render today with a metadata
-  card; binary files get a note instead of a preview.
-- Remaining: image previews, Markdown rendering, PDF, fonts, audio/video (needs the media engine).
+- `components/quick_look.rs` previews images (PNG, JPEG, GIF, WebP, AVIF, BMP, ICO) fitted to
+  the panel, Markdown (headings, lists, quotes, code fences, rules, links as text), and text or
+  code (first 64 KB with a truncation note). Folders get a folder note; binary files get a note
+  instead of a preview. The panel shows type, size, modified time and full path.
+- Remaining: PDF, fonts, audio/video (needs the media engine).
 
 ### Uninstaller remaining
 

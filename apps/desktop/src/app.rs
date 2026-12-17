@@ -227,6 +227,8 @@ enum ContextAction {
 #[derive(Clone)]
 enum QuickLookBody {
     Text(String),
+    Markdown(String),
+    Image,
     Folder,
     Binary,
     Error(String),
