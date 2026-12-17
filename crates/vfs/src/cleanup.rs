@@ -273,6 +273,10 @@ pub fn empty_recycle_bin() -> bool {
 }
 
 /// Files with identical content under `node`, biggest waste first.
+///
+/// Three passes keep the IO small: group by size (files with a unique size
+/// are never opened), hash the first 64 KB of each size group, and read the
+/// whole file only when the first block also matches.
 pub fn find_duplicates(node: &ScanNode) -> Vec<DuplicateGroup> {
     let mut files: Vec<(u64, &str)> = Vec::new();
     collect_files(node, &mut files);
@@ -286,14 +290,25 @@ pub fn find_duplicates(node: &ScanNode) -> Vec<DuplicateGroup> {
         while end < files.len() && files[end].0 == size {
             end += 1;
         }
-        if size > 0 && end - index > 1 {
-            let mut by_hash: HashMap<u64, Vec<String>> = HashMap::new();
+        if size > 0 && end - index > 1 && size <= MAX_HASH_BYTES {
+            let mut by_head: HashMap<u64, Vec<&str>> = HashMap::new();
             for (_, path) in &files[index..end] {
-                if let Some(hash) = hash_file(Path::new(path)) {
-                    by_hash.entry(hash).or_default().push(path.to_string());
+                if let Some(hash) = hash_head(Path::new(path), size) {
+                    by_head.entry(hash).or_default().push(path);
                 }
             }
-            for (_, paths) in by_hash {
+            let mut by_full: HashMap<u64, Vec<String>> = HashMap::new();
+            for (_, candidates) in by_head {
+                if candidates.len() < 2 {
+                    continue;
+                }
+                for path in candidates {
+                    if let Some(hash) = hash_file(Path::new(path)) {
+                        by_full.entry(hash).or_default().push(path.to_string());
+                    }
+                }
+            }
+            for (_, paths) in by_full {
                 if paths.len() > 1 {
                     groups.push(DuplicateGroup { size, paths });
                 }
@@ -357,23 +372,48 @@ fn collect_files<'a>(node: &'a ScanNode, out: &mut Vec<(u64, &'a str)>) {
     }
 }
 
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
+fn fnv_update(mut hash: u64, bytes: &[u8]) -> u64 {
+    for byte in bytes {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
+}
+
+/// Hash of the first 64 KB, enough to drop almost every false pair without
+/// reading the rest of the file.
+fn hash_head(path: &Path, size: u64) -> Option<u64> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut buffer = [0u8; 64 * 1024];
+    let want = usize::try_from(size.min(buffer.len() as u64)).ok()?;
+    let mut filled = 0;
+    while filled < want {
+        let read = file.read(&mut buffer[filled..want]).ok()?;
+        if read == 0 {
+            break;
+        }
+        filled += read;
+    }
+    Some(fnv_update(FNV_OFFSET, &buffer[..filled]))
+}
+
 fn hash_file(path: &Path) -> Option<u64> {
     let metadata = std::fs::metadata(path).ok()?;
     if metadata.len() > MAX_HASH_BYTES {
         return None;
     }
     let mut file = std::fs::File::open(path).ok()?;
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut hash = FNV_OFFSET;
     let mut buffer = [0u8; 64 * 1024];
     loop {
         let read = file.read(&mut buffer).ok()?;
         if read == 0 {
             break;
         }
-        for byte in &buffer[..read] {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        hash = fnv_update(hash, &buffer[..read]);
     }
     Some(hash)
 }

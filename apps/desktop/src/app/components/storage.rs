@@ -490,7 +490,7 @@ impl ExplorerApp {
                         .text_color(rgb(theme::FAINT))
                         .child(format!("{count} folders hold nothing")),
                 )
-                .children(folders.iter().take(5).map(|folder| {
+                .children(folders.iter().take(8).map(|folder| {
                     div()
                         .truncate()
                         .text_size(px(theme::FONT_TINY))
@@ -1064,8 +1064,14 @@ impl ExplorerApp {
                             format_bytes(wasted)
                         )),
                 );
-                for (index, group) in groups.iter().take(6).enumerate() {
+                for (index, group) in groups.iter().take(12).enumerate() {
                     card = card.child(duplicate_row(index, group, cx));
+                }
+                if groups.len() > 12 {
+                    card = card.child(note(&format!(
+                        "and {} more groups",
+                        groups.len() - 12
+                    )));
                 }
             }
         }
@@ -1206,7 +1212,7 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 .child("No files scanned."),
         );
     }
-    for (index, file) in scan.largest_files.iter().take(8).enumerate() {
+    for (index, file) in scan.largest_files.iter().take(10).enumerate() {
         let path = file.path.clone();
         card = card.child(
             div()
@@ -1285,7 +1291,7 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 .child("No files scanned."),
         );
     }
-    for (index, file) in scan.oldest_files.iter().take(8).enumerate() {
+    for (index, file) in scan.oldest_files.iter().take(10).enumerate() {
         let path = file.path.clone();
         card = card.child(
             div()
@@ -1343,26 +1349,79 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
 }
 
 fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
-    let mut user = 0u64;
-    let mut system = 0u64;
-    let mut recycle = 0u64;
-    let mut other = 0u64;
-    for child in &scan.root.children {
-        let size = child.size;
-        match child.name.to_ascii_lowercase().as_str() {
-            "$recycle.bin" => recycle = recycle.saturating_add(size),
-            "users" => user = user.saturating_add(size),
-            "windows" | "program files" | "program files (x86)" | "programdata"
-            | "system volume information" => system = system.saturating_add(size),
-            _ => other = other.saturating_add(size),
+    let mut categories: Vec<(&'static str, u64, u32)> = if dfe_vfs::is_drive_root(&scan.root.path) {
+        let mut user = 0u64;
+        let mut system = 0u64;
+        let mut recycle = 0u64;
+        let mut other = 0u64;
+        for child in &scan.root.children {
+            let size = child.size;
+            match child.name.to_ascii_lowercase().as_str() {
+                "$recycle.bin" => recycle = recycle.saturating_add(size),
+                "users" => user = user.saturating_add(size),
+                "windows" | "program files" | "program files (x86)" | "programdata"
+                | "system volume information" => system = system.saturating_add(size),
+                _ => other = other.saturating_add(size),
+            }
         }
-    }
-    vec![
-        ("User files", user, theme::ACCENT),
-        ("System & apps", system, theme::VIOLET),
-        ("Recycle bin", recycle, theme::EMERALD),
-        ("Other", other, theme::SLATE),
-    ]
+        vec![
+            ("User files", user, theme::ACCENT),
+            ("System & apps", system, theme::VIOLET),
+            ("Recycle bin", recycle, theme::EMERALD),
+            ("Other", other, theme::SLATE),
+        ]
+    } else {
+        // Inside a folder, group by what the files are instead of by folder.
+        let mut images = 0u64;
+        let mut videos = 0u64;
+        let mut audio = 0u64;
+        let mut documents = 0u64;
+        let mut archives = 0u64;
+        let mut code = 0u64;
+        let mut other = 0u64;
+        for child in &scan.root.children {
+            let size = child.size;
+            if child.is_dir {
+                other = other.saturating_add(size);
+                continue;
+            }
+            let extension = child
+                .name
+                .rsplit_once('.')
+                .map(|(_, extension)| extension.to_ascii_lowercase())
+                .unwrap_or_default();
+            let bucket = match extension.as_str() {
+                "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "ico" | "avif"
+                | "heic" | "tiff" | "tif" | "psd" => &mut images,
+                "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "m4v" | "flv" | "mpg"
+                | "mpeg" => &mut videos,
+                "mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac" | "wma" => {
+                    &mut audio
+                }
+                "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "md"
+                | "rtf" | "csv" | "odt" | "ods" => &mut documents,
+                "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "bz2" | "iso" | "cab" => {
+                    &mut archives
+                }
+                "exe" | "dll" | "msi" | "msix" | "appx" | "rs" | "js" | "ts" | "py"
+                | "cpp" | "c" | "h" | "java" | "cs" | "go" | "json" | "toml" | "yaml"
+                | "yml" | "html" | "css" | "sh" | "bat" | "cmd" => &mut code,
+                _ => &mut other,
+            };
+            *bucket = bucket.saturating_add(size);
+        }
+        vec![
+            ("Images", images, theme::ACCENT),
+            ("Videos", videos, theme::VIOLET),
+            ("Audio", audio, theme::EMERALD),
+            ("Documents", documents, theme::AMBER),
+            ("Archives", archives, theme::ROSE),
+            ("Apps & code", code, theme::SLATE),
+            ("Other", other, 0xeae3f8),
+        ]
+    };
+    categories.retain(|(_, size, _)| *size > 0);
+    categories
 }
 
 fn health_badge(label: String, background: u32, foreground: u32) -> Div {

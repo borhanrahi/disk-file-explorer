@@ -66,9 +66,11 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 ### Storage tools
 
 - `components/storage.rs`: drive cards with used/free bars (click opens the drive in the
-  file manager), space categories, duplicate finder (size grouping, full-content hash
-  up to 64 MB, Recycle-Bin delete of extra copies), large and old file lists, empty-folder
-  detection and removal, and the drive-health card.
+  file manager), space categories (drive-level buckets on a drive root, file-type buckets
+  inside a folder, each with its share), duplicate finder (size grouping, 64 KB head hash,
+  then full hash for files up to 64 MB; shows 12 groups and Recycle-Bin deletes extra
+  copies), large and old file lists (top 10 each), empty-folder detection and removal, and
+  the drive-health card.
 - Drive-health card shows what ships: unelevated `Get-PhysicalDisk` identity and Windows
   health verdict; unelevated NVMe SMART log page 0x02 (wear, temperature, power-on hours,
   available spare, power cycles, unsafe shutdowns, media errors, critical Warning badge);
