@@ -25,6 +25,17 @@ strip = true
 
 # The scanner is the hot path even in debug builds; optimize just these crates
 # so `cargo run` keeps fast compiles everywhere else and fast scans here.
+[profile.dev]
+# Debug builds stay quick to compile, but opt-level 0 makes the UI stack
+# (text shaping, layout, tessellation) crawl; one step up fixes the app's own
+# per-frame element building without giving that up.
+opt-level = 1
+
+[profile.dev.package."*"]
+# Dependencies do the real work every frame (gpui, parley, taffy, wgpu,
+# tiny-skia), so they get full optimization while workspace crates stay cheap.
+opt-level = 2
+
 [profile.dev.package.dfe-vfs]
 opt-level = 3
 
