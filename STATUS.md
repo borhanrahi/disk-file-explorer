@@ -306,3 +306,10 @@ Run them before calling a slice done. `cargo check --workspace` is the per-commi
 
 
 ----
+
+
+Quick preview has bug it one file oopend but previews for others apperd
+Quick  preview not proeprly woorking for big images pdf at all 
+Quick  preview need better quality  
+Quick  preview need zoom in out 
+Quick  preview need bigger preview size
