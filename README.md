@@ -31,7 +31,7 @@ previews/playback for basically anything you throw at it.
 | **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
 | **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
 | **Deep uninstaller** | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager with On/Off, game libraries (Steam/Epic/GOG), leftover scanner with confidence scoring, and Quarantine with Restore/Delete | ✅ shipping |
-| **Quick look** | Spacebar previews for images, Markdown, text and code (first 64 KB), plus type, size, modified time and path; PDF, fonts and audio/video remain | 🚧 partial |
+| **Quick look** | Spacebar previews for images, Markdown, and text or code (first 64 KB) with syntax colours, plus type, size, modified time and path; PDF, fonts and audio/video remain | 🚧 partial |
 | **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders | ⏳ planned |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
 | **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |

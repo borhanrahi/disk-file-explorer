@@ -1,9 +1,11 @@
 //! Space-bar quick look: text, Markdown and image previews plus a metadata strip.
 
+use std::ops::Range;
+
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, ObjectFit, ParentElement, Stateful, Styled,
-    div, img, prelude::*, px, relative, rgb, rgba,
+    AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, ObjectFit, ParentElement,
+    Stateful, Styled, StyledText, div, img, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{ExplorerApp, QuickLook, QuickLookBody};
@@ -13,6 +15,14 @@ use crate::{theme, ui};
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"];
 const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd"];
+const CODE_EXTENSIONS: &[&str] = &[
+    "rs", "py", "pyw", "js", "jsx", "mjs", "cjs", "ts", "tsx", "c", "h", "cc", "cpp",
+    "cxx", "hpp", "cs", "java", "kt", "kts", "go", "rb", "php", "swift", "m", "mm",
+    "lua", "sh", "bash", "zsh", "ps1", "bat", "cmd", "html", "htm", "css", "scss", "sass",
+    "less", "json", "jsonc", "toml", "yaml", "yml", "xml", "sql", "ini", "cfg", "conf",
+    "env", "svelte", "vue", "dart", "r", "pl", "hs", "ex", "exs", "zig", "nim", "gradle",
+    "cmake", "makefile", "dockerfile", "asm", "s", "vb", "groovy", "tf", "proto", "graphql",
+];
 
 impl ExplorerApp {
     pub(crate) fn open_quick_look(&mut self, cx: &mut Context<Self>) {
@@ -30,17 +40,13 @@ impl ExplorerApp {
         };
         let entry = look.entry.clone();
         let body: AnyElement = match &look.body {
-            QuickLookBody::Text(text) => scroll_body(
-                div()
-                    .id("quick-look-text")
-                    .font_family(theme::MONO_FONT)
-                    .text_size(px(theme::FONT_META))
-                    .line_height(relative(1.55))
-                    .text_color(rgb(theme::TEXT_SOFT))
-                    .whitespace_normal()
-                    .child(text.clone())
-                    .into_any_element(),
-            ),
+            QuickLookBody::Text(text) => {
+                let is_code = entry
+                    .extension
+                    .as_deref()
+                    .is_some_and(|extension| CODE_EXTENSIONS.contains(&extension));
+                quick_look_text_body(text, is_code)
+            }
             QuickLookBody::Markdown(text) => markdown_preview(text),
             QuickLookBody::Image => div()
                 .size_full()
@@ -198,6 +204,24 @@ fn scroll_body(body: AnyElement) -> AnyElement {
         .into_any_element()
 }
 
+/// Monospace body shared by text and code previews. Code gets a syntax colour
+/// pass; plain text stays as written.
+fn quick_look_text_body(text: &str, is_code: bool) -> AnyElement {
+    let mut body = div()
+        .id("quick-look-text")
+        .font_family(theme::MONO_FONT)
+        .text_size(px(theme::FONT_META))
+        .line_height(relative(1.55))
+        .text_color(rgb(theme::TEXT_SOFT))
+        .whitespace_normal();
+    body = if is_code {
+        body.child(StyledText::new(text.to_string()).with_highlights(highlight_code(text)))
+    } else {
+        body.child(text.to_string())
+    };
+    scroll_body(body.into_any_element())
+}
+
 fn quick_look_note(icon: &'static [u8], color: u32, title: &str, hint: &str) -> AnyElement {
     div()
         .size_full()
@@ -346,9 +370,9 @@ fn markdown_block(block: MdBlock) -> AnyElement {
             .border_color(rgba(theme::BORDER))
             .font_family(theme::MONO_FONT)
             .text_size(px(theme::FONT_META))
-            .text_color(rgb(theme::TEXT))
+            .text_color(rgb(theme::TEXT_SOFT))
             .whitespace_normal()
-            .child(code)
+            .child(StyledText::new(code.clone()).with_highlights(highlight_code(&code)))
             .into_any_element(),
         MdBlock::Quote(text) => div()
             .pl_3()
@@ -509,6 +533,131 @@ fn strip_inline(line: &str) -> String {
     out
 }
 
+// --- Syntax colouring -------------------------------------------------------
+// A light Atom One style palette tuned for the white preview panel.
+
+const COLOR_COMMENT: u32 = 0x83858c;
+const COLOR_KEYWORD: u32 = 0xa626a4;
+const COLOR_STRING: u32 = 0x50a14f;
+const COLOR_NUMBER: u32 = 0x986801;
+const COLOR_FUNCTION: u32 = 0x4078f2;
+const COLOR_TYPE: u32 = 0xc18401;
+
+const KEYWORDS: &[&str] = &[
+    "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait", "for", "in",
+    "while", "loop", "match", "if", "else", "return", "break", "continue", "const", "static",
+    "unsafe", "async", "await", "move", "ref", "where", "type", "crate", "super", "as", "dyn",
+    "extern", "def", "class", "import", "from", "try", "except", "finally", "with", "lambda",
+    "pass", "raise", "yield", "global", "nonlocal", "assert", "del", "and", "or", "not", "is",
+    "elif", "function", "var", "new", "this", "typeof", "instanceof", "switch", "case",
+    "default", "throw", "catch", "do", "void", "delete", "export", "extends", "implements",
+    "interface", "package", "private", "protected", "public", "final", "abstract", "synchronized",
+    "throws", "boolean", "byte", "char", "double", "float", "int", "long", "short", "string",
+    "bool", "true", "false", "null", "nil", "None", "True", "False", "func", "defer", "go",
+    "chan", "map", "range", "select", "then", "fi", "esac", "local", "echo", "done", "elif",
+    "foreach", "and", "or", "xor", "begin", "end", "require", "include", "eval", "lambda",
+    "SET", "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "CREATE", "TABLE", "JOIN",
+    "not", "in", "is", "None", "self",
+];
+
+fn token_style(color: u32) -> HighlightStyle {
+    HighlightStyle::from(rgb(color))
+}
+
+fn token_color(color: u32) -> Option<gpui::Hsla> {
+    HighlightStyle::from(rgb(color)).color
+}
+
+/// Tokenizes `text` and returns sorted, non-overlapping byte ranges with a
+/// colour each. Plain text is left out, so it keeps the inherited colour.
+fn highlight_code(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
+    let mut ranges = Vec::new();
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        let rest = &text[index..];
+        let byte = bytes[index];
+        // Line comments: `//` and `#` (but not Rust attributes or shebangs).
+        if rest.starts_with("//") || rest.starts_with("#") && !rest.starts_with("#[") && !rest.starts_with("#!") {
+            let end = rest.find('\n').map(|offset| index + offset).unwrap_or(bytes.len());
+            ranges.push((index..end, token_style(COLOR_COMMENT)));
+            index = end;
+            continue;
+        }
+        if rest.starts_with("/*") {
+            let end = rest[2..]
+                .find("*/")
+                .map(|offset| index + 2 + offset + 2)
+                .unwrap_or(bytes.len());
+            ranges.push((index..end, token_style(COLOR_COMMENT)));
+            index = end;
+            continue;
+        }
+        // String literals: "...", '...', `...` with backslash escapes.
+        if byte == b'"' || byte == b'\'' || byte == b'`' {
+            let quote = byte;
+            let mut cursor = index + 1;
+            let mut end = bytes.len();
+            while cursor < bytes.len() {
+                let current = bytes[cursor];
+                if current == b'\\' {
+                    cursor += 2;
+                    continue;
+                }
+                if current == quote {
+                    end = cursor + 1;
+                    break;
+                }
+                if current == b'\n' && quote != b'`' {
+                    end = cursor;
+                    break;
+                }
+                cursor += 1;
+            }
+            if end > index + 1 {
+                ranges.push((index..end, token_style(COLOR_STRING)));
+            }
+            index = end;
+            continue;
+        }
+        // Numbers: 42, 3.14, 0xff, 1_000.
+        if byte.is_ascii_digit() {
+            let mut end = index + 1;
+            while end < bytes.len()
+                && (bytes[end].is_ascii_alphanumeric()
+                    || bytes[end] == b'_'
+                    || bytes[end] == b'.' && end + 1 < bytes.len() && bytes[end + 1].is_ascii_digit())
+            {
+                end += 1;
+            }
+            ranges.push((index..end, token_style(COLOR_NUMBER)));
+            index = end;
+            continue;
+        }
+        // Identifiers: keywords, function calls and type names.
+        if byte.is_ascii_alphabetic() || byte == b'_' {
+            let mut end = index + 1;
+            while end < bytes.len() && (bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_') {
+                end += 1;
+            }
+            let word = &text[index..end];
+            let next = text[end..].trim_start().as_bytes().first().copied();
+            if KEYWORDS.contains(&word) {
+                ranges.push((index..end, token_style(COLOR_KEYWORD)));
+            } else if next == Some(b'(') {
+                ranges.push((index..end, token_style(COLOR_FUNCTION)));
+            } else if word.chars().next().is_some_and(|c| c.is_ascii_uppercase()) {
+                ranges.push((index..end, token_style(COLOR_TYPE)));
+            }
+            index = end;
+            continue;
+        }
+        // Step over one character (multi-byte safe).
+        index += rest.chars().next().map(char::len_utf8).unwrap_or(1);
+    }
+    ranges
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,6 +690,51 @@ mod tests {
             "see docs (https://example.com)"
         );
         assert_eq!(strip_inline("![alt](pic.png) done"), " done");
+    }
+
+    #[test]
+    fn code_colors_keywords_functions_strings_and_comments() {
+        let source = "fn main() {\n    let s = \"hi\"; // note\n}";
+        let ranges = highlight_code(source);
+        let color_at = |needle: &str| {
+            let start = source.find(needle).unwrap();
+            let range = ranges
+                .iter()
+                .find(|(range, _)| range.start == start && range.end >= start + needle.len())
+                .unwrap_or_else(|| panic!("no range for {needle}"));
+            range.1.color
+        };
+        assert_eq!(color_at("fn"), token_color(COLOR_KEYWORD));
+        assert_eq!(color_at("main"), token_color(COLOR_FUNCTION));
+        assert_eq!(color_at("\"hi\""), token_color(COLOR_STRING));
+        assert_eq!(color_at("// note"), token_color(COLOR_COMMENT));
+        // Ranges are sorted and never overlap.
+        for pair in ranges.windows(2) {
+            assert!(pair[0].0.end <= pair[1].0.start);
+        }
+    }
+
+    #[test]
+    fn code_leaves_rust_attributes_and_plain_words_alone() {
+        let source = "#[derive(Clone)]\nString name = value;";
+        let ranges = highlight_code(source);
+        assert!(!ranges.iter().any(|(range, _)| range.start == 0));
+        let string_start = source.find("String").unwrap();
+        assert!(ranges.iter().any(|(range, style)| {
+            range.start == string_start && style.color == token_color(COLOR_TYPE)
+        }));
+        let value_start = source.find("value").unwrap();
+        assert!(!ranges.iter().any(|(range, _)| range.start == value_start));
+    }
+
+    #[test]
+    fn code_handles_unicode_without_breaking_ranges() {
+        let source = "let label = \"héllo wörld\";\n";
+        let ranges = highlight_code(source);
+        for (range, _) in &ranges {
+            assert!(source.is_char_boundary(range.start));
+            assert!(source.is_char_boundary(range.end));
+        }
     }
 
     #[test]
