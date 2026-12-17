@@ -472,6 +472,7 @@ mod tests {
 
         assert_eq!(decoded.total, result.total);
         assert_eq!(decoded.files, result.files);
+        assert_eq!(decoded.root.dirs, result.root.dirs);
         assert_eq!(decoded.root.children.len(), result.root.children.len());
         let nested_node = decoded
             .root
@@ -496,6 +497,25 @@ mod tests {
     fn garbage_is_rejected() {
         assert!(decode("not a cache").is_none());
         assert!(decode("dfe-scan-cache\t1\nroot\tC:\nnode\t0\t1\t1\t0\ta\n").is_some());
+    }
+
+    #[test]
+    fn an_old_cache_without_folder_counts_is_rebuilt() {
+        // A cache written before `dirs` and `modified` existed: the line ends
+        // at the name, and the descendant folder count has to come back from
+        // the visible children.
+        let text = "dfe-scan-cache\t1\nroot\tC:\n\
+                    node\t0\t15\t0\t1\tC:\n\
+                    node\t0\t10\t0\t1\told\n\
+                    node\t1\t10\t0\t1\tinner\n\
+                    node\t2\t5\t1\t0\tfile.txt\n";
+        let decoded = decode(text).unwrap();
+        let old = &decoded.root.children[0];
+        assert_eq!(old.name, "old");
+        assert_eq!(old.dirs, 1);
+        assert_eq!(old.children[0].dirs, 0);
+        assert_eq!(old.modified, 0);
+        assert_eq!(decoded.root.dirs, 2);
     }
 
     #[test]

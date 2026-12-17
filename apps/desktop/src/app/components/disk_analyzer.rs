@@ -1,5 +1,7 @@
-//! Disk analyzer page: scan metrics, folder table, extension breakdown, and the
-//! treemap / sunburst / largest-files visualizations.
+//! Disk analyzer page: scan metrics, the expandable folder tree, extension
+//! breakdown, and the treemap / sunburst / largest-files visualizations.
+
+use std::collections::HashSet;
 
 use dfe_vfs::snapshot::{self, FolderDelta};
 use dfe_vfs::{ScanNode, ScanResult};
@@ -9,9 +11,9 @@ use gpui::{
     point, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AnalyzerView, AppPage, ContextMenuState, ExplorerApp, same_path};
+use crate::app::{AnalyzerView, AppPage, ContextMenuState, ExplorerApp, TreeSort, same_path};
 use crate::icons;
-use crate::state::format_bytes;
+use crate::state::{format_bytes, format_date};
 use crate::{theme, ui};
 
 /// Pastel surfaces shared by the treemap, the sunburst and the extension pills.
@@ -23,6 +25,24 @@ const PALETTE: [u32; 6] = [
     0xeae3f8,
     0xffe3d4,
 ];
+
+/// Indent added per tree level.
+const TREE_INDENT: f32 = 16.;
+/// Width of the expand/collapse chevron slot.
+const TREE_TOGGLE: f32 = 16.;
+/// Folder children rendered under one folder before the rest are omitted.
+const TREE_CHILD_CAP: usize = 100;
+/// Hard ceiling on rendered rows so a fully expanded drive cannot freeze the page.
+const TREE_ROW_CAP: usize = 1500;
+/// Nodes the filter may visit before it gives up on a huge tree.
+const TREE_FILTER_VISIT_CAP: usize = 400_000;
+const COL_PERCENT: f32 = 52.;
+const COL_SIZE: f32 = 82.;
+const COL_ALLOCATED: f32 = 82.;
+const COL_ITEMS: f32 = 52.;
+const COL_FILES: f32 = 52.;
+const COL_FOLDERS: f32 = 52.;
+const COL_MODIFIED: f32 = 112.;
 
 impl ExplorerApp {
     pub(crate) fn open_disk_analyzer(&mut self, cx: &mut Context<Self>) {
@@ -68,8 +88,13 @@ impl ExplorerApp {
                 &detail,
                 theme::ACCENT_SOFT,
             )
-        } else if let Some(scan) = self.scan.clone() {
-            self.analyzer_body(&scan, cx)
+        } else if let Some(scan) = self.scan.take() {
+            // Render against a local tree so no borrow of `self` is held, then
+            // put it back. Cloning a drive-sized scan on every frame is what
+            // made expanding a folder sluggish.
+            let body = self.analyzer_body(&scan, cx);
+            self.scan = Some(scan);
+            body
         } else {
             div()
                 .size_full()
@@ -131,7 +156,7 @@ impl ExplorerApp {
                     .flex()
                     .gap_3()
                     .items_start()
-                    .child(div().flex_1().min_w_0().child(self.folder_table(scan, cx)))
+                    .child(div().flex_1().min_w_0().child(self.folder_tree(scan, cx)))
                     .child(
                         div()
                             .w(px(280.))
@@ -799,12 +824,45 @@ impl ExplorerApp {
             .child(pill(2, "Largest files", AnalyzerView::Largest, current, cx))
     }
 
-    fn folder_table(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> Div {
-        let mut folders = Vec::new();
-        collect_folders(&scan.root, &mut folders);
-        folders.sort_by(|a, b| b.size.cmp(&a.size));
-        folders.truncate(8);
+    fn folder_tree(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> Div {
         let total = scan.total.max(1);
+        let sort = self.tree_sort;
+        let desc = self.tree_sort_desc;
+        let filter = self.tree_filter.trim().to_lowercase();
+        let filtering = !filter.is_empty();
+        let rows = if filtering {
+            filtered_tree_rows(&scan.root, &filter, sort, desc)
+        } else {
+            let mut rows = Vec::new();
+            push_tree_rows(&scan.root, 0, &self.tree_expanded, sort, desc, &mut rows);
+            if rows.len() >= TREE_ROW_CAP {
+                rows.push(TreeRow::Note {
+                    depth: 0,
+                    text: "Tree stopped here - filter to narrow it".to_string(),
+                });
+            }
+            rows
+        };
+
+        let filter_field = self.tree_filter_field(cx);
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .h(px(22.))
+            .px_2()
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .child(div().w(px(TREE_TOGGLE)).flex_none())
+            .child(div().w(px(14.)).flex_none())
+            .child(self.tree_column_header("tree-head-folder", "FOLDER", None, Some(TreeSort::Name), sort, desc, cx))
+            .child(self.tree_column_header("tree-head-percent", "%", Some(COL_PERCENT), None, sort, desc, cx))
+            .child(self.tree_column_header("tree-head-size", "SIZE", Some(COL_SIZE), Some(TreeSort::Size), sort, desc, cx))
+            .child(self.tree_column_header("tree-head-allocated", "ALLOCATED", Some(COL_ALLOCATED), Some(TreeSort::Allocated), sort, desc, cx))
+            .child(self.tree_column_header("tree-head-items", "ITEMS", Some(COL_ITEMS), Some(TreeSort::Items), sort, desc, cx))
+            .child(self.tree_column_header("tree-head-files", "FILES", Some(COL_FILES), Some(TreeSort::Files), sort, desc, cx))
+            .child(self.tree_column_header("tree-head-folders", "FOLDERS", Some(COL_FOLDERS), Some(TreeSort::Folders), sort, desc, cx))
+            .child(self.tree_column_header("tree-head-modified", "MODIFIED", Some(COL_MODIFIED), Some(TreeSort::Modified), sort, desc, cx));
 
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
@@ -812,52 +870,116 @@ impl ExplorerApp {
             .p_3()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_2()
             .child(
                 div()
                     .flex()
                     .items_center()
+                    .justify_between()
                     .gap_2()
-                    .px_2()
-                    .pb_1()
-                    .text_size(px(theme::FONT_TINY))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::FAINT))
-                    .child(div().flex_1().min_w_0().child("FOLDER"))
-                    .child(div().w(px(150.)).child("% OF DRIVE"))
-                    .child(div().w(px(90.)).text_right().child("SIZE"))
-                    .child(div().w(px(70.)).text_right().child("FILES")),
-            );
+                    .pl_2()
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_LABEL))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::FAINT))
+                            .child("FOLDERS"),
+                    )
+                    .child(filter_field),
+            )
+            .child(header);
 
-        if folders.is_empty() {
+        if rows.is_empty() {
             card = card.child(
                 div()
                     .px_2()
                     .py_3()
                     .text_size(px(theme::FONT_UI))
                     .text_color(rgb(theme::FAINT))
-                    .child("No subfolders here."),
+                    .child(if filtering {
+                        "No folder matches the filter."
+                    } else {
+                        "No subfolders here."
+                    }),
             );
         }
 
-        for (index, folder) in folders.into_iter().enumerate() {
-            let percent = folder.size as f32 / total as f32;
-            let color = PALETTE[index % PALETTE.len()];
-            let open_path = folder.path.clone();
-            let menu_path = folder.path.clone();
-            card = card.child(
-                div()
-                    .id(("analyzer-folder", index))
-                    .h(px(34.))
-                    .px_2()
-                    .rounded(px(theme::RADIUS_SM))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
-                    .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _window, cx| {
+        for (index, row) in rows.iter().enumerate() {
+            card = card.child(match row {
+                TreeRow::Folder {
+                    node,
+                    depth,
+                    expanded,
+                    has_children,
+                } => {
+                    let open_path = node.path.clone();
+                    let menu_path = node.path.clone();
+                    let toggle_path = node.path.clone();
+                    let percent = node.size as f32 / total as f32;
+                    let items = if node.omitted > 0 {
+                        format!("{}+", node.children.len())
+                    } else {
+                        node.children.len().to_string()
+                    };
+                    let allocated = if node.allocated > 0 {
+                        format_bytes(node.allocated)
+                    } else {
+                        "\u{2013}".to_string()
+                    };
+                    let modified = if node.modified > 0 {
+                        format_date(Some(node.modified.saturating_mul(1000)))
+                    } else {
+                        "\u{2013}".to_string()
+                    };
+                    let toggle = if *has_children {
+                        div()
+                            .id(("analyzer-tree-toggle", index))
+                            .size(px(TREE_TOGGLE))
+                            .flex_none()
+                            .rounded(px(4.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(!filtering, |button| {
+                                button
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                        if this.just_activated() {
+                                            return;
+                                        }
+                                        if !this.tree_expanded.remove(&toggle_path) {
+                                            this.tree_expanded.insert(toggle_path.clone());
+                                        }
+                                        cx.notify();
+                                        cx.stop_propagation();
+                                    }))
+                            })
+                            .child(icons::icon(
+                                if *expanded {
+                                    icons::CHEVRON_DOWN
+                                } else {
+                                    icons::CHEVRON_RIGHT
+                                },
+                                10.,
+                                theme::MUTED,
+                            ))
+                            .into_any_element()
+                    } else {
+                        div().size(px(TREE_TOGGLE)).flex_none().into_any_element()
+                    };
+                    div()
+                        .id(("analyzer-tree-row", index))
+                        .h(px(30.))
+                        .pl(px(8. + *depth as f32 * TREE_INDENT))
+                        .pr_2()
+                        .rounded(px(theme::RADIUS_XS))
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
                             // A click that started on the admin offer must not
                             // finish on a row that moved under the pointer.
                             if this.elevated_read || this.just_activated() {
@@ -866,75 +988,359 @@ impl ExplorerApp {
                             this.scan_open = false;
                             this.navigate(open_path.clone(), cx);
                             this.set_page(AppPage::Explorer, cx);
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
-                            this.show_menu_for(menu_path.clone(), event, cx);
-                            cx.stop_propagation();
-                        }),
-                    )
-                    .child(icons::icon(icons::FOLDER, 14., theme::AMBER))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
-                            .child(folder.path.clone()),
-                    )
-                    .child(
-                        div()
-                            .w(px(150.))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .w(px(84.))
-                                    .h(px(6.))
-                                    .rounded_full()
-                                    .overflow_hidden()
-                                    .bg(rgba(theme::TRACK))
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .rounded_full()
-                                            .bg(rgb(if index == 0 { theme::ACCENT } else { color }))
-                                            .w(relative(percent)),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .font_features(ui::tnum())
-                                    .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::MUTED))
-                                    .child(format!("{:.1}%", percent * 100.)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .w(px(90.))
-                            .text_right()
-                            .font_features(ui::tnum())
-                            .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT))
-                            .child(format_bytes(folder.size)),
-                    )
-                    .child(
-                        div()
-                            .w(px(70.))
-                            .text_right()
-                            .font_features(ui::tnum())
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
-                            .child(folder.files.to_string()),
-                    ),
-            );
+                        }))
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
+                                this.show_menu_for(menu_path.clone(), event, cx);
+                                cx.stop_propagation();
+                            }),
+                        )
+                        .child(toggle)
+                        .child(icons::icon(
+                            if *expanded { icons::FOLDER_OPEN } else { icons::FOLDER },
+                            14.,
+                            theme::AMBER,
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .child(node.name.clone()),
+                        )
+                        .child(tree_cell(COL_PERCENT, format!("{:.1}%", percent * 100.)))
+                        .child(tree_cell(COL_SIZE, format_bytes(node.size)))
+                        .child(tree_cell(COL_ALLOCATED, allocated))
+                        .child(tree_cell(COL_ITEMS, items))
+                        .child(tree_cell(COL_FILES, node.files.to_string()))
+                        .child(tree_cell(COL_FOLDERS, node.dirs.to_string()))
+                        .child(tree_cell(COL_MODIFIED, modified))
+                        .into_any_element()
+                }
+                TreeRow::Note { depth, text } => div()
+                    .pl(px(8. + *depth as f32 * TREE_INDENT + TREE_TOGGLE + 6. + 14. + 6.))
+                    .py_1()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::FAINT))
+                    .italic()
+                    .child(text.clone())
+                    .into_any_element(),
+            });
         }
         card
+    }
+
+    fn tree_filter_field(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let editing = self.tree_filter_editing;
+        let query = self.tree_filter.clone();
+        let empty = query.is_empty();
+        div()
+            .id("tree-filter-field")
+            .h(px(26.))
+            .w(px(220.))
+            .px_2()
+            .rounded_full()
+            .border_1()
+            .border_color(rgba(if editing { theme::ACCENT } else { theme::BORDER }))
+            .bg(rgb(theme::RAISED))
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .cursor_text()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.tree_filter_editing = true;
+                cx.notify();
+            }))
+            .child(icons::icon(icons::SEARCH, 12., theme::FAINT))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(if empty { theme::FAINT } else { theme::TEXT }))
+                    .child(if empty { "Filter folders".to_string() } else { query }),
+            )
+            .when(editing, |field| {
+                field.child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(theme::ACCENT)))
+            })
+            .when(!empty, |field| {
+                field.child(
+                    div()
+                        .id("tree-filter-clear")
+                        .size(px(14.))
+                        .flex_none()
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.tree_filter.clear();
+                            cx.notify();
+                        }))
+                        .child(icons::icon(icons::X, 9., theme::MUTED)),
+                )
+            })
+    }
+
+    fn tree_column_header(
+        &mut self,
+        id: &'static str,
+        label: &'static str,
+        width: Option<f32>,
+        column: Option<TreeSort>,
+        sort: TreeSort,
+        desc: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let active = column == Some(sort);
+        let mut cell = div()
+            .id(id)
+            .h_full()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_0p5()
+            .text_size(px(theme::FONT_TINY))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(if active { theme::ACCENT_SOFT } else { theme::FAINT }));
+        cell = match width {
+            Some(width) => cell.w(px(width)).justify_end(),
+            None => cell.flex_1().min_w_0(),
+        };
+        cell = cell.child(label);
+        if active {
+            cell = cell.child(icons::icon(
+                if desc { icons::CHEVRON_DOWN } else { icons::CHEVRON_UP },
+                9.,
+                theme::ACCENT_SOFT,
+            ));
+        }
+        if let Some(column) = column {
+            cell = cell
+                .cursor_pointer()
+                .hover(|style| style.text_color(rgb(theme::MUTED)))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if this.tree_sort == column {
+                        this.tree_sort_desc = !this.tree_sort_desc;
+                    } else {
+                        this.tree_sort = column;
+                        this.tree_sort_desc = column != TreeSort::Name;
+                    }
+                    cx.notify();
+                }));
+        }
+        cell
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Folder tree rows
+// ---------------------------------------------------------------------------
+
+/// One visible line of the analyzer's folder tree.
+enum TreeRow<'a> {
+    Folder {
+        node: &'a ScanNode,
+        depth: usize,
+        expanded: bool,
+        has_children: bool,
+    },
+    /// A muted line explaining folders that exist but are not rendered.
+    Note {
+        depth: usize,
+        text: String,
+    },
+}
+
+fn tree_cell(width: f32, value: String) -> Div {
+    div()
+        .w(px(width))
+        .flex_none()
+        .text_right()
+        .font_features(ui::tnum())
+        .text_size(px(theme::FONT_TINY))
+        .text_color(rgb(theme::MUTED))
+        .child(value)
+}
+
+fn folder_children(node: &ScanNode) -> usize {
+    node.children.iter().filter(|child| child.is_dir).count()
+}
+
+/// Folder children in display order. Sorting is per folder, so the tree keeps
+/// its shape while the values inside each level move.
+fn sorted_folders<'a>(node: &'a ScanNode, sort: TreeSort, desc: bool) -> Vec<&'a ScanNode> {
+    let mut folders: Vec<&ScanNode> = node.children.iter().filter(|child| child.is_dir).collect();
+    match sort {
+        TreeSort::Name => folders.sort_by_cached_key(|folder| folder.name.to_lowercase()),
+        TreeSort::Size => folders.sort_by_key(|folder| folder.size),
+        TreeSort::Allocated => folders.sort_by_key(|folder| folder.allocated),
+        TreeSort::Items => folders.sort_by_key(|folder| folder.children.len() + folder.omitted),
+        TreeSort::Files => folders.sort_by_key(|folder| folder.files),
+        TreeSort::Folders => folders.sort_by_key(|folder| folder.dirs),
+        TreeSort::Modified => folders.sort_by_key(|folder| folder.modified),
+    }
+    if desc {
+        folders.reverse();
+    }
+    folders
+}
+
+/// Flatten the expanded part of the tree into rows. Nothing under a collapsed
+/// folder is touched, which is what keeps a drive-sized tree cheap.
+fn push_tree_rows<'a>(
+    parent: &'a ScanNode,
+    depth: usize,
+    expanded: &HashSet<String>,
+    sort: TreeSort,
+    desc: bool,
+    rows: &mut Vec<TreeRow<'a>>,
+) {
+    let folders = sorted_folders(parent, sort, desc);
+    let shown = folders.len().min(TREE_CHILD_CAP);
+    for folder in folders.iter().take(shown).copied() {
+        if rows.len() >= TREE_ROW_CAP {
+            return;
+        }
+        let open = expanded.contains(folder.path.as_str());
+        let has_children = folder_children(folder) > 0;
+        rows.push(TreeRow::Folder {
+            node: folder,
+            depth,
+            expanded: open,
+            has_children,
+        });
+        if open {
+            push_tree_rows(folder, depth + 1, expanded, sort, desc, rows);
+        }
+    }
+    if shown < folders.len() {
+        rows.push(TreeRow::Note {
+            depth,
+            text: format!("{} more folders not shown", folders.len() - shown),
+        });
+    }
+    if parent.omitted > 0 {
+        rows.push(TreeRow::Note {
+            depth,
+            text: format!("{} items dropped by the scan", parent.omitted),
+        });
+    }
+}
+
+/// The matching part of the tree, kept as a small tree so ancestors can be
+/// rendered above their matches.
+struct FilteredFolder<'a> {
+    node: &'a ScanNode,
+    children: Vec<FilteredFolder<'a>>,
+}
+
+fn filter_folders<'a>(
+    node: &'a ScanNode,
+    needle: &str,
+    budget: &mut usize,
+    visited: &mut usize,
+) -> Option<FilteredFolder<'a>> {
+    if *budget == 0 || *visited >= TREE_FILTER_VISIT_CAP {
+        return None;
+    }
+    *visited += 1;
+    let self_match = node.name.to_lowercase().contains(needle);
+    let mut children = Vec::new();
+    for child in &node.children {
+        if !child.is_dir {
+            continue;
+        }
+        if *budget == 0 || *visited >= TREE_FILTER_VISIT_CAP {
+            break;
+        }
+        if let Some(filtered) = filter_folders(child, needle, budget, visited) {
+            children.push(filtered);
+        }
+    }
+    if self_match || !children.is_empty() {
+        *budget -= 1;
+        Some(FilteredFolder { node, children })
+    } else {
+        None
+    }
+}
+
+fn filtered_tree_rows<'a>(
+    root: &'a ScanNode,
+    needle: &str,
+    sort: TreeSort,
+    desc: bool,
+) -> Vec<TreeRow<'a>> {
+    let mut rows = Vec::new();
+    let mut budget = TREE_ROW_CAP;
+    let mut visited = 0usize;
+    let mut roots = Vec::new();
+    for child in sorted_folders(root, sort, desc) {
+        if budget == 0 || visited >= TREE_FILTER_VISIT_CAP {
+            break;
+        }
+        if let Some(filtered) = filter_folders(child, needle, &mut budget, &mut visited) {
+            roots.push(filtered);
+        }
+    }
+    for root in &roots {
+        push_filtered_rows(root, 0, sort, desc, &mut rows);
+    }
+    if visited >= TREE_FILTER_VISIT_CAP || budget == 0 {
+        rows.push(TreeRow::Note {
+            depth: 0,
+            text: "Search stopped early - refine the filter".to_string(),
+        });
+    }
+    rows
+}
+
+fn push_filtered_rows<'a>(
+    folder: &FilteredFolder<'a>,
+    depth: usize,
+    sort: TreeSort,
+    desc: bool,
+    rows: &mut Vec<TreeRow<'a>>,
+) {
+    if rows.len() >= TREE_ROW_CAP {
+        return;
+    }
+    let has_children = !folder.children.is_empty();
+    rows.push(TreeRow::Folder {
+        node: folder.node,
+        depth,
+        expanded: has_children,
+        has_children,
+    });
+    let mut children: Vec<&FilteredFolder<'a>> = folder.children.iter().collect();
+    match sort {
+        TreeSort::Name => children.sort_by_cached_key(|child| child.node.name.to_lowercase()),
+        TreeSort::Size => children.sort_by_key(|child| child.node.size),
+        TreeSort::Allocated => children.sort_by_key(|child| child.node.allocated),
+        TreeSort::Items => children.sort_by_key(|child| child.node.children.len() + child.node.omitted),
+        TreeSort::Files => children.sort_by_key(|child| child.node.files),
+        TreeSort::Folders => children.sort_by_key(|child| child.node.dirs),
+        TreeSort::Modified => children.sort_by_key(|child| child.node.modified),
+    }
+    if desc {
+        children.reverse();
+    }
+    let shown = children.len().min(TREE_CHILD_CAP);
+    for child in children.iter().take(shown) {
+        push_filtered_rows(child, depth + 1, sort, desc, rows);
+    }
+    if shown < children.len() {
+        rows.push(TreeRow::Note {
+            depth: depth + 1,
+            text: format!("{} more folders not shown", children.len() - shown),
+        });
     }
 }
 
@@ -1349,15 +1755,6 @@ fn lighten(color: u32, amount: f32) -> u32 {
     (mix((color >> 16) & 0xff) << 16) | (mix((color >> 8) & 0xff) << 8) | mix(color & 0xff)
 }
 
-fn collect_folders<'a>(node: &'a ScanNode, out: &mut Vec<&'a ScanNode>) {
-    for child in &node.children {
-        if child.is_dir {
-            out.push(child);
-            collect_folders(child, out);
-        }
-    }
-}
-
 fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
@@ -1597,10 +1994,145 @@ fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::{age_label, seconds_label, shell_argument};
+    use std::collections::HashSet;
+
+    use dfe_vfs::ScanNode;
+
+    use crate::app::TreeSort;
+
+    use super::{
+        TREE_CHILD_CAP, TreeRow, age_label, filtered_tree_rows, push_tree_rows, seconds_label,
+        shell_argument, sorted_folders,
+    };
+
+    fn file(name: &str, size: u64) -> ScanNode {
+        ScanNode {
+            name: name.to_string(),
+            path: name.to_string(),
+            size,
+            allocated: 0,
+            files: 1,
+            dirs: 0,
+            modified: 0,
+            is_dir: false,
+            children: Vec::new(),
+            omitted: 0,
+        }
+    }
+
+    fn folder(name: &str, size: u64, children: Vec<ScanNode>) -> ScanNode {
+        let files = children.iter().filter(|child| !child.is_dir).count() as u64;
+        let dirs = children
+            .iter()
+            .filter(|child| child.is_dir)
+            .map(|child| 1 + child.dirs)
+            .sum();
+        ScanNode {
+            name: name.to_string(),
+            path: name.to_string(),
+            size,
+            allocated: 0,
+            files,
+            dirs,
+            modified: 0,
+            is_dir: true,
+            children,
+            omitted: 0,
+        }
+    }
+
+    fn row_names(rows: &[TreeRow<'_>]) -> Vec<String> {
+        rows.iter()
+            .map(|row| match row {
+                TreeRow::Folder { node, depth, .. } => {
+                    format!("{}{}", "  ".repeat(*depth), node.name)
+                }
+                TreeRow::Note { text, .. } => text.clone(),
+            })
+            .collect()
+    }
 
     #[test]
-    fn the_folder_table_exports_as_csv() {
+    fn the_tree_sorts_one_folder_at_a_time() {
+        let root = folder(
+            "root",
+            100,
+            vec![
+                folder("b", 10, vec![]),
+                folder("a", 30, vec![]),
+                folder("c", 20, vec![]),
+            ],
+        );
+        let names = |sort, desc| {
+            sorted_folders(&root, sort, desc)
+                .iter()
+                .map(|node| node.name.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(TreeSort::Size, true), ["a", "c", "b"]);
+        assert_eq!(names(TreeSort::Size, false), ["b", "c", "a"]);
+        assert_eq!(names(TreeSort::Name, false), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn only_expanded_folders_reveal_their_children() {
+        let root = folder(
+            "root",
+            100,
+            vec![
+                folder("a", 60, vec![folder("a1", 50, vec![])]),
+                folder("b", 40, vec![]),
+            ],
+        );
+        let rows = |expanded: &[&str]| {
+            let set: HashSet<String> = expanded.iter().map(|name| name.to_string()).collect();
+            let mut rows = Vec::new();
+            push_tree_rows(&root, 0, &set, TreeSort::Size, true, &mut rows);
+            row_names(&rows)
+        };
+        assert_eq!(rows(&[]), ["a", "b"]);
+        assert_eq!(rows(&["a"]), ["a", "  a1", "b"]);
+    }
+
+    #[test]
+    fn the_filter_keeps_matches_and_their_ancestors() {
+        let root = folder(
+            "root",
+            100,
+            vec![
+                folder(
+                    "docs",
+                    40,
+                    vec![folder("invoices", 30, vec![folder("2024", 20, vec![])])],
+                ),
+                folder("photos", 60, vec![folder("trip", 50, vec![])]),
+            ],
+        );
+        let rows = filtered_tree_rows(&root, "2024", TreeSort::Size, true);
+        assert_eq!(row_names(&rows), ["docs", "  invoices", "    2024"]);
+    }
+
+    #[test]
+    fn a_folder_with_too_many_children_is_capped_and_says_so() {
+        let children: Vec<ScanNode> = (0..TREE_CHILD_CAP + 5)
+            .map(|index| folder(&format!("f{index:03}"), 1, vec![]))
+            .collect();
+        let root = folder("root", 1, children);
+        let mut rows = Vec::new();
+        push_tree_rows(&root, 0, &HashSet::new(), TreeSort::Name, false, &mut rows);
+        assert_eq!(rows.len(), TREE_CHILD_CAP + 1);
+        assert!(
+            matches!(&rows[TREE_CHILD_CAP], TreeRow::Note { text, .. } if text.contains("5 more"))
+        );
+        // A file child is not a tree row.
+        let mixed = folder("mixed", 2, vec![file("a.txt", 1), folder("sub", 1, vec![])]);
+        let mut rows = Vec::new();
+        push_tree_rows(&mixed, 0, &HashSet::new(), TreeSort::Name, false, &mut rows);
+        assert_eq!(row_names(&rows), ["sub"]);
+    }
+
+    #[test]
+    fn the_folder_tree_exports_as_csv() {
         let root = std::env::temp_dir().join(format!("dfe-csv-{}", std::process::id()));
         let nested = root.join("nested");
         std::fs::create_dir_all(&nested).unwrap();

@@ -101,9 +101,13 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   trimmed incrementally so huge folders stay bounded.
 - `components/disk_usage.rs` keeps the quick modal: total size, stacked bar and the
   12 largest items.
-- `components/disk_analyzer.rs` is the full page: drive pills with free space, folder
-  table, extension breakdown, treemap, sunburst, largest files, junk presets, snapshot
-  save/diff, CSV export, and an admin offer only when a drive really cannot be read.
+- `components/disk_analyzer.rs` is the full page: drive pills with free space, an
+  expandable folder tree (lazy children, sortable Folder / Size / Allocated / Items /
+  Files / Folders / Modified columns, in-card filter on `Ctrl F`), extension breakdown,
+  treemap, sunburst, largest files, junk presets, snapshot save/diff, CSV export, and an
+  admin offer only when a drive really cannot be read.
+- `ScanNode` carries the descendant folder count and the modified time, written through
+  the scan cache; old caches rebuild the folder count from their visible children.
 - Opening is cache-first: the stored tree is served immediately (`read 480 ms` on `C:\`),
   then refreshed behind the view. A drive index younger than ten minutes is reused as-is;
   an older `$MFT` index also stays when the process is not elevated, because a walk is
@@ -206,15 +210,3 @@ Run them before calling a slice done. `cargo check --workspace` is the per-commi
 
 
 ----
-
-Remaining tasks
-Add tree state to ExplorerApp: expanded folder paths, tree filter query + editing flag, sort column/direction (and escape/filter key handling in keys.rs).
-Extend scan data (optional but needed for parity): add descendant folder count and modified timestamp to ScanNode in scan.rs / mft.rs, and carry them through cache.rs encode/decode with defaults for old caches.
-Replace the flat folder table in disk_analyzer.rs with a Prune-style expandable Tree card styled in our Kestrel light theme:
-Indented folder rows with chevron to expand/collapse (lazy for huge trees / capped children with "N more omitted" note).
-Columns: Folder, % of drive, Size (click to sort), Allocated, Items, Files, Folders, Modified.
-Per-row folder icon, right-click context menu, click to navigate into Explorer (preserve existing behavior).
-In-card search/filter field and possibly "Tree" in the view switcher or the existing left-column position, keeping the extension/changes sidebar.
-Show "folders the scan did not open" or omitted count like the reference if data is available.
-Verify: cargo check --workspace, cargo test --workspace, build, launch smoke test.
-Commit in a plain-message slice.
