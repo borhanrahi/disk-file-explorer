@@ -2,7 +2,7 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-17 - `cargo check --workspace`, `cargo test --workspace` (95 passing),
+Last verified: 2026-12-17 - `cargo check --workspace`, the preview and quick look tests,
 `cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
 Research pass on the file-manager reference (`_ref/file-manager`) added the same day; docs only, no
 code changed.
@@ -169,9 +169,17 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   the panel, Markdown (headings, lists, quotes, code fences, rules, links as text), and text or
   code (first 64 KB with a truncation note). Code files and Markdown code blocks get syntax
   colours (keywords, strings, numbers, comments, functions, type names) in a light Atom One
-  style palette tuned for the preview panel. Folders get a folder note; binary files get a note
-  instead of a preview. The panel shows type, size, modified time and full path.
-- Remaining: PDF, fonts, audio/video (needs the media engine).
+  style palette tuned for the preview panel.
+- PDF files render through Windows' own PDF engine (`Windows.Data.Pdf` in
+  `crates/vfs/src/preview.rs`): page 1 opens in the panel, arrow keys (or Page Up / Page Down)
+  turn pages, and the footer shows "Page X of Y". Password-protected or broken PDFs get a note.
+- Font files (TTF, OTF, TTC, OTC) are parsed with `ttf-parser` and loaded into the process only:
+  family, style, glyph count, a character sample and rows from 12 to 64 px in the font itself.
+- Audio and video files show their embedded cover art or first frame through the Windows shell
+  thumbnail provider (`IShellItemImageFactory`); files without a picture get a note card.
+  Folders get a folder note; binary files get a note instead of a preview. The panel shows type,
+  size, modified time and full path.
+- Remaining: audio/video playback (needs the media engine).
 
 ### Uninstaller remaining
 

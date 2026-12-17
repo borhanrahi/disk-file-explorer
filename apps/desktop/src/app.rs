@@ -10,7 +10,7 @@ use dfe_core::{
 };
 use gpui::{
     Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ParentElement,
-    Render, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription, Task, UniformListScrollHandle,
+    Render, RenderImage, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription, Task, UniformListScrollHandle,
     Window, deferred, div, millis, prelude::*, px, rgb,
     rgba,
 };
@@ -229,6 +229,18 @@ enum QuickLookBody {
     Text(String),
     Markdown(String),
     Image,
+    Pdf {
+        image: Arc<RenderImage>,
+        page: u32,
+        pages: u32,
+    },
+    Font {
+        family: String,
+        style: String,
+        glyphs: u16,
+    },
+    Audio(Option<Arc<RenderImage>>),
+    Video(Option<Arc<RenderImage>>),
     Folder,
     Binary,
     Error(String),

@@ -62,9 +62,14 @@ impl ExplorerApp {
         }
 
         if self.quick_look.is_some() {
-            if key == "escape" || key == "space" {
-                self.quick_look = None;
-                cx.notify();
+            match key {
+                "escape" | "space" => {
+                    self.quick_look = None;
+                    cx.notify();
+                }
+                "left" | "pageup" => self.quick_look_turn_page(-1, cx),
+                "right" | "pagedown" => self.quick_look_turn_page(1, cx),
+                _ => {}
             }
             return;
         }

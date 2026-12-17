@@ -19,6 +19,7 @@ pub mod health;
 pub mod leftovers;
 pub mod local;
 pub mod locations;
+pub mod preview;
 pub mod quarantine;
 pub mod scan;
 pub mod transfer;
@@ -45,6 +46,7 @@ pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_he
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;
+pub use preview::{PdfPage, PreviewImage, render_pdf_page, shell_thumbnail};
 pub use locations::{
     home_path, junk_is_safe, junk_locations, junk_requires_admin, known_locations,
 };

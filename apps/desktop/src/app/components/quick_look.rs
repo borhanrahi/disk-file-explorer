@@ -1,17 +1,32 @@
-//! Space-bar quick look: text, Markdown and image previews plus a metadata strip.
+//! Space-bar quick look: images, Markdown, text and code, PDF pages, fonts and
+//! audio/video covers or first frames, plus a metadata strip.
 
+use std::borrow::Cow;
 use std::ops::Range;
+use std::path::Path;
+use std::sync::Arc;
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, ObjectFit, ParentElement,
-    Stateful, Styled, StyledText, div, img, prelude::*, px, relative, rgb, rgba,
+    RenderImage, Stateful, Styled, StyledText, div, img, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{ExplorerApp, QuickLook, QuickLookBody};
 use crate::icons;
 use crate::state::{format_bytes, format_date};
 use crate::{theme, ui};
+
+const PDF_PAGE_WIDTH: u32 = 1100;
+const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3",
+    "mka", "mid", "midi",
+];
+const VIDEO_EXTENSIONS: &[&str] = &[
+    "mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "flv", "mpg", "mpeg", "3gp", "ts",
+    "mts", "m2ts", "ogv", "vob", "asf", "rm", "rmvb",
+];
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"];
 const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd"];
@@ -29,8 +44,35 @@ impl ExplorerApp {
         let Some(entry) = self.selected_entry().cloned() else {
             return;
         };
-        let body = quick_look_body(&entry);
+        let body = quick_look_body(&entry, cx);
         self.quick_look = Some(QuickLook { entry, body });
+        cx.notify();
+    }
+
+    /// Turn to another PDF page while quick look is open.
+    pub(crate) fn quick_look_turn_page(&mut self, delta: i32, cx: &mut Context<Self>) {
+        let Some(look) = self.quick_look.as_mut() else {
+            return;
+        };
+        let QuickLookBody::Pdf { page, pages, .. } = &look.body else {
+            return;
+        };
+        let next = (*page as i32 + delta).clamp(0, pages.saturating_sub(1) as i32) as u32;
+        if next == *page {
+            return;
+        }
+        let path = std::path::PathBuf::from(&look.entry.path);
+        look.body = match dfe_vfs::render_pdf_page(&path, next, PDF_PAGE_WIDTH) {
+            Ok(rendered) => match preview_render_image(rendered.image) {
+                Ok(image) => QuickLookBody::Pdf {
+                    image,
+                    page: rendered.page,
+                    pages: rendered.pages,
+                },
+                Err(error) => QuickLookBody::Error(error),
+            },
+            Err(error) => QuickLookBody::Error(error),
+        };
         cx.notify();
     }
 
@@ -60,6 +102,28 @@ impl ExplorerApp {
                         .object_fit(ObjectFit::Contain),
                 )
                 .into_any_element(),
+            QuickLookBody::Pdf { image, .. } => quick_look_image(image.clone()),
+            QuickLookBody::Font { family, style, glyphs } => {
+                font_preview(family, style, *glyphs)
+            }
+            QuickLookBody::Audio(image) => match image {
+                Some(image) => quick_look_image(image.clone()),
+                None => quick_look_note(
+                    icons::MUSIC,
+                    theme::VIOLET,
+                    "Audio file",
+                    "No cover art in this file.",
+                ),
+            },
+            QuickLookBody::Video(image) => match image {
+                Some(image) => quick_look_image(image.clone()),
+                None => quick_look_note(
+                    icons::VIDEO,
+                    theme::CYAN,
+                    "Video file",
+                    "No frame preview available.",
+                ),
+            },
             QuickLookBody::Folder => quick_look_note(
                 icons::FOLDER_OPEN,
                 theme::AMBER,
@@ -172,6 +236,11 @@ impl ExplorerApp {
                             .child("close")
                             .child(div().w(px(10.)))
                             .child(format_date(entry.modified_ms))
+                            .when_some(pdf_label(&look.body), |row, label| {
+                                row.child(div().w(px(10.)))
+                                    .child(label)
+                                    .child(" · ← → pages")
+                            })
                             .child(div().flex_1())
                             .child("Quick look"),
                     )
@@ -191,6 +260,30 @@ impl ExplorerApp {
                     ),
             )
     }
+}
+
+fn pdf_label(body: &QuickLookBody) -> Option<String> {
+    match body {
+        QuickLookBody::Pdf { page, pages, .. } => Some(format!("Page {} of {}", page + 1, pages)),
+        _ => None,
+    }
+}
+
+fn preview_render_image(image: dfe_vfs::PreviewImage) -> Result<Arc<RenderImage>, String> {
+    let buffer = image::RgbaImage::from_raw(image.width, image.height, image.rgba)
+        .ok_or_else(|| "Preview image is damaged".to_string())?;
+    Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+}
+
+fn quick_look_image(image: Arc<RenderImage>) -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .p_4()
+        .child(img(image).size_full().object_fit(ObjectFit::Contain))
+        .into_any_element()
 }
 
 fn scroll_body(body: AnyElement) -> AnyElement {
@@ -259,13 +352,43 @@ fn quick_look_note(icon: &'static [u8], color: u32, title: &str, hint: &str) -> 
         .into_any_element()
 }
 
-fn quick_look_body(entry: &EntryInfo) -> QuickLookBody {
+fn quick_look_body(entry: &EntryInfo, cx: &mut Context<ExplorerApp>) -> QuickLookBody {
     if entry.kind == EntryKind::Directory {
         return QuickLookBody::Folder;
     }
-    let extension = entry.extension.as_deref().unwrap_or_default();
+    let extension = entry
+        .extension
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let extension = extension.as_str();
     if IMAGE_EXTENSIONS.contains(&extension) {
         return QuickLookBody::Image;
+    }
+    if extension == "pdf" {
+        return match dfe_vfs::render_pdf_page(Path::new(&entry.path), 0, PDF_PAGE_WIDTH) {
+            Ok(rendered) => match preview_render_image(rendered.image) {
+                Ok(image) => QuickLookBody::Pdf {
+                    image,
+                    page: rendered.page,
+                    pages: rendered.pages,
+                },
+                Err(error) => QuickLookBody::Error(error),
+            },
+            Err(error) => QuickLookBody::Error(error),
+        };
+    }
+    if FONT_EXTENSIONS.contains(&extension) {
+        return match open_font(Path::new(&entry.path), cx) {
+            Ok(body) => body,
+            Err(error) => QuickLookBody::Error(error),
+        };
+    }
+    if AUDIO_EXTENSIONS.contains(&extension) {
+        return QuickLookBody::Audio(media_picture(Path::new(&entry.path)));
+    }
+    if VIDEO_EXTENSIONS.contains(&extension) {
+        return QuickLookBody::Video(media_picture(Path::new(&entry.path)));
     }
     const LIMIT: u64 = 64 * 1024;
     let truncated = entry.size > LIMIT;
@@ -303,6 +426,128 @@ fn quick_look_body(entry: &EntryInfo) -> QuickLookBody {
         }
         Err(_) => QuickLookBody::Binary,
     }
+}
+
+fn media_picture(path: &Path) -> Option<Arc<RenderImage>> {
+    let image = dfe_vfs::shell_thumbnail(path).ok()?;
+    preview_render_image(image).ok()
+}
+
+// --- Font preview -----------------------------------------------------------
+
+struct FontInfo {
+    family: String,
+    style: String,
+    glyphs: u16,
+}
+
+/// Family and style names (English when the font has several) and glyph count.
+fn read_font_info(data: &[u8]) -> Option<FontInfo> {
+    let face = ttf_parser::Face::parse(data, 0).ok()?;
+    let name = |ids: &[u16]| {
+        for id in ids {
+            let mut fallback = None;
+            for entry in face.names().into_iter().filter(|entry| entry.name_id == *id) {
+                if let Some(text) = entry.to_string() {
+                    if entry.language_id == 0x0409 {
+                        return Some(text);
+                    }
+                    fallback.get_or_insert(text);
+                }
+            }
+            if fallback.is_some() {
+                return fallback;
+            }
+        }
+        None
+    };
+    let family = name(&[ttf_parser::name_id::TYPOGRAPHIC_FAMILY, ttf_parser::name_id::FAMILY])?;
+    let style = name(&[ttf_parser::name_id::TYPOGRAPHIC_SUBFAMILY, ttf_parser::name_id::SUBFAMILY])
+        .unwrap_or_default();
+    Some(FontInfo {
+        family,
+        style,
+        glyphs: face.number_of_glyphs(),
+    })
+}
+
+fn open_font(path: &Path, cx: &mut Context<ExplorerApp>) -> Result<QuickLookBody, String> {
+    let data = std::fs::read(path).map_err(|error| error.to_string())?;
+    let info = read_font_info(&data).ok_or_else(|| "This font file could not be read".to_string())?;
+    cx.text_system()
+        .add_fonts(vec![Cow::Owned(data)])
+        .map_err(|error| format!("The font could not be loaded: {error}"))?;
+    Ok(QuickLookBody::Font {
+        family: info.family,
+        style: info.style,
+        glyphs: info.glyphs,
+    })
+}
+
+const FONT_SAMPLE: &str =
+    "The quick brown fox jumps over the lazy dog. 0123456789 Çç Ğğ İı Öö Şş Üü";
+
+fn font_preview(family: &str, style: &str, glyphs: u16) -> AnyElement {
+    let style_label = if style.trim().is_empty() { "Regular" } else { style };
+    let mut column = div()
+        .id("quick-look-font")
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_HEADLINE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(family.to_string()),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format!("{style_label} · {glyphs} glyphs")),
+                ),
+        )
+        .child(
+            div()
+                .font_family(family.to_string())
+                .text_size(px(26.))
+                .text_color(rgb(theme::TEXT))
+                .whitespace_normal()
+                .child(FONT_SAMPLE),
+        );
+    for size in [12.0f32, 16., 22., 32., 48., 64.] {
+        column = column.child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap_3()
+                .child(
+                    div()
+                        .w(px(30.))
+                        .flex_none()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format!("{size:.0}")),
+                )
+                .child(
+                    div()
+                        .font_family(family.to_string())
+                        .text_size(px(size))
+                        .line_height(relative(1.25))
+                        .text_color(rgb(theme::TEXT))
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .child(FONT_SAMPLE),
+                ),
+        );
+    }
+    scroll_body(column.into_any_element())
 }
 
 // --- Markdown preview -------------------------------------------------------
@@ -564,6 +809,7 @@ fn token_style(color: u32) -> HighlightStyle {
     HighlightStyle::from(rgb(color))
 }
 
+#[cfg(test)]
 fn token_color(color: u32) -> Option<gpui::Hsla> {
     HighlightStyle::from(rgb(color)).color
 }
