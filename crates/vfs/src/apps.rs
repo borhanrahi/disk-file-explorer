@@ -329,7 +329,7 @@ pub fn installed_apps() -> Vec<InstalledApp> {
 }
 
 /// Many installers leave InstallLocation empty but run their uninstaller from
-/// the app's own folder ("...\Programs\Prune\Uninstall Prune.exe"). Without
+/// the app's own folder ("...\Programs\NotePad\Uninstall NotePad.exe"). Without
 /// this the row says "not declared" and a per-user install looks machine-wide.
 #[cfg(windows)]
 fn infer_install_location(app: &mut InstalledApp) {
@@ -561,7 +561,7 @@ fn unregistered_in(
             if name.is_empty() {
                 continue;
             }
-            // "Prune" is the same app as a registered "Prune 3.3.0".
+            // "NotePad" is the same app as a registered "NotePad 3.3.0".
             if registered_names
                 .iter()
                 .any(|registered| name_matches_folder(&name, registered))
@@ -575,7 +575,7 @@ fn unregistered_in(
 }
 
 /// Whether a folder name is the start of a registered display name, at a word
-/// boundary: "Prune" matches "Prune 3.3.0", but not "PruneTool".
+/// boundary: "NotePad" matches "NotePad 3.3.0", but not "NotePadTool".
 #[cfg(windows)]
 fn name_matches_folder(folder: &str, registered: &str) -> bool {
     let folder = folder.trim().to_lowercase();
@@ -786,16 +786,16 @@ mod tests {
 
     #[test]
     fn a_folder_named_like_a_versioned_entry_is_not_listed() {
-        let root = std::env::temp_dir().join(format!("dfe-prune-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("dfe-notepad-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let folder = root.join("Prune");
+        let folder = root.join("NotePad");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("Prune.exe"), b"x").unwrap();
+        std::fs::write(folder.join("NotePad.exe"), b"x").unwrap();
 
         let found = unregistered_in(
             std::slice::from_ref(&root),
             &[],
-            &["Prune 3.3.0".to_string()],
+            &["NotePad 3.3.0".to_string()],
         );
 
         assert!(found.is_empty());
@@ -806,11 +806,11 @@ mod tests {
     fn an_uninstall_command_claims_its_folder() {
         use super::uninstaller_folder;
 
-        let quoted = r#""C:\Users\Borhan-PC\AppData\Local\Programs\Prune\Uninstall Prune.exe" /currentuser"#;
+        let quoted = r#""C:\Users\Borhan-PC\AppData\Local\Programs\NotePad\Uninstall NotePad.exe" /currentuser"#;
         assert_eq!(
             uninstaller_folder(quoted),
             Some(std::path::PathBuf::from(
-                r"C:\Users\Borhan-PC\AppData\Local\Programs\Prune"
+                r"C:\Users\Borhan-PC\AppData\Local\Programs\NotePad"
             ))
         );
         assert_eq!(
@@ -938,9 +938,9 @@ mod merge_tests {
     fn a_live_user_entry_beats_a_dead_machine_key() {
         let dir = std::env::temp_dir().join(format!("dfe-merge-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let mut dead = app("HKLM\\x\\Prune", "Prune", Some("3.3.0"));
-        dead.install_location = Some("Z:\\definitely-missing\\Prune".to_string());
-        let mut live = app("HKCU\\x\\Prune", "Prune", Some("3.3.0"));
+        let mut dead = app("HKLM\\x\\NotePad", "NotePad", Some("3.3.0"));
+        dead.install_location = Some("Z:\\definitely-missing\\NotePad".to_string());
+        let mut live = app("HKCU\\x\\NotePad", "NotePad", Some("3.3.0"));
         live.install_location = Some(dir.to_string_lossy().to_string());
         live.scope = InstallScope::User;
 
@@ -949,7 +949,7 @@ mod merge_tests {
         let merged = super::merge_duplicates(apps);
 
         assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].id, "HKCU\\x\\Prune");
+        assert_eq!(merged[0].id, "HKCU\\x\\NotePad");
         assert_eq!(merged[0].scope, InstallScope::User);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -982,9 +982,9 @@ mod merge_tests {
 
     #[test]
     fn the_same_app_from_two_hives_merges_into_one_row() {
-        let mut machine = app("HKLM\\x\\Prune", "Prune", None);
+        let mut machine = app("HKLM\\x\\NotePad", "NotePad", None);
         machine.estimated_size = Some(100);
-        let mut user = app("HKCU\\x\\Prune", "Prune", Some("3.3.0"));
+        let mut user = app("HKCU\\x\\NotePad", "NotePad", Some("3.3.0"));
         user.uninstall_string = Some("uninstall.exe".to_string());
         user.estimated_size = Some(200);
 

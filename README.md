@@ -27,6 +27,8 @@ previews/playback for basically anything you throw at it.
 | Area | What it does | Status |
 | --- | --- | --- |
 | **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here | ✅ shipping |
+| **Explorer shell, next** (planned) | Tab drag-out into a window, pinned/named tabs, saved sessions, dual pane + pane compare, Details/Grid/List/Column/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf, network shares, FTP and SFTP | ⏳ planned |
+| **Files, next** (planned) | Undo/redo, bulk rename, folder sizes on demand, disk usage with a clickable treemap, full Explorer context menu with Send to, drag and drop with Explorer/desktop/browsers | ⏳ planned |
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
 | **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
 | **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
@@ -35,6 +37,12 @@ previews/playback for basically anything you throw at it.
 | **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders | ⏳ planned |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
 | **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |
+| **Nearby Send** | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux) | ⏳ planned |
+
+Speed work in progress: a batched Win32 folder listing and a disk-aware copy engine (parallel
+`CopyFile2` tuned per disk kind, rename-on-move, crash-safe journal, fast Recycle Bin). The design
+notes and slice plan come from an MIT-licensed reference file manager; see
+[UPGRADE_PLAN.md](UPGRADE_PLAN.md) sections 9-12 for how its fast open and fast copy work.
 
 ## Stack
 
@@ -106,10 +114,15 @@ cargo test --workspace
 
 1. **Explorer shell, Junk Cleaner, Kestrel design** - shipping.
 2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, storage tools (in progress).
-3. **Archive VFS** - unified `VfsNode` for folders and archives, browse and extract.
-4. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
-5. **Shell integration & polish** - drag & drop, `CF_HDROP` clipboard, `IFileOperation`, undo, bulk rename, default file manager.
-6. **Uninstaller depth** - browser extensions, real icons, install monitor.
+3. **Fast listing and copy engine** - batched Win32 listing, disk-aware parallel `CopyFile2`, fast Recycle Bin, crash-safe resume.
+4. **Tabs and panes** - drag-out windows, saved sessions, dual pane, folder compare.
+5. **Views and preview** - Details/Grid/List/Column/Photos, grouping, per-folder layouts, right-side preview pane, colour tags, Shelf.
+6. **Files and shell** - undo/redo, bulk rename, folder sizes on demand, disk usage treemap, native Explorer context menu, drag & drop with other apps, default file manager.
+7. **Remote locations** - network shares, FTP and SFTP.
+8. **Nearby Send** - cross-platform nearby-device transfer (mDNS, QUIC/TLS 1.3, pairing, resumable verified sends).
+8. **Archive VFS** - unified `VfsNode` for folders and archives, browse and extract.
+9. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
+10. **Uninstaller depth** - browser extensions, real icons, install monitor.
 
 ## License
 

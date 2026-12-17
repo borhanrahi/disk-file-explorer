@@ -376,8 +376,8 @@ impl ExplorerApp {
             )
     }
 
-    /// Read this drive through a short-lived elevated helper, the way Prune
-    /// does it: one UAC prompt, the tree comes back to this window, and the
+    /// Read this drive through a short-lived elevated helper: one UAC
+    /// prompt, the tree comes back to this window, and the
     /// page, path and scroll survive. Restarting the whole app lost all of
     /// that, and the relaunch could land on the wrong page.
     pub(crate) fn elevate_scan(&mut self, cx: &mut Context<Self>) {

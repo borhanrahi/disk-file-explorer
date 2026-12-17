@@ -168,7 +168,7 @@ impl ExplorerApp {
         let Some(wizard) = self.wizard.as_mut() else {
             return;
         };
-        // Silent first, like Prune: when the vendor offers a quiet switch the
+        // Silent first: when the vendor offers a quiet switch the
         // user should not have to click through its own wizard.
         let Some(command) = wizard.app.uninstall_command(true) else {
             self.notice = Some("No uninstaller is registered for that app".to_string());

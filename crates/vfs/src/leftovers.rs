@@ -134,7 +134,7 @@ fn file_candidates(
     }
 
     // One level under the app-data roots, where installers keep folders that
-    // are named after the app but not exactly: "prune-desktop-updater".
+    // are named after the app but not exactly: "notepad-desktop-updater".
     for (variable, confidence, reason) in [
         ("LOCALAPPDATA", 55u8, "name matches the app"),
         ("APPDATA", 56, "name matches the app"),
@@ -310,20 +310,20 @@ mod tests {
     fn name_matched_children_are_weak_matches() {
         let root = std::env::temp_dir().join(format!("dfe-children-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("prune-desktop-updater")).unwrap();
+        std::fs::create_dir_all(root.join("notepad-desktop-updater")).unwrap();
         std::fs::create_dir_all(root.join("something-else")).unwrap();
         let mut items = Vec::new();
         let mut seen = HashSet::new();
         matched_children(
             &root,
-            &["prune".to_string()],
+            &["notepad".to_string()],
             55,
             "name matches the app",
             &mut items,
             &mut seen,
         );
         assert_eq!(items.len(), 1);
-        assert!(items[0].path.contains("prune-desktop-updater"));
+        assert!(items[0].path.contains("notepad-desktop-updater"));
         assert_eq!(items[0].confidence, 55);
         assert_eq!(items[0].tier(), dfe_core::LeftoverTier::Possible);
         std::fs::remove_dir_all(&root).unwrap();

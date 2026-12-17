@@ -1610,7 +1610,7 @@ impl Render for ExplorerApp {
     }
 }
 
-/// Search matches words, not substrings: "pru" finds Prune, not WinAppRuntime.
+/// Search matches words, not substrings: "note" finds NotePad, not Noteworthy.
 fn app_matches(app: &InstalledApp, needle: &str) -> bool {
     text_matches(
         &format!(
@@ -1825,9 +1825,9 @@ mod tests {
 
     #[test]
     fn search_matches_words_not_substrings() {
-        assert!(super::text_matches("Prune 3.3.0", "pru"));
-        assert!(!super::text_matches("WinAppRuntime.Main.1.8", "pru"));
+        assert!(super::text_matches("NotePad 3.3.0", "note"));
+        assert!(!super::text_matches("WinAppRuntime.Main.1.8", "note"));
         assert!(super::text_matches("WinAppRuntime", "runtime"));
-        assert!(super::text_matches("Prune 3.3.0", "prune 3"));
+        assert!(super::text_matches("NotePad 3.3.0", "notepad 3"));
     }
 }

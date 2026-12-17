@@ -4,6 +4,8 @@ What actually exists in the tree today, what is half-built, and what still needs
 
 Last verified: 2026-12-17 - `cargo check --workspace`, `cargo test --workspace` (95 passing),
 `cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
+Research pass on the file-manager reference (`_ref/file-manager`) added the same day; docs only, no
+code changed.
 
 ## Shipping
 
@@ -193,6 +195,54 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   (copy files between this app and Explorer), `IFileOperation`, undo history, properties dialog.
 - **Bulk rename**.
 - **Set as default file manager**.
+
+## Planned - file-manager reference research (2026-12-17)
+
+From `_ref/file-manager` (see `UPGRADE_PLAN.md` sections 9-12 for the line-by-line notes):
+
+- **Fast listing pipeline** - Win32 `FindFirstFileExW` (basic info + large fetch) instead of
+  `read_dir` + per-entry `metadata`, streamed in ~512-entry batches from a worker thread, cancel
+  on navigate; read-ahead when a folder is handed to the running app. Today `local.rs` lists
+  with `std::fs`, stats every entry and sorts synchronously in `Tab::load()`.
+- **Copy engine v2** - `CopyFile2` in parallel with `threads_for_kind` (NVMe 4-16, SATA SSD 4-8,
+  network 2, HDD/USB stick 1), largest files first, per-folder write locks, rename-on-same-volume
+  moves, temp-and-swap replace, conflict list UI, synced job journal + resume, Quick/Full verify,
+  shell fallback. Fast Recycle Bin (one rename + `$R`/`$I` record per item on NTFS) and parallel
+  permanent delete. Today `transfer.rs` uses rayon + `std::fs::copy` with none of the tuning,
+  journal, conflict or verify logic.
+- **Undo/redo** - record inverse of rename, copy, move, Recycle Bin delete and bulk rename.
+- **Bulk rename** - pure compute/validate/swap-safe plan in core + dialog with live preview.
+- **Views** - Details, Grid, List, Columns (Miller), Photos (justified rows, month headers),
+  multi-column sort, auto column widths, grouping by date/type/size/tag/property, per-folder
+  layout memory.
+- **Tabs and panes** - drag tab out into a window, pin/name tabs, saved sessions, dual pane with
+  copy/move to the other pane and folder compare (`Shift+F2`).
+- **Preview pane** - right-side pane (bottom optional) reusing `quick_look` renderers off the UI
+  thread; Space stays the separate preview path.
+- **Colour tags** - `tags.json` per path, Details column, sort/group, read Windows `desktop.ini`
+  tags.
+- **Shelf** - staging list from several folders, pane, add via context menu / `Ctrl+Shift+S`.
+- **Network shares, FTP, SFTP** - WNet share listing with a quick server probe; WinINet FTP; SFTP
+  with OpenSSH agent, `known_hosts` check and per-connection password.
+- **Folder sizes on demand** - round-robin below-normal-priority workers, persisted provisional
+  cache (fresh result replaces the guess when asked).
+- **Disk usage refresh** - struct-of-arrays tree with backwards-pass totals, logical + on-disk
+  sizes, recursive squarified treemap, MFT path when elevated, duplicate tab.
+- **Explorer context menu and drag & drop** - native `IContextMenu` on an STA thread shown behind
+  a lazy "Show more options" submenu (app menu opens instantly), Send to on its own thread,
+  `CF_HDROP` drag out/in with drag image, drop targets on tabs, sidebar pins and folder rows.
+- **Nearby Send (cross-platform nearby transfer)** - send files and folders to the same app on other
+  computers in the same local network, AirDrop-style and off by default. New platform-free
+  crate modeled on `rf-nearby`: mDNS/DNS-SD discovery (`mdns-sd`), self-signed cert identity with
+  fingerprint-derived device id, mutual TLS 1.3 over QUIC (`quinn` + `rustls`/`ring`, ALPN
+  versioned), six-digit pairing code derived from the TLS session, `trusted.json` trust store,
+  framing (4-byte length + JSON) on a control stream, one unidirectional stream per file (4 at
+  once), staging paths + BLAKE3 verify + rename, resume offsets after a broken transfer,
+  safe name mapping and symlink containment, speed test, visibility off/trusted/everyone,
+  accept/decline prompt with 3-minute timeout. App side: Settings > Nearby Send page, "Send to
+  device" context menu, pairing dialog, offer prompt, transfer progress in the dock pill,
+  received files marked as downloaded on Windows. Plan: `UPGRADE_PLAN.md` section 11.3 and
+  Step 22.
 
 ## Needs testing
 
