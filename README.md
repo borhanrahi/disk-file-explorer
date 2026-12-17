@@ -30,8 +30,8 @@ previews/playback for basically anything you throw at it.
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
 | **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
 | **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
-| **Deep uninstaller** | Installed-app inventory, filters and batch removal, leftover scanner with confidence scoring, file and registry cleanup | 🚧 in progress |
-| **Quick look** | Spacebar previews for images, code, Markdown and metadata | 🚧 partial |
+| **Deep uninstaller** | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager with On/Off, game libraries (Steam/Epic/GOG), leftover scanner with confidence scoring, and Quarantine with Restore/Delete | ✅ shipping |
+| **Quick look** | Spacebar text and code preview (first 64 KB) plus a metadata card for files and folders | 🚧 partial |
 | **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders | ⏳ planned |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
 | **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |
@@ -109,7 +109,7 @@ cargo test --workspace
 3. **Archive VFS** - unified `VfsNode` for folders and archives, browse and extract.
 4. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
 5. **Shell integration & polish** - drag & drop, `CF_HDROP` clipboard, `IFileOperation`, undo, bulk rename, default file manager.
-6. **Uninstaller depth** - Store/AppX inventory, game libraries, force uninstall, startup manager.
+6. **Uninstaller depth** - browser extensions, real icons, install monitor.
 
 ## License
 

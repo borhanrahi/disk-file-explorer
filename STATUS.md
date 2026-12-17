@@ -163,8 +163,9 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 
 ### Quick look
 
-- Images, text/code, Markdown and metadata render today.
-- Remaining: PDF, fonts, audio/video (needs the media engine).
+- Text files (first 64 KB, with a truncation note) and folders render today with a metadata
+  card; binary files get a note instead of a preview.
+- Remaining: image previews, Markdown rendering, PDF, fonts, audio/video (needs the media engine).
 
 ### Uninstaller remaining
 
