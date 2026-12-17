@@ -119,9 +119,9 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 
 | Feature | Reference | Ours |
 | --- | --- | --- |
-| Disk identity/health | `Get-PhysicalDisk` unelevated | ✗ |
-| Wear, temperature, power-on hours | `Get-StorageReliabilityCounter` elevated | ✗ |
-| NVMe SMART log | Direct log page read unelevated | ✗ |
+| Disk identity/health | `Get-PhysicalDisk` unelevated | ✅ `Get-PhysicalDisk` unelevated: model, media/bus type, size and the Windows health verdict |
+| Wear, temperature, power-on hours | `Get-StorageReliabilityCounter` elevated | ✅ `Read as administrator` runs a short-lived `--health-helper <out.json>` helper with one UAC prompt; counters stay null when a drive does not report them and the window stays on the card |
+| NVMe SMART log | Direct log page read unelevated | ✅ log page 0x02 read directly (`CreateFileW` access 0 + `DeviceIoControl` 0x002D1400): wear, temperature, power-on hours, available spare, power cycles, unsafe shutdowns, media errors and the critical-warning flag; SMART wins over Windows numbers, and life remaining comes only from a real wear reading |
 
 ### Cross-cutting
 
@@ -295,9 +295,13 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
 - Toggle through `StartupApproved` instead of delete; read-only entries get a note.
 
 ### Step 10 - Drive health
-- `Get-PhysicalDisk` identity + Windows health verdict (no elevation).
-- Optional elevated reliability counters (wear, temperature, hours) with honest nulls.
-- NVMe SMART log read later if wanted.
+- ✅ `Get-PhysicalDisk` identity + Windows health verdict (no elevation).
+- ✅ Elevated reliability counters (wear, temperature, hours) through a short-lived
+  `--health-helper` process, with honest nulls.
+- ✅ NVMe SMART log page 0x02 read directly unelevated; SMART wins over Windows numbers.
+- ✅ Card fields: life-remaining bar, wear/temperature/hours badges, SMART/Windows source
+  label, critical Warning badge, available spare, power cycles, unsafe shutdowns and
+  media errors.
 
 ### Step 11 - Snapshot/SWR caching
 - Generalize `snapshotStore` in Rust: versioned file, atomic temp+rename.

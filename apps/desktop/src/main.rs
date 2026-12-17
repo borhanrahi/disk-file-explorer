@@ -20,6 +20,12 @@ fn main() {
     if let Some(code) = health_helper() {
         std::process::exit(code);
     }
+    let args: Vec<String> = std::env::args().collect();
+    let replace = args.iter().any(|arg| arg == "--replace");
+    if !dfe_vfs::claim_single_instance(replace) {
+        dfe_vfs::focus_existing_window();
+        return;
+    }
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(run);

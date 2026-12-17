@@ -447,9 +447,13 @@ impl ExplorerApp {
     }
 
     pub(crate) fn restart_elevated(&mut self, cx: &mut Context<Self>) {
+        if self.relaunching {
+            return;
+        }
         let junk_cleaner = self.page == AppPage::JunkCleaner;
         let uninstaller = self.page == AppPage::Uninstaller;
         let target = shell_argument(&self.current_path());
+        self.relaunching = true;
         self.elevate_prompt = false;
         self.notice = Some("Requesting administrator rights\u{2026}".to_string());
         // ShellExecuteW pumps COM messages; running it on the UI thread would
@@ -458,19 +462,26 @@ impl ExplorerApp {
             let launched = cx
                 .background_spawn(async move {
                     if junk_cleaner {
-                        dfe_vfs::relaunch_elevated(&["--junk-cleaner"])
+                        dfe_vfs::relaunch_elevated(&["--replace", "--junk-cleaner"])
                     } else if uninstaller {
-                        dfe_vfs::relaunch_elevated(&["--uninstaller"])
+                        dfe_vfs::relaunch_elevated(&["--replace", "--uninstaller"])
                     } else {
-                        dfe_vfs::relaunch_elevated(&["--disk-analyzer", &target])
+                        dfe_vfs::relaunch_elevated(&["--replace", "--disk-analyzer", &target])
                     }
                 })
                 .await;
             this.update(cx, |this, cx| {
                 if launched {
-                    // The elevated instance is up; keep a single window.
+                    // The elevated instance is up; close this window so only
+                    // one stays open. The watchdog makes sure the old process
+                    // exits even when the platform quit is slow.
                     cx.quit();
+                    std::thread::spawn(|| {
+                        std::thread::sleep(std::time::Duration::from_millis(1200));
+                        std::process::exit(0);
+                    });
                 } else {
+                    this.relaunching = false;
                     this.notice = Some("Administrator restart was cancelled".to_string());
                     cx.notify();
                 }

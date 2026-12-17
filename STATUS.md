@@ -2,7 +2,7 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-16 - `cargo check --workspace`, `cargo test --workspace` (95 passing),
+Last verified: 2026-12-17 - `cargo check --workspace`, `cargo test --workspace` (95 passing),
 `cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
 
 ## Shipping
@@ -62,6 +62,21 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   a separate Wipe free space action via `--clean-wipe`.
 - `crates/vfs/src/cleanup.rs` - tolerant deletion helpers, `CleanProgress` atomics, Recycle
   Bin size and emptying; `processes.rs` detects running browsers/apps for the warnings.
+
+### Storage tools
+
+- `components/storage.rs`: drive cards with used/free bars (click opens the drive in the
+  file manager), space categories, duplicate finder (size grouping, full-content hash
+  up to 64 MB, Recycle-Bin delete of extra copies), large and old file lists, empty-folder
+  detection and removal, and the drive-health card.
+- Drive-health card shows what ships: unelevated `Get-PhysicalDisk` identity and Windows
+  health verdict; unelevated NVMe SMART log page 0x02 (wear, temperature, power-on hours,
+  available spare, power cycles, unsafe shutdowns, media errors, critical Warning badge);
+  a `Read as administrator` button that runs the short-lived `--health-helper <out.json>`
+  with one UAC prompt for Windows reliability counters (SATA wear, temperature, hours).
+  SMART numbers win over Windows numbers, the source is labelled SMART or Windows, life
+  remaining is shown as a bar only from a real wear reading, and missing counters stay
+  null with a short note instead of an invented value.
 
 ### Deep uninstaller (v1)
 
@@ -131,12 +146,6 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   drives under 600k files.
   **Still missing**: journal deltas are not applied, so changes show as a new scan.
 
-### Storage page
-
-- `components/storage.rs`: drive cards (click opens the drive in the file manager), space
-  categories, duplicate finder with Recycle-Bin delete, large and old file lists, empty-folder
-  removal, and a drive-health card (SMART wear/temperature/hours when Windows allows).
-
 ### Quick look
 
 - Images, text/code, Markdown and metadata render today.
@@ -175,7 +184,9 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   toggle, Store apps in the list, and Quarantine Restore/Delete.
 - Drive health: the NVMe SMART log is read directly without elevation; SATA counters and
   wear need the `Read as administrator` button (one UAC prompt, `--health-helper`). Check
-  that the SMART numbers match the drive and that the helper works when approved/cancelled.
+  that the SMART numbers match the drive, that the card fields (life bar, wear, temperature,
+  hours, SMART/Windows label, Warning badge, spare, power cycles, unsafe shutdowns, media
+  errors) fit, and that the helper works when approved/cancelled.
 - File transfer: dock progress pill, cancel mid-copy (no partial target left), cut clearing
   the clipboard only after success, cross-volume moves.
 - Scan index reuse: a cached drive reopens instantly; a drive index younger than ten minutes

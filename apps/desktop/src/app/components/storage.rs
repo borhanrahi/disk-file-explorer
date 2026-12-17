@@ -660,7 +660,7 @@ impl ExplorerApp {
         let needs_admin = !elevated
             && disks
                 .iter()
-                .any(|disk| disk.wear.is_none() && !disk.smart_available);
+                .any(|disk| !disk.reliability_available && !disk.smart_available);
         let mut header = div()
             .flex()
             .items_center()
@@ -925,13 +925,17 @@ impl ExplorerApp {
                             .text_color(rgb(theme::TEXT_SOFT))
                             .child(label),
                     )
-                    .child(
-                        div()
-                            .font_features(ui::tnum())
-                            .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
-                            .child(format_bytes(size)),
-                    ),
+                                            .child(
+                            div()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format!(
+                                    "{} \u{b7} {:.0}%",
+                                    format_bytes(size),
+                                    size as f32 / total * 100.
+                                )),
+                        ),
             );
         }
         card

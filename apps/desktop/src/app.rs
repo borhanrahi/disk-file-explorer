@@ -360,6 +360,9 @@ pub struct ExplorerApp {
     scan_cache: HashMap<String, ScanResult>,
     elevate_prompt: bool,
     elevate_asked: bool,
+    /// True while an elevated restart is starting, so a second click cannot
+    /// open a second elevated window.
+    relaunching: bool,
     /// True from the moment an elevated read starts until its result lands.
     elevated_read: bool,
     /// When this window last became active; a click that only focuses the
@@ -493,6 +496,7 @@ impl ExplorerApp {
             scan_cache: HashMap::new(),
             elevate_prompt: false,
             elevate_asked: false,
+            relaunching: false,
             elevated_read: false,
             activated_at: Instant::now(),
             _activation: None,

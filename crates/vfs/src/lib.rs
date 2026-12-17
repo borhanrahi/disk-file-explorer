@@ -36,7 +36,9 @@ pub use processes::{app_is_running, junk_app, running_apps, running_process_path
 pub use protection::protected_reason;
 pub use startup::{delete_startup_entry, set_startup_enabled, startup_entries};
 pub use cleanup::{CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_progress, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, recycle_bin_size, remove_empty_folders};
-pub use elevate::{is_elevated, relaunch_elevated, run_elevated};
+pub use elevate::{
+    claim_single_instance, focus_existing_window, is_elevated, relaunch_elevated, run_elevated,
+};
 pub use games::game_apps;
 pub use holders::file_holders;
 pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};

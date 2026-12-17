@@ -92,6 +92,71 @@ pub fn run_elevated(_program: &str, _args: &[String]) -> bool {
     false
 }
 
+/// Keep one app instance per desktop session. The elevated handoff passes
+/// `replace = true`: the old window releases the slot as it exits, so the new
+/// elevated process waits briefly for it. Returns false when another instance
+/// still owns the slot.
+#[cfg(windows)]
+pub fn claim_single_instance(replace: bool) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
+    use windows::Win32::System::Threading::CreateMutexW;
+    use windows::core::HSTRING;
+
+    let name = HSTRING::from("Local\\DiskFileExplorer.SingleInstance");
+    let attempts = if replace { 50 } else { 1 };
+    for attempt in 0..attempts {
+        match unsafe { CreateMutexW(None, true, &name) } {
+            Ok(handle) => {
+                let exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+                if !exists {
+                    // The mutex stays open for the life of the process; the
+                    // handle is intentionally never closed.
+                    let _ = handle;
+                    return true;
+                }
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+            }
+            // Without a guard the app still runs instead of refusing to open.
+            Err(_) => return true,
+        }
+        if attempt + 1 < attempts {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    false
+}
+
+#[cfg(not(windows))]
+pub fn claim_single_instance(_replace: bool) -> bool {
+    true
+}
+
+/// Bring the window of the already-running instance to the front.
+#[cfg(windows)]
+pub fn focus_existing_window() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, SW_RESTORE, SetForegroundWindow, ShowWindow,
+    };
+    use windows::core::HSTRING;
+
+    let title = HSTRING::from("Disk File Explorer");
+    let Ok(window) = (unsafe { FindWindowW(None, &title) }) else {
+        return false;
+    };
+    unsafe {
+        let _ = ShowWindow(window, SW_RESTORE);
+        let _ = SetForegroundWindow(window);
+    }
+    true
+}
+
+#[cfg(not(windows))]
+pub fn focus_existing_window() -> bool {
+    false
+}
+
 /// True when this process already runs with administrator rights.
 #[cfg(windows)]
 pub fn is_elevated() -> bool {

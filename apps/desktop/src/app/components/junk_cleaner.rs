@@ -468,6 +468,9 @@ impl ExplorerApp {
                                         .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
                                         .active(|style| style.opacity(0.8))
                                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            if this.just_activated() {
+                                                return;
+                                            }
                                             this.restart_elevated(cx)
                                         }))
                                         .child(icons::icon(icons::SHIELD_ALERT, 13., theme::ACCENT))

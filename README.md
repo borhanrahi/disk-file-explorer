@@ -29,7 +29,7 @@ previews/playback for basically anything you throw at it.
 | **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here | ✅ shipping |
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
 | **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
-| **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal | 🚧 in progress |
+| **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
 | **Deep uninstaller** | Installed-app inventory, filters and batch removal, leftover scanner with confidence scoring, file and registry cleanup | 🚧 in progress |
 | **Quick look** | Spacebar previews for images, code, Markdown and metadata | 🚧 partial |
 | **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders | ⏳ planned |
@@ -105,7 +105,7 @@ cargo test --workspace
 ## Roadmap
 
 1. **Explorer shell, Junk Cleaner, Kestrel design** - shipping.
-2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, duplicate finder (in progress).
+2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, storage tools (in progress).
 3. **Archive VFS** - unified `VfsNode` for folders and archives, browse and extract.
 4. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
 5. **Shell integration & polish** - drag & drop, `CF_HDROP` clipboard, `IFileOperation`, undo, bulk rename, default file manager.
