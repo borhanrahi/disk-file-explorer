@@ -33,6 +33,15 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Terminal here | `app.rs::open_terminal_at` (Windows Terminal, PowerShell fallback) |
 | Realtime refresh + scan cache | `app.rs` (`start_watcher`, `scan_cache`) |
 | Floating dock | `components/dock.rs` |
+| Dashboard (default launch page) | `components/dashboard.rs` - drives, junk total, biggest apps, drive health |
+
+### Window and elevation
+
+- One window only: `crates/vfs/src/elevate.rs` claims a named single-instance mutex
+  (`claim_single_instance`). A second normal launch focuses the open window and exits.
+- Admin relaunch (Junk Cleaner, Uninstaller, Disk Analyzer) passes `--replace`: the new
+elevated process takes the mutex, focuses the old window, and the old window quits (with a
+  1.2 s watchdog exit) so only one window stays. `relaunching` guards repeat clicks.
 
 ### Junk Cleaner / Deep Clean
 
@@ -83,7 +92,11 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 ### Deep uninstaller (v1)
 
 - `crates/vfs/src/apps.rs` + `leftovers.rs` produce an installed-app inventory (registry,
-  both views, machine and user) and a leftover report with confidence scoring.
+  both views, machine and user; Chocolatey packages; "Program Files" folders nothing
+  registered claims; Microsoft Store/AppX packages) merged into one row per app, plus a
+  leftover report with confidence scoring. Measured install-folder sizes are cached on disk
+  (`measure_app_sizes`), and `crates/vfs/src/protection.rs` keeps Windows components and
+  protected paths from being offered for removal.
 - `components/uninstaller.rs` renders the page: Apps / System apps / Startup tabs, search,
   chips, multi-select, batch and single uninstall, background uninstall with refresh,
   force remove for broken entries, an entry-time admin offer (restart reopens the page),
@@ -201,6 +214,11 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
   the analyzer within a few seconds (`Folder changed - refreshing`).
 - Right-click target menu from the analyzer and storage pages.
 - Duplicate delete: the first copy is kept, the rest go to the Recycle Bin.
+- Admin relaunch from Junk Cleaner, Uninstaller and Disk Analyzer: approve keeps exactly one
+  window (the new elevated one) on the same page; cancel leaves the old window open.
+- Dashboard: drives, junk total, biggest apps and drive health load on launch.
+- Storage tools: drive cards open the drive, category shares add up, large/old lists and
+  empty-folder removal.
 
 ## Architecture
 

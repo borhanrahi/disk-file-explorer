@@ -49,23 +49,23 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 
 | Feature | How the reference does it | Ours |
 | --- | --- | --- |
-| Inventory from registry | Both Uninstall keys (HKLM/HKCU, 32/64-bit views), plus per-user from every account (`programs/registry.rs`, `accounts.rs`) | ✅ both views, current user only |
-| Microsoft Store / AppX apps | PowerShell package inventory, package folders measured (`programs/store.rs`, `package_icons.rs`) | ✗ |
-| Chocolatey packages | `choco list` style inventory merged into the same model (`programs/chocolatey.rs`) | ✗ |
+| Inventory from registry | Both Uninstall keys (HKLM/HKCU, 32/64-bit views), plus per-user from every account (`programs/registry.rs`, `accounts.rs`) | ✅ both views, machine and user; other accounts ✗ |
+| Microsoft Store / AppX apps | PowerShell package inventory, package folders measured (`programs/store.rs`, `package_icons.rs`) | ✅ PowerShell package inventory, manifest display names, `Remove-AppxPackage` |
+| Chocolatey packages | `choco list` style inventory merged into the same model (`programs/chocolatey.rs`) | ✅ Chocolatey folder + `.nuspec` + registry scan |
 | Browser extensions | Chrome/Edge/Firefox extension manifests as removable entries (`programs/extensions.rs`) | ✗ |
-| Unregistered folders | "Program Files" folders nothing registered claims, offered as removable (`programs/unregistered.rs`) | ✗ |
-| Dedupe & merge | Same app from several sources merged into one row (`programs/collate.rs`) | ◐ registry duplicates |
-| Measured sizes | Install folder walked and summed, cached on disk (`programs/sizes.rs`, `folder_sizes.rs`, `walk.rs`) | ◐ registry EstimatedSize only |
+| Unregistered folders | "Program Files" folders nothing registered claims, offered as removable (`programs/unregistered.rs`) | ✅ `unregistered_apps` with executable probe |
+| Dedupe & merge | Same app from several sources merged into one row (`programs/collate.rs`) | ✅ `merge_duplicates` across registry, Store, Chocolatey and unregistered rows |
+| Measured sizes | Install folder walked and summed, cached on disk (`programs/sizes.rs`, `folder_sizes.rs`, `walk.rs`) | ✅ `measure_app_sizes` walks install folders and caches sizes on disk |
 | Versions / install dates | Normalized and displayed (`programs/versions.rs`, `dates.rs`) | ◐ version only |
 | Real icons | Extracted from exe/lnk/package (`programs/icons.rs`) | ✗ (letter badges) |
 | Running detection | Locks or processes show "running, close it first" (`programs/running.rs`) | ◐ uninstall command execution only |
-| Protection rules | Windows components and other programs' folders are never offered (`programs/protection.rs`) | ✗ |
+| Protection rules | Windows components and other programs' folders are never offered (`programs/protection.rs`) | ✅ `crates/vfs/src/protection.rs` (`protected_reason`) |
 | Broken entries | Flagged, force-removable (`Broken` badge) | ✅ |
 | Uninstall execution | Vendor command, silent flags, answer the wizard, elevate when asked (740), **wait for it to finish** | ✅ runs command, waits, elevates |
 | Install monitoring | Record what an installer changed so a later uninstall removes exactly that (`InstallMonitorDialog`) | ✗ |
-| Leftover scan | Files, registry keys and scheduled tasks after uninstall, graded certain/likely/possible (`scan_leftovers`) | ◐ files + registry, confidence score |
-| Leftover review modal | Unticked by default for "possible", delete selected, quarantine | ◐ checked by default, delete via Recycle Bin |
-| Quarantine + undo | Batch folder with manifest; restore files and exported registry keys together (`quarantine.js`) | ✗ |
+| Leftover scan | Files, registry keys and scheduled tasks after uninstall, graded certain/likely/possible (`scan_leftovers`) | ◐ files + registry, confidence score; scheduled tasks ✗ |
+| Leftover review modal | Unticked by default for "possible", delete selected, quarantine | ◐ checked by default, delete through Quarantine |
+| Quarantine + undo | Batch folder with manifest; restore files and exported registry keys together (`quarantine.js`) | ✅ `crates/vfs/src/quarantine.rs`: batches with Restore and Delete, shown on the Uninstaller page; junk clean does not route through it yet |
 | Batch uninstall | Queue several, one review at the end (`BatchUninstallModal`) | ✅
 
 ### Disk Map / Disk Analyzer
@@ -74,7 +74,7 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | --- | --- | --- |
 | NTFS `$MFT` scan | Raw volume read, runlist, records, fixups (`ntfs/scanVolume.js`) | ✅ Rust `crates/vfs/src/mft.rs` |
 | Parallel / chunked IO | 4 MB sequential chunks; parsing in worker threads | ✅ 32 MB chunks, rayon parse, reader thread |
-| Logical **and** allocated size | `$DATA` real size and runlist allocation per file | ◐ real size only (from `$DATA`) |
+| Logical **and** allocated size | `$DATA` real size and runlist allocation per file | ✅ real size from `$DATA`, allocated size from runlists (`ScanNode.allocated`) |
 | Alternate data streams / index allocation | Summed separately for honest totals | ✗ |
 | `$Bitmap` ground truth | Record 6 read to compare used space against the volume | ✅ `volume_used` from record 6 |
 | Extension records | `$ATTRIBUTE_LIST` split `$DATA` merged by base record | ✅ merged into the base record |
@@ -84,8 +84,7 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Tree folding | Per-folder file cap + byte budget + size floor so a huge drive fits memory (`foldFiles.js`) | ◐ child cap 128 per folder |
 | Live progress tree | Depth-limited partial tree while the walk runs (`liveTree.js`) | ✗ |
 | Saved scans / compare | Snapshot of a scan, later diffed (`HistoryView`, `compareScans.js`) | ✅ snapshot save + diff (folder sizes)
-| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view | ◐ largest files + CSV export; no in-tree search
-| Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) | ✅ short-lived `--mft-helper` process hands the tree back through a JSON file; the window never restarts |
+| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view | ◐ in-card filter (`Ctrl F`), largest files, CSV export; JSON export ✗ | Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) | ✅ short-lived `--mft-helper` process hands the tree back through a JSON file; the window never restarts |
 | Treemap + sunburst | Frontend rendering | ✅ both
 
 ### Deep Clean (Junk Cleaner)
@@ -130,9 +129,9 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Snapshot cache (stale-while-revalidate) | Yes, atomic JSON snapshots | ✅ any stored index serves at once, refreshed behind the view, 10 min drive window |
 | Live tree during scan | Yes | ✗ |
 | Quarantine (undo removals) | Yes | ✅ batches with Restore and Delete |
-| Duplicates | Yes | ✅ find + delete
-| i18n (40 languages) | Yes | ✗ English only
-| Dashboard | Yes | ✗
+| Duplicates | Yes | ✅ three passes (size, 64 KB head hash, full hash up to 64 MB) + Recycle Bin delete |
+| i18n (40 languages) | Yes | ✗ English only |
+| Dashboard | Yes | ✅ default launch page: drives, junk total, biggest apps, drive health |
 
 ---
 
@@ -175,8 +174,8 @@ Our implementation (`crates/vfs/src/mft.rs`) already follows 1-4, 6, 7 partly, w
 chunks, rayon record parsing and a reader thread overlapping IO with parsing. Measured on this
 machine: whole `C:` in ~1.3-3 s (disk-cache dependent); `F:` (HDD, 2M files) 33 s vs WizTree's 39 s.
 
-What is left from the reference: allocated sizes and streams, `$Bitmap` cross-check, extension
-records, exclusions, byte-budget folding, live progress, search/export, and saved-scan compare.
+What is left from the reference: alternate streams and sparse/compressed flags, exclusions,
+byte-budget folding, live progress, and JSON export.
 
 ---
 
@@ -243,46 +242,42 @@ Each step is one commit slice, newest first only as a suggestion. Rust guideline
 borrow before cloning (`&str` over `String` in helpers), explicit error types (`thiserror` in vfs,
 `Result` over silent `false`), bounded data structures, and tests next to the logic.
 
-### Step 1 - Uninstaller inventory completeness
-- `crates/vfs/src/apps.rs` split into `apps/{registry,store,chocolatey,collate,model}.rs`.
-- Store apps: PowerShell package inventory + measured package folder sizes.
-- Chocolatey: parse `choco list` output.
-- Merge duplicates across sources; keep `InstalledApp` the value type.
-- Tests: registry fixture parsing, merge of the same app from two sources.
+### Step 1 - Uninstaller inventory completeness ✅ mostly
+- ✅ Store apps (PowerShell package inventory + manifest names), Chocolatey packages,
+  unregistered "Program Files" folders, merge duplicates across sources.
+- ✅ `apps.rs` keeps registry, Store, Chocolatey, unregistered and merge helpers together.
+- Still open: browser extensions, per-user entries from other accounts, split into smaller files.
 
-### Step 2 - Measured sizes, running detection, protection
-- Folder-size cache module (`folder_cache.rs` pattern from reference).
-- `running.rs`: detect locked exe via `CreateFile` share check.
-- Protection rules: never offer Windows/system paths for removal.
-- Show real sizes in rows instead of `EstimatedSize`.
+### Step 2 - Measured sizes, running detection, protection ✅ mostly
+- ✅ `crates/vfs/src/folder_cache.rs`: folder-size cache.
+- ✅ `crates/vfs/src/protection.rs`: Windows components stay protected; measurement excludes them.
+- ✅ Measured install-folder sizes cached on disk (`measure_app_sizes`), shown in rows.
+- Still open: `running.rs` locked-exe share check.
 
-### Step 3 - Icons and metadata
-- Extract real icons from exe/lnk (already have icon rendering for files); versions and dates.
+### Step 3 - Icons and metadata ◐ partial
+- Versions from the registry ship.
+- Still open: real icons from exe/lnk, install dates.
 
 ### Step 4 - Install monitoring
 - Start a monitor before launching an installer: record file/registry changes to a journal file;
   a later uninstall removes exactly that.
 
-### Step 5 - Leftover scan hardening
-- Scheduled tasks (`schtasks` or Task Scheduler COM), per-value registry leftovers,
-  confidence grading, unticked-by-default for "possible".
+### Step 5 - Leftover scan hardening ◐ partial
+- ✅ Confidence grading ships.
+- Still open: scheduled tasks, per-value registry leftovers, unticked-by-default for "possible".
 
-### Step 6 - Quarantine and undo
-- `crates/vfs/src/quarantine.rs`: batch dir + manifest (JSON lines), atomic rename of files,
-  `reg export` for keys before delete, restore all, retention and size caps.
-- Leftover delete and junk clean both route through it; one Undo restores a batch.
+### Step 6 - Quarantine and undo ✅ mostly
+- ✅ `crates/vfs/src/quarantine.rs`: batch dir + manifest, rename of files, registry export
+  before delete, Restore and Delete on the Uninstaller page.
+- Still open: junk clean also routing through Quarantine, retention and size caps.
 
-### Step 7 - Disk Map completion
-- Allocated sizes from runlists; alternate streams and index allocation split.
-- `$Bitmap` used-space cross-check.
-- Extension records (`$ATTRIBUTE_LIST`).
-- Exclusions honored and reported.
-- Byte-budget folding (`fold.rs`) with exact totals.
-- Live progress tree while scanning.
-- Search + CSV/JSON export.
-- Saved scans compared in the analyzer (extend snapshot format).
+### Step 7 - Disk Map completion ◐ mostly
+- ✅ Allocated sizes from runlists, `$Bitmap` used-space cross-check, extension records,
+  snapshot save/diff, in-card filter, CSV export.
+- Still open: alternate streams, exclusions honored and reported, byte-budget folding,
+  live progress tree, JSON export.
 
-### Step 8 - Deep Clean rule engine
+### Step 8 - Deep Clean rule engine ✅
 - `crates/vfs/src/clean/` with a serde-free rule model (or add serde - already in workspace),
   action enum `Delete/Shell/SqliteVacuum/Registry/Json/Cookie/...`, `scan(rule)` and
   `execute(rule)` split.
@@ -290,9 +285,9 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
 - Elevated worker process for the clean job, NDJSON results.
 - Junk Cleaner page reads rules, scans, shows sizes, cleans selected.
 
-### Step 9 - Startup completion
-- Add policy Run key, scheduled tasks, automatic services, Store startup tasks.
-- Toggle through `StartupApproved` instead of delete; read-only entries get a note.
+### Step 9 - Startup completion ✅
+- ✅ Policy Run key, scheduled tasks, automatic services, Store startup tasks.
+- ✅ Toggle through `StartupApproved`; read-only entries get a note.
 
 ### Step 10 - Drive health
 - ✅ `Get-PhysicalDisk` identity + Windows health verdict (no elevation).
@@ -303,14 +298,15 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
   label, critical Warning badge, available spare, power cycles, unsafe shutdowns and
   media errors.
 
-### Step 11 - Snapshot/SWR caching
-- Generalize `snapshotStore` in Rust: versioned file, atomic temp+rename.
-- `stale_while_revalidate` helper for icons/app lists/junk sizes.
-- Keep the USN journal check for MFT scans.
+### Step 11 - Snapshot/SWR caching ◐ partial
+- ✅ Folder-size cache on disk (`folder_cache.rs`), scan index serve-first with refresh.
+- Still open: atomic temp+rename cache writes, generic `stale_while_revalidate` helper.
 
-### Step 12 - Duplicates and dashboard
-- Duplicates already exist; add a quarantine-backed delete and grouping UI.
-- Dashboard: drive bars, biggest programs, junk total, drive health - the reference's landing page.
+### Step 12 - Duplicates and dashboard ✅
+- ✅ Duplicates: three passes (size, 64 KB head hash, full hash), grouped in Storage tools,
+  extra copies to the Recycle Bin.
+- ✅ Dashboard is the default launch page: drives, junk total, biggest apps, drive health.
+- Still open: quarantine-backed duplicate delete.
 
 ### Porting rules
 - One feature per module; free helpers move with their module (`AGENTS.md`).
@@ -536,15 +532,14 @@ wastes (not what it occupies), and which copy survives (`KEEP` strategies, oldes
 
 ### 8.10 Speed lessons to adopt, in priority order
 
-1. **Allocated size from runlists** and the `$Bitmap` cross-check - our MFT scan only has logical
-   sizes today.
-2. **Merge `$ATTRIBUTE_LIST` extension records** - otherwise files with out-of-record `$DATA`
-   silently count as zero.
+1. ✅ **Allocated size from runlists** and the `$Bitmap` cross-check - both ship in `mft.rs`.
+2. ✅ **Merge `$ATTRIBUTE_LIST` extension records** - ships in `mft.rs`; out-of-record `$DATA`
+   no longer counts as zero.
 3. **Persist measured sizes and decorations with SWR** instead of gating on a journal check -
    answer instantly from the last snapshot, refresh behind it.
-4. **Atomic cache writes** (temp + rename) - we write our scan index directly.
-5. **Fold the tree to a byte budget** - we cap at 128 children but have no serialized-size budget
-   or per-extension fold breakdown.
+4. **Atomic cache writes** (temp + rename) - still open; we write our scan index directly.
+5. **Fold the tree to a byte budget** - still open; we cap at 128 children but have no
+   serialized-size budget or per-extension fold breakdown.
 6. **Live progress tree** for long HDD scans - the UI currently shows nothing until the end.
 7. **Stream work to the UI** (per-rule/per-drive messages) instead of one final payload.
 8. **Elevated work stays in a thin worker** that receives its inputs via files and writes its
