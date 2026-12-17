@@ -173,7 +173,9 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 - Uninstaller: the entry admin offer (approve/cancel), leftover deletion of locked files
   (failed rows should stay checked for a retry), startup-entry removal, the startup On/Off
   toggle, Store apps in the list, and Quarantine Restore/Delete.
-- Drive health: SMART counters appear only when the app runs elevated.
+- Drive health: the NVMe SMART log is read directly without elevation; SATA counters and
+  wear need the `Read as administrator` button (one UAC prompt, `--health-helper`). Check
+  that the SMART numbers match the drive and that the helper works when approved/cancelled.
 - File transfer: dock progress pill, cancel mid-copy (no partial target left), cut clearing
   the clipboard only after success, cross-volume moves.
 - Scan index reuse: a cached drive reopens instantly; a drive index younger than ten minutes

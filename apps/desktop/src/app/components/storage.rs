@@ -41,6 +41,46 @@ impl ExplorerApp {
         }));
     }
 
+    /// One UAC prompt for the reliability counters Windows hides from a
+    /// normal process. The window stays where it is; the answer is read from
+    /// the helper's output file.
+    pub(crate) fn read_health_elevated(&mut self, cx: &mut Context<Self>) {
+        if self.health_scanning {
+            return;
+        }
+        self.health_scanning = true;
+        self.health_task = Some(cx.spawn(async move |this, cx| {
+            let disks = cx
+                .background_spawn(async move { dfe_vfs::drive_health_elevated() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.health_scanning = false;
+                match disks {
+                    Some(disks) if !disks.is_empty() => {
+                        let counters = disks
+                            .iter()
+                            .any(|disk| disk.reliability_available || disk.smart_available);
+                        this.drive_health = disks;
+                        this.notice = Some(if counters {
+                            "Read drive reliability counters".to_string()
+                        } else {
+                            "The drives did not expose reliability counters".to_string()
+                        });
+                    }
+                    _ => {
+                        this.notice = Some(
+                            "Administrator drive health read was cancelled or failed"
+                                .to_string(),
+                        );
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
     pub(crate) fn start_junk_scan(&mut self, cx: &mut Context<Self>) {
         if let Some(cancel) = &self.junk_scan_cancel {
             cancel.store(true, Ordering::Relaxed);
@@ -390,7 +430,7 @@ impl ExplorerApp {
             .gap_4()
             .child(self.storage_header(&path, cx))
             .child(self.drive_cards(cx))
-            .child(self.drive_health_card());
+            .child(self.drive_health_card(cx));
 
         page = if self.scan_running {
             page.child(scanning_note(&path))
@@ -614,8 +654,38 @@ impl ExplorerApp {
         )
     }
 
-    pub(crate) fn drive_health_card(&mut self) -> Div {
+    pub(crate) fn drive_health_card(&mut self, cx: &mut Context<Self>) -> Div {
         let disks = self.drive_health.clone();
+        let elevated = dfe_vfs::is_elevated();
+        let needs_admin = !elevated
+            && disks
+                .iter()
+                .any(|disk| disk.wear.is_none() && !disk.smart_available);
+        let mut header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(ui::section_label("DRIVE HEALTH"))
+            .child(div().flex_1());
+        if needs_admin {
+            header = header.child(
+                ui::pill_button(
+                    "health-elevate",
+                    if self.health_scanning {
+                        "Reading\u{2026}"
+                    } else {
+                        "Read as administrator"
+                    },
+                    icons::SHIELD_ALERT,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    if this.just_activated() {
+                        return;
+                    }
+                    this.read_health_elevated(cx);
+                })),
+            );
+        }
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
             .bg(rgb(theme::PANEL))
@@ -623,7 +693,7 @@ impl ExplorerApp {
             .flex()
             .flex_col()
             .gap_2()
-            .child(ui::section_label("DRIVE HEALTH"));
+            .child(header);
         if disks.is_empty() {
             card = card.child(
                 div()
@@ -660,66 +730,144 @@ impl ExplorerApp {
                     theme::ON_FOLDER_MINT,
                 ));
             }
-            card = card.child(
-                div()
-                    .id(("health-row", index))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(icons::icon(icons::HARD_DRIVE, 15., theme::SLATE))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
+            let mut meta = format!(
+                "{} \u{b7} {} \u{b7} {}",
+                if disk.media_type.is_empty() {
+                    "Disk"
+                } else {
+                    disk.media_type.as_str()
+                },
+                if disk.bus_type.is_empty() {
+                    "?"
+                } else {
+                    disk.bus_type.as_str()
+                },
+                format_bytes(disk.size_bytes),
+            );
+            if let Some(spare) = disk.available_spare {
+                meta.push_str(&format!(" \u{b7} {spare}% spare"));
+            }
+            if let Some(cycles) = disk.power_cycles {
+                meta.push_str(&format!(" \u{b7} {cycles} power cycles"));
+            }
+            let mut row = div()
+                .id(("health-row", index))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(icons::icon(icons::HARD_DRIVE, 15., theme::SLATE))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_UI))
+                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .child(disk.model.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child(meta),
+                                ),
+                        )
+                        .child(counters)
+                        .when(disk.smart_available || disk.reliability_available, |row| {
+                            row.child(
                                 div()
-                                    .truncate()
-                                    .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::TEXT_SOFT))
-                                    .child(disk.model.clone()),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
+                                    .flex_none()
                                     .text_size(px(theme::FONT_TINY))
                                     .text_color(rgb(theme::FAINT))
-                                    .child(format!(
-                                        "{} \u{b7} {} \u{b7} {}",
-                                        if disk.media_type.is_empty() {
-                                            "Disk"
-                                        } else {
-                                            disk.media_type.as_str()
-                                        },
-                                        if disk.bus_type.is_empty() {
-                                            "?"
-                                        } else {
-                                            disk.bus_type.as_str()
-                                        },
-                                        format_bytes(disk.size_bytes),
-                                    )),
-                            ),
-                    )
-                    .child(counters)
-                    .child(health_badge(
-                        if disk.health.is_empty() {
-                            "Unknown".to_string()
+                                    .child(if disk.smart_available { "SMART" } else { "Windows" }),
+                            )
+                        })
+                        .when(disk.critical_warning, |row| {
+                            row.child(health_badge(
+                                "Warning".to_string(),
+                                theme::FOLDER_ROSE,
+                                theme::ON_FOLDER_ROSE,
+                            ))
+                        })
+                        .child(health_badge(
+                            if disk.health.is_empty() {
+                                "Unknown".to_string()
+                            } else {
+                                disk.health.clone()
+                            },
+                            if healthy {
+                                theme::FOLDER_MINT
+                            } else {
+                                theme::FOLDER_ROSE
+                            },
+                            if healthy {
+                                theme::ON_FOLDER_MINT
+                            } else {
+                                theme::ON_FOLDER_ROSE
+                            },
+                        )),
+                );
+            if let Some(life) = disk.life_remaining {
+                let life_color = if life < 10 {
+                    theme::ROSE
+                } else if life < 30 {
+                    theme::AMBER
+                } else {
+                    theme::EMERALD
+                };
+                row = row.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .h(px(6.))
+                                .rounded_full()
+                                .overflow_hidden()
+                                .bg(rgba(theme::TRACK))
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .rounded_full()
+                                        .bg(rgb(life_color))
+                                        .w(relative(life as f32 / 100.)),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::MUTED))
+                                .child(format!("{life}% life remaining")),
+                        ),
+                );
+            } else if disk.wear.is_none() {
+                row = row.child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(if elevated {
+                            "This drive does not report wear".to_string()
                         } else {
-                            disk.health.clone()
-                        },
-                        if healthy {
-                            theme::FOLDER_MINT
-                        } else {
-                            theme::FOLDER_ROSE
-                        },
-                        if healthy {
-                            theme::ON_FOLDER_MINT
-                        } else {
-                            theme::ON_FOLDER_ROSE
-                        },
-                    )),
-            );
+                            "Wear and power-on hours need administrator rights on this drive"
+                                .to_string()
+                        }),
+                );
+            }
+            card = card.child(row);
         }
         card
     }

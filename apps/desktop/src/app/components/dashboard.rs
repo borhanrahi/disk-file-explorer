@@ -210,6 +210,6 @@ impl ExplorerApp {
                             ),
                     ),
             )
-            .child(self.drive_health_card())
+            .child(self.drive_health_card(cx))
     }
 }

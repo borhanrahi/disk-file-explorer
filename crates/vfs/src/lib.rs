@@ -39,7 +39,7 @@ pub use cleanup::{CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_pro
 pub use elevate::{is_elevated, relaunch_elevated, run_elevated};
 pub use games::game_apps;
 pub use holders::file_holders;
-pub use health::{DriveHealth, drive_health};
+pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use local::LocalVfs;

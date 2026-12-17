@@ -17,6 +17,9 @@ fn main() {
     if let Some(code) = clean_helper() {
         std::process::exit(code);
     }
+    if let Some(code) = health_helper() {
+        std::process::exit(code);
+    }
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(run);
@@ -62,6 +65,20 @@ fn clean_helper() -> Option<i32> {
         return Some(if ok { 0 } else { 1 });
     }
     None
+}
+
+/// `--health-helper <out.json>`: query the drive reliability counters with
+/// the rights this process was started with and hand the drives back to the
+/// waiting window.
+fn health_helper() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let index = args.iter().position(|arg| arg == "--health-helper")?;
+    let out = args.get(index + 1)?;
+    Some(if dfe_vfs::run_health_helper(std::path::Path::new(out)) {
+        0
+    } else {
+        1
+    })
 }
 
 fn run(cx: &mut App) {
