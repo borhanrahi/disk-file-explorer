@@ -328,7 +328,7 @@ impl ExplorerApp {
             .unwrap_or_else(|_| "C:\\".to_string());
         self.notice = Some("Wiping free space on the system drive…".to_string());
         cx.notify();
-        let _ = cx.spawn(async move |this, cx| {
+        self.wipe_task = Some(cx.spawn(async move |this, cx| {
             let written = cx
                 .background_spawn(async move {
                     let stamp = std::time::SystemTime::now()
@@ -358,6 +358,7 @@ impl ExplorerApp {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                this.wipe_task = None;
                 this.notice = Some(match written {
                     Some(bytes) => format!("Wiped free space · {} written", format_bytes(bytes)),
                     None => "Free space wipe was cancelled or could not run".to_string(),
@@ -365,7 +366,7 @@ impl ExplorerApp {
                 cx.notify();
             })
             .ok();
-        });
+        }));
     }
 
     fn delete_duplicate_copies(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
