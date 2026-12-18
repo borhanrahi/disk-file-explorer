@@ -59,6 +59,7 @@ enum PaletteCommand {
     NewWindow,
     PinTab,
     RenameTab,
+    ConnectRemote,
     AddToShelf,
     ToggleShelf,
     ClearShelf,
@@ -419,6 +420,10 @@ pub struct ExplorerApp {
     /// Network computers discovered for the sidebar.
     network_hosts: Vec<dfe_vfs::NetworkHost>,
     network_task: Option<Task<()>>,
+    /// The password or server-key question a remote listing asked.
+    remote_ask: Option<components::remote::RemoteAsk>,
+    /// The "Connect to a server" prompt's draft address.
+    remote_connect: Option<String>,
     /// The right-hand live preview of the selected file.
     preview_open: bool,
     /// The Shelf: a holding tray of paths the user collected.
@@ -608,6 +613,8 @@ impl ExplorerApp {
             persist_session: !start_given,
             network_hosts: Vec::new(),
             network_task: None,
+            remote_ask: None,
+            remote_connect: None,
         };
         app.network_task = Some(cx.spawn(async move |this, cx| {
             let hosts = cx
@@ -1132,6 +1139,20 @@ impl ExplorerApp {
             self.open_recycled(entry, cx);
             return;
         }
+        if dfe_vfs::is_remote_path(&entry.path) {
+            if entry.kind == EntryKind::Directory {
+                self.navigate(entry.path, cx);
+            } else {
+                match dfe_vfs::materialize_remote(&entry.path) {
+                    Ok(target) => open_path(&target.to_string_lossy()),
+                    Err(error) => {
+                        self.notice = Some(format!("Could not fetch the file: {error}"))
+                    }
+                }
+                cx.notify();
+            }
+            return;
+        }
         if entry.kind == EntryKind::Directory || dfe_vfs::is_archive_file(&entry.path) {
             self.navigate(entry.path, cx);
         } else {
@@ -1255,6 +1276,20 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
+        if dfe_vfs::is_remote_path(&edit.path) {
+            match dfe_vfs::remote::rename_path(&edit.path, &draft) {
+                Ok(()) => {
+                    let _ = self.tab_mut().load();
+                    self.refresh_visible();
+                    self.notice = Some(format!("Renamed to {draft}"));
+                }
+                Err(error) => {
+                    self.notice = Some(format!("Rename failed: {error}"));
+                }
+            }
+            cx.notify();
+            return;
+        }
         let old = std::path::Path::new(&edit.path);
         let Some(parent) = old.parent() else {
             cx.notify();
@@ -1285,6 +1320,31 @@ impl ExplorerApp {
             return;
         }
         let base = self.current_path();
+        if dfe_vfs::is_remote_path(&base) {
+            let mut name = "New folder".to_string();
+            let mut index = 2;
+            while self
+                .pane()
+                .visible
+                .iter()
+                .any(|entry| entry.name.eq_ignore_ascii_case(&name))
+            {
+                name = format!("New folder {index}");
+                index += 1;
+            }
+            match dfe_vfs::remote::make_dir(&base, &name) {
+                Ok(()) => {
+                    let _ = self.tab_mut().load();
+                    self.refresh_visible();
+                    self.notice = Some("Folder created".to_string());
+                }
+                Err(error) => {
+                    self.notice = Some(format!("Could not create folder: {error}"));
+                }
+            }
+            cx.notify();
+            return;
+        }
         let root = std::path::Path::new(&base);
         let mut name = "New folder".to_string();
         let mut index = 2;
@@ -1330,6 +1390,38 @@ impl ExplorerApp {
         let root = std::path::Path::new(&base);
         let mut name = format!("{base_name}.{extension}");
         let mut index = 2;
+        if dfe_vfs::is_remote_path(&base) {
+            while self
+                .pane()
+                .visible
+                .iter()
+                .any(|entry| entry.name.eq_ignore_ascii_case(&name))
+            {
+                name = format!("{base_name} {index}.{extension}");
+                index += 1;
+            }
+            let staging = std::env::temp_dir()
+                .join("disk-file-explorer")
+                .join("upload");
+            let _ = std::fs::create_dir_all(&staging);
+            let local = staging.join(&name);
+            let outcome = std::fs::write(&local, contents)
+                .map_err(|error| error.to_string())
+                .and_then(|_| dfe_vfs::remote::upload_local(&local, &base));
+            let _ = std::fs::remove_file(&local);
+            match outcome {
+                Ok(()) => {
+                    let _ = self.tab_mut().load();
+                    self.refresh_visible();
+                    self.notice = Some("File created".to_string());
+                }
+                Err(error) => {
+                    self.notice = Some(format!("Could not create file: {error}"));
+                }
+            }
+            cx.notify();
+            return;
+        }
         while root.join(&name).exists() {
             name = format!("{base_name} {index}.{extension}");
             index += 1;
@@ -1363,6 +1455,33 @@ impl ExplorerApp {
             return;
         }
         if self.pane().selection.is_empty() {
+            return;
+        }
+        if dfe_vfs::is_remote_path(&self.current_path()) {
+            let paths = self.pane().selection.clone();
+            let mut deleted = 0;
+            let mut failed = 0;
+            for path in &paths {
+                let is_dir = self
+                    .pane()
+                    .visible
+                    .iter()
+                    .find(|entry| &entry.path == path)
+                    .is_some_and(|entry| entry.kind == EntryKind::Directory);
+                match dfe_vfs::remote::delete_path(path, is_dir) {
+                    Ok(()) => deleted += 1,
+                    Err(_) => failed += 1,
+                }
+            }
+            let _ = self.tab_mut().load();
+            self.refresh_visible();
+            self.clear_selection();
+            self.notice = Some(if failed == 0 {
+                format!("Deleted {deleted} item(s)")
+            } else {
+                format!("Deleted {deleted}, {failed} failed")
+            });
+            cx.notify();
             return;
         }
         let index = self.selected_index().unwrap_or(0);
@@ -1453,6 +1572,47 @@ impl ExplorerApp {
             return;
         };
         let target_dir = PathBuf::from(self.current_path());
+        if dfe_vfs::is_remote_path(&self.current_path()) {
+            if clipboard.paths.iter().any(|path| dfe_vfs::is_remote_path(path)) {
+                self.notice = Some("Copying between servers is not supported".to_string());
+                cx.notify();
+                return;
+            }
+            let sources = clipboard.paths.clone();
+            let target = self.current_path();
+            let count = sources.len();
+            self.notice = Some(format!("Uploading {count} item(s)…"));
+            self.transfer_task = Some(cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_spawn(async move {
+                        let mut done = 0usize;
+                        let mut failed = 0usize;
+                        for source in &sources {
+                            match dfe_vfs::remote::upload_local(Path::new(source), &target) {
+                                Ok(()) => done += 1,
+                                Err(_) => failed += 1,
+                            }
+                        }
+                        (done, failed)
+                    })
+                    .await;
+                let (done, failed) = result;
+                this.update(cx, |this, cx| {
+                    this.transfer_task = None;
+                    this.notice = Some(if failed == 0 {
+                        format!("Uploaded {done} item(s)")
+                    } else {
+                        format!("Uploaded {done}, {failed} failed")
+                    });
+                    let _ = this.tab_mut().load();
+                    this.refresh_visible();
+                    cx.notify();
+                })
+                .ok();
+            }));
+            cx.notify();
+            return;
+        }
         if clipboard.mode == FileClipboardMode::Cut
             && clipboard.paths.len() == 1
             && Path::new(&clipboard.paths[0]).parent() == Some(target_dir.as_path())
@@ -1824,6 +1984,7 @@ impl Render for ExplorerApp {
         }
         if self.page == AppPage::Explorer {
             self.refresh_side_preview(cx);
+            self.check_remote_question(cx);
         }
         let canvas: AnyElement = match self.page {
             AppPage::Explorer => self.explorer_workspace(cx).into_any_element(),
@@ -1980,6 +2141,12 @@ impl Render for ExplorerApp {
             })
             .when(self.shelf_open, |root| {
                 root.child(deferred(self.shelf_panel(cx)))
+            })
+            .when(self.remote_ask.is_some(), |root| {
+                root.child(deferred(self.remote_ask_modal(cx)))
+            })
+            .when(self.remote_connect.is_some(), |root| {
+                root.child(deferred(self.remote_connect_modal(cx)))
             })
     }
 }

@@ -12,6 +12,7 @@ pub mod processes;
 pub mod cleanup;
 pub mod drives;
 pub mod folder_cache;
+pub mod ftp;
 pub mod elevate;
 pub mod games;
 pub mod holders;
@@ -25,7 +26,9 @@ pub mod quarantine;
 pub mod recycle;
 pub mod scan;
 pub mod network;
+pub mod remote;
 pub mod settings;
+pub mod sftp;
 pub mod transfer;
 pub mod snapshot;
 pub mod startup;
@@ -53,6 +56,8 @@ pub use archive::{
     ArchiveVfs, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
 };
 pub use local::LocalVfs;
+pub use ftp::FtpVfs;
+pub use remote::{RemoteQuestion, is_remote_path, materialize_remote};
 pub use network::{NetworkVfs, NetworkHost, NetworkShare, is_network_path, network_hosts, server_shares};
 pub use recycle::{
     RECYCLE_PATH, RecycleVfs, disk_path as recycle_disk_path, is_inside_recycle,

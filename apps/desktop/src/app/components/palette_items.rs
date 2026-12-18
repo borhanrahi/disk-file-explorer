@@ -223,6 +223,12 @@ impl ExplorerApp {
             command: PaletteCommand::RenameTab,
         });
         items.push(PaletteItem {
+            label: "Connect to FTP or SFTP…".into(),
+            hint: "ftp:// or sftp://".into(),
+            icon: icons::EXTERNAL_LINK,
+            command: PaletteCommand::ConnectRemote,
+        });
+        items.push(PaletteItem {
             label: "Add selection to the Shelf".into(),
             hint: "Ctrl Shift A".into(),
             icon: icons::ARCHIVE,
@@ -338,6 +344,7 @@ impl ExplorerApp {
                     let active = self.pane().active;
                     self.begin_tab_rename(active, cx);
                 }
+                PaletteCommand::ConnectRemote => self.open_remote_connect(cx),
                 PaletteCommand::AddToShelf => self.shelf_add_selection(cx),
                 PaletteCommand::ToggleShelf => self.toggle_shelf(cx),
                 PaletteCommand::ClearShelf => self.shelf_clear(cx),

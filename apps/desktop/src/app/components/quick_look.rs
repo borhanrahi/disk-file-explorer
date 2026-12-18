@@ -721,6 +721,11 @@ fn quick_look_body(
             Some(path) => path,
             None => return (QuickLookBody::Error("Recycled item is missing".into()), None),
         }
+    } else if dfe_vfs::is_remote_path(&entry.path) {
+        match dfe_vfs::materialize_remote(&entry.path) {
+            Ok(path) => path,
+            Err(error) => return (QuickLookBody::Error(error), None),
+        }
     } else {
         PathBuf::from(&entry.path)
     };

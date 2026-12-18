@@ -30,3 +30,4 @@ mod sessions;
 mod side_preview;
 mod shelf;
 mod tags;
+pub(crate) mod remote;

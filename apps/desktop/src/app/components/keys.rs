@@ -28,6 +28,52 @@ impl ExplorerApp {
             return;
         }
 
+        if self.remote_ask.is_some() {
+            match key {
+                "escape" => self.dismiss_remote_ask(cx),
+                "enter" => self.submit_remote_ask(cx),
+                "backspace" => {
+                    if let Some(ask) = &mut self.remote_ask {
+                        ask.draft.pop();
+                    }
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            if let Some(ask) = &mut self.remote_ask {
+                                ask.draft.push_str(&ch);
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.remote_connect.is_some() {
+            match key {
+                "escape" => self.dismiss_remote_connect(cx),
+                "enter" => self.submit_remote_connect(cx),
+                "backspace" => {
+                    if let Some(draft) = &mut self.remote_connect {
+                        draft.pop();
+                    }
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            if let Some(draft) = &mut self.remote_connect {
+                                draft.push_str(&ch);
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
         if self.sessions_open {
             match key {
                 "escape" => {

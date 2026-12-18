@@ -355,6 +355,51 @@ impl ExplorerApp {
 
         scroll = scroll.child(drives_panel);
 
+        let mut remote_panel = div()
+            .flex_none()
+            .px_2()
+            .pb_2()
+            .flex()
+            .flex_col()
+            .child(ui::section_label("REMOTE"));
+        for (index, remote) in self.settings.remotes.clone().into_iter().enumerate() {
+            let target = remote.url.clone();
+            let active = current.starts_with(&remote.url);
+            remote_panel = remote_panel.child(
+                sidebar_item(
+                    ("remote", index),
+                    &remote.label,
+                    icons::EXTERNAL_LINK,
+                    active,
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.navigate(target.clone(), cx);
+                    this.set_page(AppPage::Explorer, cx);
+                })),
+            );
+        }
+        remote_panel = remote_panel.child(
+            div()
+                .id("remote-connect")
+                .h(px(32.))
+                .w_full()
+                .px_3()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .gap_2()
+                .cursor_pointer()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::MUTED))
+                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.open_remote_connect(cx);
+                }))
+                .child(icons::icon(icons::PLUS, 14., theme::SLATE))
+                .child("Connect to server…"),
+        );
+        scroll = scroll.child(remote_panel);
+
         if !self.network_hosts.is_empty() {
             let mut network_panel = div()
                 .flex_none()
