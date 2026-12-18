@@ -460,6 +460,7 @@ impl ExplorerApp {
         let (drives, mut locations, _start, tab) = initial_state();
         let mut panes: Vec<Pane> = Vec::new();
         let mut restored_active_pane = 0usize;
+        let mut restored_session = false;
         if let Some(path) = start {
             let mut tab = Tab::new(path);
             let _ = tab.load();
@@ -483,6 +484,7 @@ impl ExplorerApp {
                 };
                 if let Some(primary) = build(&session.tabs, session.active) {
                     panes.push(primary);
+                    restored_session = true;
                 }
                 if let Some(secondary) = build(&session.secondary, session.secondary_active) {
                     if panes.len() == 1 {
@@ -647,7 +649,7 @@ impl ExplorerApp {
         } else if let Some(target) = analyzer_target {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
-        } else if start_given {
+        } else if start_given || restored_session {
             app.page = AppPage::Explorer;
         } else {
             // Normal launch lands on the Dashboard, not the file explorer.
