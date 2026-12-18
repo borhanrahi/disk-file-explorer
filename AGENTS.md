@@ -1,3 +1,6 @@
+# MUST Folloow
+DO NOT PUSH  TO GITHUB or Committed locally
+
 # Component rules
 
 The desktop app is one crate and one `Cargo.toml`. "Components" are Rust modules, not
