@@ -66,8 +66,10 @@ impl ExplorerApp {
         };
         let path = source.current_path().to_string();
         let pinned = source.pinned;
+        let page = source.page;
         let mut tab = Tab::new(path);
         tab.pinned = pinned;
+        tab.page = page;
         let _ = tab.load();
         let pane = self.pane_mut();
         pane.tabs.insert(index + 1, tab);
@@ -76,6 +78,7 @@ impl ExplorerApp {
         pane.selection.clear();
         pane.anchor = None;
         self.refresh_visible();
+        self.sync_page_from_active_tab(cx);
         self.save_session();
         cx.notify();
     }

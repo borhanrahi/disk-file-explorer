@@ -53,6 +53,7 @@ impl ExplorerApp {
                     weak.update(cx, |this, cx| {
                         if this.page != AppPage::Explorer {
                             this.page = AppPage::Explorer;
+                            this.remember_tab_page(AppPage::Explorer);
                         }
                         this.set_active_pane(index, cx);
                     })
@@ -166,6 +167,7 @@ impl ExplorerApp {
         self.compare = None;
         self.active_pane = pane_index.min(self.panes.len().saturating_sub(1));
         self.page = AppPage::Explorer;
+        self.remember_tab_page(AppPage::Explorer);
         if entry.kind == dfe_core::EntryKind::Directory {
             self.navigate(entry.path, cx);
         } else {

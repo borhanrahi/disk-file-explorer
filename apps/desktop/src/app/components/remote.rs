@@ -123,6 +123,7 @@ impl ExplorerApp {
             format!("sftp://{draft}")
         };
         self.page = AppPage::Explorer;
+        self.remember_tab_page(AppPage::Explorer);
         self.navigate(url, cx);
     }
 

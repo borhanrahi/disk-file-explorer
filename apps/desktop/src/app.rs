@@ -103,8 +103,8 @@ pub(crate) enum RecycleConfirm {
     Empty,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AppPage {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AppPage {
     Explorer,
     Dashboard,
     DiskAnalyzer,
@@ -112,6 +112,33 @@ enum AppPage {
     JunkCleaner,
     Uninstaller,
     Settings,
+}
+
+impl AppPage {
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            AppPage::Explorer => "explorer",
+            AppPage::Dashboard => "dashboard",
+            AppPage::DiskAnalyzer => "disk-analyzer",
+            AppPage::Storage => "storage",
+            AppPage::JunkCleaner => "junk-cleaner",
+            AppPage::Uninstaller => "uninstaller",
+            AppPage::Settings => "settings",
+        }
+    }
+
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "explorer" => AppPage::Explorer,
+            "dashboard" => AppPage::Dashboard,
+            "disk-analyzer" => AppPage::DiskAnalyzer,
+            "storage" => AppPage::Storage,
+            "junk-cleaner" => AppPage::JunkCleaner,
+            "uninstaller" => AppPage::Uninstaller,
+            "settings" => AppPage::Settings,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -663,7 +690,10 @@ impl ExplorerApp {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
         } else if start_given || restored_session {
-            app.page = AppPage::Explorer;
+            app.page = app.tab().page;
+            if app.page == AppPage::Settings {
+                app.nearby_page_opened(cx);
+            }
         } else {
             // Normal launch lands on the Dashboard, not the file explorer.
             app.open_dashboard(cx);
@@ -879,7 +909,40 @@ impl ExplorerApp {
     fn focus_pane(&mut self) {
         if self.page != AppPage::Explorer {
             self.page = AppPage::Explorer;
+            self.remember_tab_page(AppPage::Explorer);
         }
+    }
+
+    /// Store the shown page on the active tab, so each tab keeps its own page.
+    pub(crate) fn remember_tab_page(&mut self, page: AppPage) {
+        let pane_index = self.active_pane.min(self.panes.len().saturating_sub(1));
+        if let Some(pane) = self.panes.get_mut(pane_index)
+            && let Some(tab) = pane.tabs.get_mut(pane.active)
+        {
+            tab.page = page;
+        }
+    }
+
+    /// Show the active tab's page (after switching, closing or adding a tab).
+    pub(crate) fn sync_page_from_active_tab(&mut self, cx: &mut Context<Self>) {
+        let new_page = self
+            .pane()
+            .tabs
+            .get(self.pane().active)
+            .map(|tab| tab.page)
+            .unwrap_or(AppPage::Explorer);
+        let old_page = self.page;
+        self.page = new_page;
+        if old_page == AppPage::Settings && new_page != AppPage::Settings {
+            self.nearby_page_closed(cx);
+        }
+        if new_page == AppPage::Settings {
+            self.nearby_page_opened(cx);
+        }
+        if new_page == AppPage::Uninstaller {
+            self.ensure_apps(cx);
+        }
+        cx.notify();
     }
 
     /// Restore the view, sort, grouping and hidden setting last used in this
@@ -992,7 +1055,12 @@ impl ExplorerApp {
         self.active_pane = 0;
         self.compare = None;
         self.sessions_open = false;
-        self.page = AppPage::Explorer;
+        self.page = self
+            .panes
+            .first()
+            .and_then(|pane| pane.tabs.get(pane.active))
+            .map(|tab| tab.page)
+            .unwrap_or(AppPage::Explorer);
         for index in 0..self.panes.len() {
             self.active_pane = index;
             self.apply_folder_layout();
@@ -1058,6 +1126,7 @@ impl ExplorerApp {
         pane.selection.clear();
         pane.anchor = None;
         self.refresh_visible();
+        self.sync_page_from_active_tab(cx);
         self.save_session();
         cx.notify();
     }
@@ -1077,6 +1146,7 @@ impl ExplorerApp {
         pane.selection.clear();
         pane.anchor = None;
         self.refresh_visible();
+        self.sync_page_from_active_tab(cx);
         self.save_session();
         cx.notify();
     }
@@ -1091,8 +1161,6 @@ impl ExplorerApp {
         if index >= self.pane().tabs.len() {
             return;
         }
-        // A tab is an explorer session: leave the analyzer or storage page.
-        self.page = AppPage::Explorer;
         self.scan_open = false;
         {
             let pane = self.pane_mut();
@@ -1101,6 +1169,7 @@ impl ExplorerApp {
             pane.selection.clear();
             pane.anchor = None;
         }
+        self.sync_page_from_active_tab(cx);
         self.apply_folder_layout();
         self.refresh_visible();
         self.save_session();
@@ -1813,6 +1882,7 @@ impl ExplorerApp {
     fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
         let left_settings = self.page == AppPage::Settings && page != AppPage::Settings;
         self.page = page;
+        self.remember_tab_page(page);
         if left_settings {
             self.nearby_page_closed(cx);
         }

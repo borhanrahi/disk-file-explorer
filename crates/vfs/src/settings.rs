@@ -30,6 +30,8 @@ pub struct SavedTab {
     pub index: usize,
     pub name: Option<String>,
     pub pinned: bool,
+    /// The page the tab showed (Explorer, Uninstaller, ...).
+    pub page: Option<String>,
 }
 
 impl SavedTab {
@@ -292,6 +294,7 @@ mod tests {
                     index: 0,
                     name: Some("work".into()),
                     pinned: true,
+                    page: Some("explorer".into()),
                 }],
                 active: 0,
                 ..Default::default()

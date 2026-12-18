@@ -10,6 +10,8 @@ use dfe_vfs::{
 };
 use gpui::UniformListScrollHandle;
 
+use crate::app::AppPage;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
     Name,
@@ -256,6 +258,8 @@ pub struct Tab {
     pub pinned: bool,
     /// A name the user gave the tab instead of the folder's.
     pub name: Option<String>,
+    /// The page this tab shows (Explorer, Uninstaller, Disk Analyzer, ...).
+    pub page: AppPage,
 }
 
 impl Tab {
@@ -269,6 +273,7 @@ impl Tab {
             error: None,
             pinned: false,
             name: None,
+            page: AppPage::Explorer,
         }
     }
 
@@ -313,6 +318,11 @@ impl Tab {
             error: None,
             pinned: saved.pinned,
             name: saved.name.clone(),
+            page: saved
+                .page
+                .as_deref()
+                .and_then(AppPage::from_key)
+                .unwrap_or(AppPage::Explorer),
         }
     }
 
@@ -322,6 +332,7 @@ impl Tab {
             index: self.index,
             name: self.name.clone(),
             pinned: self.pinned,
+            page: Some(self.page.key().to_string()),
         }
     }
 
