@@ -54,7 +54,7 @@ impl ExplorerApp {
 
     /// Once per session, offer the elevated restart when the analyzer lands on
     /// a drive root this process cannot read.
-    fn maybe_offer_elevation(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn maybe_offer_elevation(&mut self, cx: &mut Context<Self>) {
         // Only Windows needs admin rights, for the raw NTFS volume read.
         if !cfg!(windows) || self.elevate_asked || self.page != AppPage::DiskAnalyzer {
             return;
@@ -69,7 +69,23 @@ impl ExplorerApp {
 
     pub(crate) fn disk_analyzer_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let path = self.current_path();
-        let body: AnyElement = if self.scan_running {
+        let scanning_here = self
+            .scanning_path
+            .as_deref()
+            .is_some_and(|scanning| same_path(scanning, &path));
+        let has_scan = self
+            .scan
+            .as_ref()
+            .is_some_and(|scan| same_path(&scan.root.path, &path));
+        let body: AnyElement = if has_scan {
+            // Render against a local tree so no borrow of `self` is held, then
+            // put it back. Cloning a drive-sized scan on every frame is what
+            // made expanding a folder sluggish.
+            let scan = self.scan.take().expect("scan was just checked");
+            let body = self.analyzer_body(&scan, cx);
+            self.scan = Some(scan);
+            body
+        } else if scanning_here {
             let detail = match self.scan_progress_view {
                 Some((files, dirs, bytes)) if bytes > 0 => format!(
                     "{} \u{b7} {} files \u{b7} {} folders",
@@ -88,13 +104,6 @@ impl ExplorerApp {
                 &detail,
                 theme::ACCENT_SOFT,
             )
-        } else if let Some(scan) = self.scan.take() {
-            // Render against a local tree so no borrow of `self` is held, then
-            // put it back. Cloning a drive-sized scan on every frame is what
-            // made expanding a folder sluggish.
-            let body = self.analyzer_body(&scan, cx);
-            self.scan = Some(scan);
-            body
         } else {
             div()
                 .size_full()
@@ -183,7 +192,9 @@ impl ExplorerApp {
     /// sluggish on a drive-sized scan.
     pub(crate) fn refresh_analyzer_changes(&mut self, path: &str) {
         let changes = match (self.scan.as_ref(), self.snapshot.as_ref()) {
-            (Some(scan), Some(before)) => {
+            (Some(scan), Some(before))
+                if same_path(&scan.root.path, path) && same_path(&before.root, path) =>
+            {
                 let after = snapshot::from_scan(scan, path);
                 Some((
                     snapshot::format_age(before.taken),
@@ -403,9 +414,17 @@ impl ExplorerApp {
         };
         self.elevate_prompt = false;
         self.elevated_read = true;
-        if self.scan.is_none() {
+        // The elevated read replaces any ordinary scan still running here.
+        self.cancel_scan();
+        let have_scan = self
+            .scan
+            .as_ref()
+            .is_some_and(|scan| same_path(&scan.root.path, &target));
+        self.scanning_path = Some(target.clone());
+        if !have_scan {
             self.scan_running = true;
         }
+        let generation = self.scan_generation;
         self.notice = Some("Waiting for administrator rights\u{2026}".to_string());
         self.elevate_task = Some(cx.spawn(async move |this, cx| {
             let path = target.clone();
@@ -430,22 +449,37 @@ impl ExplorerApp {
                 .await;
             this.update(cx, |this, cx| {
                 this.elevated_read = false;
+                let current = this.scan_generation == generation;
+                if current
+                    && this
+                        .scanning_path
+                        .as_deref()
+                        .is_some_and(|scanning| same_path(scanning, &target))
+                {
+                    this.scanning_path = None;
+                    this.scan_running = false;
+                    this.scan_progress = None;
+                    this.scan_progress_view = None;
+                }
                 match result {
                     Some(scan) => {
                         let cached_name = scan.root.path.clone();
                         dfe_vfs::cache::save(&scan);
-                        this.scan = Some(scan);
-                        this.scan_running = false;
-                        this.scan_progress = None;
-                        this.scan_progress_view = None;
                         this.elevate_asked = true;
-                        if same_path(&this.current_path(), &target) {
+                        // Only this folder's view takes the new tree.
+                        if current
+                            && same_path(&this.current_path(), &target)
+                            && same_path(&scan.root.path, &target)
+                        {
+                            this.scan = Some(scan);
                             this.refresh_analyzer_changes(&target);
                         }
                         this.notice = Some(format!("{cached_name} read with administrator rights"));
                     }
                     None => {
-                        this.scan_running = false;
+                        if current {
+                            this.scan_running = false;
+                        }
                         this.notice = Some("Administrator read was cancelled".to_string());
                     }
                 }
@@ -502,7 +536,12 @@ impl ExplorerApp {
     }
 
     fn export_csv(&mut self, cx: &mut Context<Self>) {
-        let Some(scan) = self.scan.as_ref() else {
+        let current = self.current_path();
+        let Some(scan) = self
+            .scan
+            .as_ref()
+            .filter(|scan| same_path(&scan.root.path, &current))
+        else {
             return;
         };
         let csv = scan_csv(scan);
@@ -528,10 +567,15 @@ impl ExplorerApp {
     }
 
     fn save_snapshot(&mut self, cx: &mut Context<Self>) {
-        let Some(scan) = self.scan.as_ref() else {
+        let current = self.current_path();
+        let Some(scan) = self
+            .scan
+            .as_ref()
+            .filter(|scan| same_path(&scan.root.path, &current))
+        else {
             return;
         };
-        let path = self.current_path();
+        let path = scan.root.path.clone();
         let snapshot = snapshot::from_scan(scan, &path);
         match snapshot::save(&snapshot) {
             Ok(()) => {
@@ -697,9 +741,8 @@ impl ExplorerApp {
                             .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.navigate(mount.clone(), cx);
+                        this.navigate_keep_page(mount.clone(), cx);
                         this.maybe_offer_elevation(cx);
-                        this.start_scan(cx);
                     }))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(letter))
                     .child(div().opacity(0.75).child(format!("{free} free")))

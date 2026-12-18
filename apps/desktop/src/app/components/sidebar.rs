@@ -276,20 +276,20 @@ impl ExplorerApp {
                     })
                     .active(|style| style.opacity(0.9))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.navigate(mount.clone(), cx);
                         if this.page == AppPage::DiskAnalyzer {
-                            this.start_scan(cx);
+                            this.navigate_keep_page(mount.clone(), cx);
                         } else {
+                            this.navigate(mount.clone(), cx);
                             this.set_page(AppPage::Explorer, cx);
                         }
                     }))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                                this.navigate(menu_mount.clone(), cx);
                                 if this.page == AppPage::DiskAnalyzer {
-                                    this.start_scan(cx);
+                                    this.navigate_keep_page(menu_mount.clone(), cx);
                                 } else {
+                                    this.navigate(menu_mount.clone(), cx);
                                     this.set_page(AppPage::Explorer, cx);
                                 }
                                 this.context_menu = Some(ContextMenuState {

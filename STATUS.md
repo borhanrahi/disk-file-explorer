@@ -2,9 +2,12 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-18 - `cargo check --workspace`, `cargo test --workspace`
-(146 passed, 1 ignored), `cargo build -p disk-file-explorer`, and launch smoke tests on
-Windows including dual-pane screenshots at 1040x720 and 900x640 and a hover-tooltip check.
+Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-vfs`,
+`cargo build -p disk-file-explorer`, and launch smoke tests on Windows: default launch lands
+on the Dashboard with one tab; two tabs with Disk Analyzer and closing one leaves the
+remaining tab's title and page correct; a cached analyzer revisit is instant and Rescan
+reads again. Earlier passes cover dual-pane screenshots at 1040x720 and 900x640 and a
+hover-tooltip check.
 
 ## Shipping
 
@@ -42,7 +45,8 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | --- | --- |
 | Pinned / named tabs, tab menu | `state.rs` (`Tab::pinned`, `Tab::name`), `components/tabs.rs`, `components/tab_strip.rs` |
 | Tab drag-out into a window | `components/tab_strip.rs` (drag below the strip), `tabs.rs::move_tab_to_new_window`, `ExplorerApp::new_window` |
-| Saved sessions | `crates/vfs/src/settings.rs` (`SavedSession`), auto-save/restore in `app.rs`, `components/sessions.rs` overlay |
+| Saved sessions | `crates/vfs/src/settings.rs` (`SavedSession`), auto-save in `app.rs`, restore only from the `components/sessions.rs` overlay. Normal launch always opens the Dashboard with one fresh tab; there is no auto-restore on launch. |
+| Per-tab page state | `state.rs` (`Tab::page`), `app.rs::sync_page_from_active_tab` and `navigate_keep_page`: every tab keeps its own page, switching, closing or pinning a tab re-syncs the page, refreshes the tab title, closes the disk-usage modal and cancels a scan that no longer belongs to the page, then runs the page's hooks (analyzer/storage scan, dashboard junk + health, uninstaller apps) |
 | Dual pane + pane compare | `state.rs` (`Pane`), `components/panes.rs` (`explorer_workspace`, `compare_modal`), `state.rs::compare_listings` |
 | Details / List / Grid / Columns / Photos views | `state.rs` (`ViewMode`), `components/file_list.rs`, `components/column` tracks in `state.rs::build_columns` |
 | Grouping (name, type, modified, size) | `state.rs` (`GroupBy`, `grouped_rows`), `file_list.rs` group rows |
@@ -192,6 +196,15 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   then refreshed behind the view. A drive index younger than ten minutes is reused as-is;
   an older `$MFT` index also stays when the process is not elevated, because a walk is
   slower and skips protected folders. `Rescan` still forces a read.
+- Scans are path-aware and generation-guarded (`disk_usage.rs`): a result only lands on the
+  page when its root still matches the current path and no newer scan or cancel replaced it,
+  so closing a tab or switching drives can never paint another folder's tree. The in-memory
+  scan cache is served before the task spawns (instant cached revisit), `cancel_scan` clears
+  the task, progress and scanning path, and `Rescan` is targeted: it drops only the current
+  path's in-memory, folder and drive-index caches, cancels, then forces a read. The analyzer
+  and storage views only render a tree whose root is the current path, and the drive selector
+  navigates without leaving the analyzer (`navigate_keep_page`, which restarts the scan in
+  `after_navigation`).
 - An add/rename/delete inside a non-drive folder refreshes the open analyzer by itself
   (`Folder changed - refreshing`). Content-only edits need `Rescan` or the index window.
 - "Read with administrator" starts a short-lived helper (`--mft-helper <path> <out>`) with
@@ -360,6 +373,13 @@ sections 9-12.
 - Scan index reuse: a cached drive reopens instantly; a drive index younger than ten minutes
   skips the refresh; an older `$MFT` index is kept when not elevated and replaced by an elevated
   read when the helper is approved.
+- Tabs and sessions: two tabs on Disk Analyzer and Explorer, then close either tab - the
+  remaining tab's title and page are the right ones; pin a tab and confirm the active tab and
+  page stay put; close other tabs with two tabs on the same folder keeps the clicked one.
+- Analyzer scan state: navigate away from a scanning folder and back (no stale tree), revisit a
+  scanned folder from memory and from disk (instant), click Rescan (fresh read, progress shown
+  only for the current path), and click a drive pill in the sidebar while on the analyzer
+  (stays on the analyzer page).
 - Read with administrator from the disk analyzer: approve and cancel. Approve must keep the same
   window on the same page, show no second window, drop the banner, and install the `$MFT` tree;
   cancel must only report that the read was cancelled.
@@ -402,3 +422,6 @@ Run them before calling a slice done. `cargo check --workspace` is the per-commi
 
 
 ----
+
+
+Del / Move to recycle bin not working on explorer  , open cntainting folder too 

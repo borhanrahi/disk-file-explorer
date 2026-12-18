@@ -11,7 +11,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{AppPage, ExplorerApp};
+use crate::app::{AppPage, ExplorerApp, same_path};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -400,7 +400,12 @@ impl ExplorerApp {
     }
 
     fn start_duplicate_scan(&mut self, cx: &mut Context<Self>) {
-        let Some(scan) = self.scan.clone() else {
+        let path = self.current_path();
+        let Some(scan) = self
+            .scan
+            .clone()
+            .filter(|scan| same_path(&scan.root.path, &path))
+        else {
             return;
         };
         self.duplicates_scanning = true;
@@ -420,7 +425,10 @@ impl ExplorerApp {
 
     pub(crate) fn storage_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let path = self.current_path();
-        let scan = self.scan.clone();
+        let scan = self
+            .scan
+            .clone()
+            .filter(|scan| same_path(&scan.root.path, &path));
         let mut page = div()
             .id("storage-page")
             .size_full()

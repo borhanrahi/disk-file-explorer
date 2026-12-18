@@ -25,27 +25,71 @@ impl ExplorerApp {
         self.spawn_scan(path, false, cx);
     }
 
-    /// Drop the cached scan for the current folder and read it again.
+    /// Drop this folder's cached trees and read it again.
     pub(crate) fn rescan(&mut self, cx: &mut Context<Self>) {
         let path = self.current_path();
-        self.scan_cache.remove(&path);
-        dfe_vfs::folder_cache::discard_all();
+        // Targeted: only this folder's cache goes, other folders stay warm.
+        self.scan_cache.retain(|key, _| !same_path(key, &path));
+        self.cancel_scan();
         self.spawn_scan(path, true, cx);
     }
 
+    /// Stop the running scan. Bumping the generation makes a task that is
+    /// already in flight drop its result instead of overwriting newer state.
+    pub(crate) fn cancel_scan(&mut self) {
+        self.scan_task = None;
+        self.scan_running = false;
+        self.scanning_path = None;
+        self.scan_progress = None;
+        self.scan_progress_view = None;
+        self.scan_generation = self.scan_generation.wrapping_add(1);
+    }
+
     fn spawn_scan(&mut self, path: String, force: bool, cx: &mut Context<Self>) {
-        // Single flight: one scan per path at a time.
-        if self.scanning_path.as_deref() == Some(path.as_str()) {
+        // Single flight: one scan per path at a time. A forced Rescan ignores
+        // a stale scanning_path, because cancel_scan already cleared it.
+        if !force
+            && self
+                .scanning_path
+                .as_deref()
+                .is_some_and(|scanning| same_path(scanning, &path))
+        {
             return;
         }
+        if force {
+            // A forced read must not be answered by any stored disk copy.
+            self.scan_cache.retain(|key, _| !same_path(key, &path));
+            dfe_vfs::folder_cache::discard(&path);
+            dfe_vfs::cache::discard(&path);
+        }
+        // Serve an in-memory tree for this folder before spawning anything.
+        let cached = self
+            .scan_cache
+            .iter()
+            .find(|(key, _)| same_path(key, &path))
+            .map(|(_, scan)| scan.clone());
+        let have_scan = match cached {
+            Some(scan) => {
+                self.scan = Some(scan);
+                self.scan_running = false;
+                self.refresh_analyzer_changes(&path);
+                true
+            }
+            None => self
+                .scan
+                .as_ref()
+                .is_some_and(|scan| same_path(&scan.root.path, &path)),
+        };
         self.scanning_path = Some(path.clone());
         let progress = Arc::new(dfe_vfs::ScanProgress::default());
         let progress_scan = progress.clone();
         self.scan_progress = Some(progress);
         self.scan_progress_view = None;
-        if self.scan.is_none() {
+        if !have_scan {
             self.scan_running = true;
         }
+        self.scan_generation = self.scan_generation.wrapping_add(1);
+        let generation = self.scan_generation;
         self.scan_task = Some(cx.spawn(async move |this, cx| {
             // Show the stored tree at once. It is the difference between an
             // instant page and a spinner while a million files are walked.
@@ -65,16 +109,26 @@ impl ExplorerApp {
                     let key = path.clone();
                     shown_cached = this
                         .update(cx, |this, cx| {
-                            if same_path(&this.current_path(), &key) {
-                                this.scan = Some(stored);
-                                this.scan_running = false;
-                                this.refresh_analyzer_changes(&key);
+                            if this.scan_generation != generation
+                                || !same_path(&this.current_path(), &key)
+                            {
+                                return false;
                             }
+                            this.scan = Some(stored);
+                            this.scan_running = false;
+                            this.refresh_analyzer_changes(&key);
                             cx.notify();
                             true
                         })
                         .unwrap_or(false);
                 }
+            }
+            // A newer scan or a cancel owns the state now; leave it alone.
+            if this
+                .update(cx, |this, _| this.scan_generation != generation)
+                .unwrap_or(true)
+            {
+                return;
             }
             // A drive index younger than ten minutes is good enough. An older
             // `$MFT` index also stays when the process is not elevated: a walk
@@ -84,7 +138,12 @@ impl ExplorerApp {
                 || (stored_mft && !dfe_vfs::is_elevated());
             if shown_cached && dfe_vfs::is_drive_root(&path) && keep_index {
                 this.update(cx, |this, cx| {
-                    if this.scanning_path.as_deref() == Some(path.as_str()) {
+                    if this.scan_generation == generation
+                        && this
+                            .scanning_path
+                            .as_deref()
+                            .is_some_and(|scanning| same_path(scanning, &path))
+                    {
                         this.scanning_path = None;
                         this.scan_progress = None;
                         this.scan_progress_view = None;
@@ -118,6 +177,12 @@ impl ExplorerApp {
                     }
                 }
                 this.scan_cache.insert(cache_key, result.clone());
+                if this.scan_generation != generation {
+                    // Cancelled or replaced: keep the tree in the cache for
+                    // next time, but do not touch what the user sees now.
+                    cx.notify();
+                    return;
+                }
                 // Never replace another folder's view with this one's result.
                 if same_path(&this.current_path(), &visible_key) {
                     this.scan = Some(result);
@@ -125,7 +190,11 @@ impl ExplorerApp {
                     this.refresh_analyzer_changes(&visible_key);
                     this.scan_running = false;
                 }
-                if this.scanning_path.as_deref() == Some(visible_key.as_str()) {
+                if this
+                    .scanning_path
+                    .as_deref()
+                    .is_some_and(|scanning| same_path(scanning, &visible_key))
+                {
                     this.scanning_path = None;
                     this.scan_progress = None;
                     this.scan_progress_view = None;
@@ -139,14 +208,23 @@ impl ExplorerApp {
 
     pub(crate) fn close_disk_usage(&mut self, cx: &mut Context<Self>) {
         self.scan_open = false;
-        self.scan_running = false;
-        self.scan_task = None;
+        self.cancel_scan();
         cx.notify();
     }
 
     pub(crate) fn disk_usage_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let path = self.current_path();
-        let body: AnyElement = if self.scan_running {
+        let scanning = self
+            .scanning_path
+            .as_deref()
+            .is_some_and(|scanning| same_path(scanning, &path));
+        let scan = self
+            .scan
+            .clone()
+            .filter(|scan| same_path(&scan.root.path, &path));
+        let body: AnyElement = if let Some(scan) = scan.as_ref() {
+            disk_usage_body(scan, cx)
+        } else if scanning {
             div()
                 .size_full()
                 .flex()
@@ -170,8 +248,6 @@ impl ExplorerApp {
                         .child(path.clone()),
                 )
                 .into_any_element()
-        } else if let Some(scan) = self.scan.clone() {
-            disk_usage_body(&scan, cx)
         } else {
             div().size_full().into_any_element()
         };
@@ -443,9 +519,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                         .cursor_pointer()
                         .hover(|style| style.bg(rgba(theme::HOVER)))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.scan_open = false;
-                            this.scan_running = false;
-                            this.scan_task = None;
+                            this.close_disk_usage(cx);
                             if is_dir {
                                 this.navigate(path.clone(), cx);
                             } else {

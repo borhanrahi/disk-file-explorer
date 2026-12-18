@@ -28,6 +28,7 @@ impl ExplorerApp {
             pane.active = order.iter().position(|&slot| slot == active).unwrap_or(0);
             pane.tabs = tabs;
         }
+        self.sync_page_from_active_tab(cx);
         self.refresh_visible();
         self.save_session();
         cx.notify();
@@ -85,31 +86,33 @@ impl ExplorerApp {
 
     /// Close every tab except the pinned ones and the chosen one.
     pub(crate) fn close_other_tabs(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(target) = self.pane().tabs.get(index).cloned() else {
+        if index >= self.pane().tabs.len() {
             return;
-        };
-        let keep: Vec<Tab> = self
-            .pane()
-            .tabs
-            .iter()
-            .enumerate()
-            .filter(|(slot, tab)| *slot == index || tab.pinned)
-            .map(|(_, tab)| tab.clone())
-            .collect();
+        }
+        // The chosen tab is tracked by its original position: two tabs can
+        // show the same folder and share a name, so matching on those picked
+        // the wrong one.
+        let mut keep: Vec<Tab> = Vec::new();
+        let mut active_position = 0;
+        for (slot, tab) in self.pane().tabs.iter().enumerate() {
+            if slot == index {
+                active_position = keep.len();
+                keep.push(tab.clone());
+            } else if tab.pinned {
+                keep.push(tab.clone());
+            }
+        }
         if keep.is_empty() {
             return;
         }
         let pane = self.pane_mut();
-        let active_position = keep
-            .iter()
-            .position(|tab| tab.current_path() == target.current_path() && tab.name == target.name)
-            .unwrap_or(0);
         pane.tabs = keep;
         pane.active = active_position;
         pane.scroll = gpui::UniformListScrollHandle::new();
         pane.selection.clear();
         pane.anchor = None;
         self.refresh_visible();
+        self.sync_page_from_active_tab(cx);
         self.save_session();
         cx.notify();
     }

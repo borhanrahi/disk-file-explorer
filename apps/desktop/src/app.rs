@@ -924,6 +924,12 @@ impl ExplorerApp {
 
     fn navigate(&mut self, path: String, cx: &mut Context<Self>) {
         self.focus_pane();
+        self.navigate_keep_page(path, cx);
+    }
+
+    /// Navigate without leaving the page, so a page that reads folders on its
+    /// own (the analyzer, storage) keeps its view while it loads another path.
+    pub(crate) fn navigate_keep_page(&mut self, path: String, cx: &mut Context<Self>) {
         self.tab_mut().navigate(path);
         self.after_navigation(cx);
     }
@@ -947,23 +953,48 @@ impl ExplorerApp {
     }
 
     /// Show the active tab's page (after switching, closing or adding a tab).
+    /// The tab title follows the path, the modal and scans belong to the page
+    /// that opened them, and every page gets the hooks it needs to be usable.
     pub(crate) fn sync_page_from_active_tab(&mut self, cx: &mut Context<Self>) {
-        let new_page = self
-            .pane()
-            .tabs
-            .get(self.pane().active)
-            .map(|tab| tab.page)
-            .unwrap_or(AppPage::Explorer);
+        let new_page = {
+            let pane_index = self.active_pane.min(self.panes.len().saturating_sub(1));
+            let pane = &mut self.panes[pane_index];
+            match pane.tabs.get_mut(pane.active) {
+                Some(tab) => {
+                    tab.refresh_title();
+                    tab.page
+                }
+                None => AppPage::Explorer,
+            }
+        };
         let old_page = self.page;
         self.page = new_page;
+        if self.scan_open {
+            self.close_disk_usage(cx);
+        }
         if old_page == AppPage::Settings && new_page != AppPage::Settings {
             self.nearby_page_closed(cx);
         }
         if new_page == AppPage::Settings {
             self.nearby_page_opened(cx);
         }
-        if new_page == AppPage::Uninstaller {
-            self.ensure_apps(cx);
+        match new_page {
+            AppPage::DiskAnalyzer => {
+                self.start_scan(cx);
+                self.start_junk_scan(cx);
+            }
+            AppPage::Storage => {
+                self.start_scan(cx);
+                self.start_health_scan(cx);
+            }
+            AppPage::Dashboard => {
+                self.ensure_apps(cx);
+                self.start_junk_scan(cx);
+                self.start_health_scan(cx);
+            }
+            AppPage::JunkCleaner => self.start_junk_scan(cx),
+            AppPage::Uninstaller => self.ensure_apps(cx),
+            _ => self.cancel_scan(),
         }
         cx.notify();
     }
@@ -1078,18 +1109,13 @@ impl ExplorerApp {
         self.active_pane = 0;
         self.compare = None;
         self.sessions_open = false;
-        self.page = self
-            .panes
-            .first()
-            .and_then(|pane| pane.tabs.get(pane.active))
-            .map(|tab| tab.page)
-            .unwrap_or(AppPage::Explorer);
         for index in 0..self.panes.len() {
             self.active_pane = index;
             self.apply_folder_layout();
             self.refresh_visible();
         }
         self.active_pane = 0;
+        self.sync_page_from_active_tab(cx);
         self.notice = Some("Session restored".to_string());
         self.save_session();
         cx.notify();
@@ -1113,6 +1139,10 @@ impl ExplorerApp {
         self.view_menu_open = false;
         self.notice = None;
         self.refresh_visible();
+        // A page that reads the folder on its own follows the new path.
+        if matches!(self.page, AppPage::DiskAnalyzer | AppPage::Storage) {
+            self.start_scan(cx);
+        }
         self.save_session();
         cx.notify();
     }
@@ -1184,7 +1214,6 @@ impl ExplorerApp {
         if index >= self.pane().tabs.len() {
             return;
         }
-        self.scan_open = false;
         {
             let pane = self.pane_mut();
             pane.active = index;
@@ -1983,7 +2012,12 @@ impl ExplorerApp {
         self.context_menu = None;
         self.quick_look = None;
         self.quick_look_task = None;
-        self.scan_open = false;
+        if self.scan_open {
+            self.close_disk_usage(cx);
+        }
+        if !matches!(page, AppPage::DiskAnalyzer | AppPage::Storage) {
+            self.cancel_scan();
+        }
         self.elevate_prompt = false;
         self.tree_filter_editing = false;
         if page != AppPage::DiskAnalyzer {
