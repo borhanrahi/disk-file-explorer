@@ -24,9 +24,42 @@ pub struct PdfPage {
 }
 
 /// Widest page we render for the preview panel.
-const MAX_PAGE_WIDTH: u32 = 2048;
+const MAX_PAGE_WIDTH: u32 = 4096;
 /// Box the shell thumbnail is asked to fit in.
-const THUMBNAIL_BOX: u32 = 1024;
+const THUMBNAIL_BOX: u32 = 2048;
+
+/// Decode any image format the `image` crate knows. Very large pictures are
+/// downscaled to `max_side` with a quality filter so zooming stays sharp without
+/// keeping a huge bitmap in memory.
+pub fn decode_image_file(path: &Path, max_side: u32) -> Result<PreviewImage, String> {
+    let mut reader = image::ImageReader::open(path)
+        .map_err(|error| format!("Could not open the image: {error}"))?
+        .with_guessed_format()
+        .map_err(|error| format!("Could not read the image: {error}"))?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(1536 * 1024 * 1024);
+    reader.limits(limits);
+    let decoded = reader
+        .decode()
+        .map_err(|error| format!("Could not decode the image: {error}"))?;
+    let max_side = max_side.max(1);
+    let image = if decoded.width() > max_side || decoded.height() > max_side {
+        decoded.resize(
+            max_side,
+            max_side,
+            image::imageops::FilterType::Lanczos3,
+        )
+    } else {
+        decoded
+    };
+    let rgba = image.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok(PreviewImage {
+        width,
+        height,
+        rgba: rgba.into_raw(),
+    })
+}
 
 #[cfg(windows)]
 mod imp {
@@ -71,7 +104,8 @@ mod imp {
     fn render_pdf(path: &Path, page: u32, width: u32) -> Result<PdfPage, String> {
         // WinRT PDF rendering wants a multithreaded apartment.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let name = HSTRING::from(path.to_string_lossy().as_ref());
+        let wide_path = wide(path);
+        let name = HSTRING::from_wide(&wide_path[..wide_path.len().saturating_sub(1)]);
         let file = StorageFile::GetFileFromPathAsync(&name)
             .and_then(|op| op.join())
             .map_err(|_| "Could not open the file".to_string())?;
@@ -269,6 +303,28 @@ mod imp {
         fn bgra_to_rgba_treats_all_zero_alpha_as_opaque() {
             let bgra = [10, 20, 30, 0];
             assert_eq!(bgra_to_rgba(&bgra), vec![30, 20, 10, 255]);
+        }
+
+        #[test]
+        fn decodes_an_image_file() {
+            let path = std::env::temp_dir().join(format!("dfe-preview-{}.png", std::process::id()));
+            let mut source = image::RgbaImage::new(4, 2);
+            source.put_pixel(0, 0, image::Rgba([10, 20, 30, 255]));
+            source.save(&path).unwrap();
+            let preview = decode_image_file(&path, 64).unwrap();
+            let _ = std::fs::remove_file(&path);
+            assert_eq!((preview.width, preview.height), (4, 2));
+            assert_eq!(&preview.rgba[0..4], &[10, 20, 30, 255]);
+        }
+
+        #[test]
+        fn decodes_a_large_image_downscaled_with_aspect_ratio() {
+            let path = std::env::temp_dir().join(format!("dfe-preview-big-{}.png", std::process::id()));
+            let source = image::RgbaImage::from_pixel(200, 100, image::Rgba([0, 0, 255, 255]));
+            source.save(&path).unwrap();
+            let preview = decode_image_file(&path, 50).unwrap();
+            let _ = std::fs::remove_file(&path);
+            assert_eq!((preview.width, preview.height), (50, 25));
         }
 
         #[test]

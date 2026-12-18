@@ -3,21 +3,32 @@
 
 use std::borrow::Cow;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, ObjectFit, ParentElement,
-    RenderImage, Stateful, Styled, StyledText, div, img, prelude::*, px, relative, rgb, rgba,
+    AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, ParentElement, RenderImage,
+    Stateful, Styled, StyledText, Window, div, img, prelude::*, px, relative, rgb, rgba,
 };
 
-use crate::app::{ExplorerApp, QuickLook, QuickLookBody};
+use crate::app::{ExplorerApp, ImageState, QuickLook, QuickLookBody};
 use crate::icons;
 use crate::state::{format_bytes, format_date};
 use crate::{theme, ui};
 
-const PDF_PAGE_WIDTH: u32 = 1100;
+const PDF_PAGE_WIDTH: u32 = 2048;
+const IMAGE_MAX_SIDE: u32 = 4096;
+const PANEL_MAX_WIDTH: f32 = 1180.;
+const PANEL_MAX_HEIGHT: f32 = 840.;
+const PANEL_WIDTH_RATIO: f32 = 0.94;
+const PANEL_HEIGHT_RATIO: f32 = 0.94;
+const PANEL_HEADER: f32 = 52.;
+const PANEL_FOOTER: f32 = 34.;
+const PANEL_PATH: f32 = 26.;
+const MIN_ZOOM: f32 = 0.25;
+const MAX_ZOOM: f32 = 8.0;
+const ZOOM_STEP: f32 = 1.25;
 const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
 const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3",
@@ -44,43 +55,133 @@ impl ExplorerApp {
         let Some(entry) = self.selected_entry().cloned() else {
             return;
         };
-        let body = quick_look_body(&entry, cx);
-        self.quick_look = Some(QuickLook { entry, body });
+        self.quick_look_token = self.quick_look_token.wrapping_add(1);
+        let token = self.quick_look_token;
+        let (body, job) = quick_look_body(&entry, cx);
+        self.quick_look = Some(QuickLook {
+            entry,
+            body,
+            zoom: 1.0,
+            token,
+        });
+        self.quick_look_task = None;
+        if let Some(job) = job {
+            self.spawn_quick_look_job(job, token, cx);
+        }
         cx.notify();
+    }
+
+    pub(crate) fn close_quick_look(&mut self, cx: &mut Context<Self>) {
+        self.quick_look = None;
+        self.quick_look_task = None;
+        cx.notify();
+    }
+
+    fn spawn_quick_look_job(&mut self, job: PreviewJob, token: u64, cx: &mut Context<Self>) {
+        let Some(look) = self.quick_look.as_ref() else {
+            return;
+        };
+        let entry_path = look.entry.path.clone();
+        self.quick_look_task = Some(cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_spawn(async move {
+                    match job {
+                        PreviewJob::Image { path } => QuickLookLoad::Image(
+                            dfe_vfs::decode_image_file(&path, IMAGE_MAX_SIDE),
+                        ),
+                        PreviewJob::Pdf { path, page } => QuickLookLoad::Pdf(
+                            page,
+                            dfe_vfs::render_pdf_page(&path, page, PDF_PAGE_WIDTH),
+                        ),
+                        PreviewJob::Media { path, video } => {
+                            QuickLookLoad::Media(video, dfe_vfs::shell_thumbnail(&path))
+                        }
+                    }
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if let Some(look) = this.quick_look.as_mut() {
+                    if look.token == token && look.entry.path == entry_path {
+                        apply_quick_look_load(look, loaded);
+                        cx.notify();
+                    }
+                }
+            })
+            .ok();
+        }));
     }
 
     /// Turn to another PDF page while quick look is open.
     pub(crate) fn quick_look_turn_page(&mut self, delta: i32, cx: &mut Context<Self>) {
-        let Some(look) = self.quick_look.as_mut() else {
+        let Some(look) = self.quick_look.as_ref() else {
             return;
         };
         let QuickLookBody::Pdf { page, pages, .. } = &look.body else {
             return;
         };
-        let next = (*page as i32 + delta).clamp(0, pages.saturating_sub(1) as i32) as u32;
+        if *pages == 0 {
+            return;
+        }
+        let next = (*page as i32 + delta).clamp(0, *pages as i32 - 1) as u32;
         if next == *page {
             return;
         }
-        let path = std::path::PathBuf::from(&look.entry.path);
-        look.body = match dfe_vfs::render_pdf_page(&path, next, PDF_PAGE_WIDTH) {
-            Ok(rendered) => match preview_render_image(rendered.image) {
-                Ok(image) => QuickLookBody::Pdf {
-                    image,
-                    page: rendered.page,
-                    pages: rendered.pages,
-                },
-                Err(error) => QuickLookBody::Error(error),
-            },
-            Err(error) => QuickLookBody::Error(error),
+        let path = PathBuf::from(&look.entry.path);
+        self.quick_look_token = self.quick_look_token.wrapping_add(1);
+        let token = self.quick_look_token;
+        if let Some(look) = self.quick_look.as_mut() {
+            look.token = token;
+            if let QuickLookBody::Pdf { page, image, .. } = &mut look.body {
+                *page = next;
+                *image = ImageState::Loading;
+            }
+        }
+        cx.notify();
+        self.spawn_quick_look_job(PreviewJob::Pdf { path, page: next }, token, cx);
+    }
+
+    /// Zoom an image or PDF page. A factor above 1 zooms in.
+    pub(crate) fn quick_look_zoom(&mut self, factor: f32, cx: &mut Context<Self>) {
+        let Some(look) = self.quick_look.as_mut() else {
+            return;
         };
+        if !quick_look_zoomed(&look.body) {
+            return;
+        }
+        look.zoom = (look.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
         cx.notify();
     }
 
-    pub(crate) fn quick_look_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn quick_look_reset_zoom(&mut self, cx: &mut Context<Self>) {
+        let Some(look) = self.quick_look.as_mut() else {
+            return;
+        };
+        if !quick_look_zoomed(&look.body) {
+            return;
+        }
+        look.zoom = 1.0;
+        cx.notify();
+    }
+
+    pub(crate) fn quick_look_view(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let Some(look) = self.quick_look.clone() else {
             return div().id("quick-look-empty");
         };
         let entry = look.entry.clone();
+        let screen = window.bounds().size;
+        let panel_w = (f32::from(screen.width) * PANEL_WIDTH_RATIO)
+            .min(PANEL_MAX_WIDTH)
+            .max(320.);
+        let panel_h = (f32::from(screen.height) * PANEL_HEIGHT_RATIO)
+            .min(PANEL_MAX_HEIGHT)
+            .max(260.);
+        let view_w = (panel_w - 2.).max(1.);
+        let view_h = (panel_h - PANEL_HEADER - PANEL_FOOTER - PANEL_PATH - 2.).max(1.);
+        let zoom = look.zoom;
         let body: AnyElement = match &look.body {
             QuickLookBody::Text(text) => {
                 let is_code = entry
@@ -90,39 +191,28 @@ impl ExplorerApp {
                 quick_look_text_body(text, is_code)
             }
             QuickLookBody::Markdown(text) => markdown_preview(text),
-            QuickLookBody::Image => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .p_4()
-                .child(
-                    img(entry.path.clone())
-                        .size_full()
-                        .object_fit(ObjectFit::Contain),
-                )
-                .into_any_element(),
-            QuickLookBody::Pdf { image, .. } => quick_look_image(image.clone()),
+            QuickLookBody::Image(state) => image_state_body(state, zoom, view_w, view_h),
+            QuickLookBody::Pdf { image, .. } => image_state_body(image, zoom, view_w, view_h),
             QuickLookBody::Font { family, style, glyphs } => {
                 font_preview(family, style, *glyphs)
             }
-            QuickLookBody::Audio(image) => match image {
-                Some(image) => quick_look_image(image.clone()),
-                None => quick_look_note(
+            QuickLookBody::Audio(state) => match state {
+                ImageState::Empty => quick_look_note(
                     icons::MUSIC,
                     theme::VIOLET,
                     "Audio file",
                     "No cover art in this file.",
                 ),
+                _ => image_state_body(state, zoom, view_w, view_h),
             },
-            QuickLookBody::Video(image) => match image {
-                Some(image) => quick_look_image(image.clone()),
-                None => quick_look_note(
+            QuickLookBody::Video(state) => match state {
+                ImageState::Empty => quick_look_note(
                     icons::VIDEO,
                     theme::CYAN,
                     "Video file",
                     "No frame preview available.",
                 ),
+                _ => image_state_body(state, zoom, view_w, view_h),
             },
             QuickLookBody::Folder => quick_look_note(
                 icons::FOLDER_OPEN,
@@ -154,15 +244,13 @@ impl ExplorerApp {
             .justify_center()
             .bg(rgba(theme::SCRIM))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.quick_look = None;
-                cx.notify();
+                this.close_quick_look(cx);
             }))
             .child(
                 div()
                     .id("quick-look-panel")
-                    .w(px(680.))
-                    .h(px(520.))
-                    .max_h(relative(0.82))
+                    .w(px(panel_w))
+                    .h(px(panel_h))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
                     .border_color(rgba(theme::BORDER_STRONG))
@@ -174,7 +262,7 @@ impl ExplorerApp {
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
                     .child(
                         div()
-                            .h(px(52.))
+                            .h(px(PANEL_HEADER))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -213,8 +301,7 @@ impl ExplorerApp {
                             .child(
                                 ui::icon_button("quick-look-close", icons::X, false).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.quick_look = None;
-                                        cx.notify();
+                                        this.close_quick_look(cx);
                                     }),
                                 ),
                             ),
@@ -222,7 +309,7 @@ impl ExplorerApp {
                     .child(div().flex_1().min_h_0().flex().child(body))
                     .child(
                         div()
-                            .h(px(34.))
+                            .h(px(PANEL_FOOTER))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -242,11 +329,30 @@ impl ExplorerApp {
                                     .child(" · ← → pages")
                             })
                             .child(div().flex_1())
+                            .when(quick_look_zoomed(&look.body), |row| {
+                                row.child(zoom_chip("quick-look-zoom-out", "−").on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.quick_look_zoom(1.0 / ZOOM_STEP, cx);
+                                    }),
+                                ))
+                                .child(
+                                    zoom_chip("quick-look-zoom-reset", format!("{:.0}%", zoom * 100.))
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.quick_look_reset_zoom(cx);
+                                        })),
+                                )
+                                .child(zoom_chip("quick-look-zoom-in", "+").on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.quick_look_zoom(ZOOM_STEP, cx);
+                                    }),
+                                ))
+                            })
+                            .child(div().w(px(10.)))
                             .child("Quick look"),
                     )
                     .child(
                         div()
-                            .h(px(26.))
+                            .h(px(PANEL_PATH))
                             .flex_none()
                             .px_4()
                             .flex()
@@ -262,9 +368,113 @@ impl ExplorerApp {
     }
 }
 
+enum PreviewJob {
+    Image {
+        path: PathBuf,
+    },
+    Pdf {
+        path: PathBuf,
+        page: u32,
+    },
+    Media {
+        path: PathBuf,
+        video: bool,
+    },
+}
+
+enum QuickLookLoad {
+    Image(Result<dfe_vfs::PreviewImage, String>),
+    Pdf(u32, Result<dfe_vfs::PdfPage, String>),
+    Media(bool, Result<dfe_vfs::PreviewImage, String>),
+}
+
+fn image_state(result: Result<dfe_vfs::PreviewImage, String>) -> ImageState {
+    match result {
+        Ok(image) => match preview_render_image(image) {
+            Ok(image) => ImageState::Ready(image),
+            Err(error) => ImageState::Failed(error),
+        },
+        Err(error) => ImageState::Failed(error),
+    }
+}
+
+fn apply_quick_look_load(look: &mut QuickLook, loaded: QuickLookLoad) {
+    match loaded {
+        QuickLookLoad::Image(result) => {
+            look.body = QuickLookBody::Image(image_state(result));
+        }
+        QuickLookLoad::Pdf(page, result) => {
+            let previous_pages = match &look.body {
+                QuickLookBody::Pdf { pages, .. } => *pages,
+                _ => 0,
+            };
+            look.body = match result {
+                Ok(rendered) => QuickLookBody::Pdf {
+                    image: image_state(Ok(rendered.image)),
+                    page: rendered.page,
+                    pages: rendered.pages,
+                },
+                Err(error) => QuickLookBody::Pdf {
+                    image: ImageState::Failed(error),
+                    page,
+                    pages: previous_pages,
+                },
+            };
+        }
+        QuickLookLoad::Media(video, result) => {
+            let state = match result {
+                Ok(image) => match preview_render_image(image) {
+                    Ok(image) => ImageState::Ready(image),
+                    Err(_) => ImageState::Empty,
+                },
+                Err(_) => ImageState::Empty,
+            };
+            look.body = if video {
+                QuickLookBody::Video(state)
+            } else {
+                QuickLookBody::Audio(state)
+            };
+        }
+    }
+}
+
+fn quick_look_zoomed(body: &QuickLookBody) -> bool {
+    matches!(
+        body,
+        QuickLookBody::Image(ImageState::Ready(_))
+            | QuickLookBody::Pdf {
+                image: ImageState::Ready(_),
+                ..
+            }
+            | QuickLookBody::Audio(ImageState::Ready(_))
+            | QuickLookBody::Video(ImageState::Ready(_))
+    )
+}
+
+fn zoom_chip(id: &'static str, label: impl Into<String>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(22.))
+        .min_w(px(26.))
+        .px_2()
+        .rounded(px(theme::RADIUS_SM))
+        .border_1()
+        .border_color(rgba(theme::BORDER))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_size(px(theme::FONT_TINY))
+        .text_color(rgb(theme::TEXT_SOFT))
+        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+        .child(label.into())
+}
+
 fn pdf_label(body: &QuickLookBody) -> Option<String> {
     match body {
-        QuickLookBody::Pdf { page, pages, .. } => Some(format!("Page {} of {}", page + 1, pages)),
+        QuickLookBody::Pdf { page, pages, .. } if *pages > 0 => {
+            Some(format!("Page {} of {}", page + 1, pages))
+        }
         _ => None,
     }
 }
@@ -275,14 +485,60 @@ fn preview_render_image(image: dfe_vfs::PreviewImage) -> Result<Arc<RenderImage>
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
-fn quick_look_image(image: Arc<RenderImage>) -> AnyElement {
+fn image_state_body(state: &ImageState, zoom: f32, view_w: f32, view_h: f32) -> AnyElement {
+    match state {
+        ImageState::Loading => quick_look_note(
+            icons::EYE,
+            theme::ACCENT,
+            "Loading preview…",
+            "Please wait a moment.",
+        ),
+        ImageState::Ready(image) => quick_look_image(image.clone(), zoom, view_w, view_h),
+        ImageState::Empty => quick_look_note(
+            icons::IMAGE,
+            theme::MUTED,
+            "No preview",
+            "This file has no picture to show.",
+        ),
+        ImageState::Failed(error) => quick_look_note(
+            icons::SHIELD_ALERT,
+            theme::ROSE,
+            "Couldn't read this file",
+            error,
+        ),
+    }
+}
+
+fn quick_look_image(
+    image: Arc<RenderImage>,
+    zoom: f32,
+    view_w: f32,
+    view_h: f32,
+) -> AnyElement {
+    let size = image.size(0);
+    let width = size.width.0.max(1) as f32;
+    let height = size.height.0.max(1) as f32;
+    let fit = (view_w / width).min(view_h / height);
+    let display_w = (width * fit * zoom).max(1.);
+    let display_h = (height * fit * zoom).max(1.);
     div()
+        .id("quick-look-image-scroll")
         .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .p_4()
-        .child(img(image).size_full().object_fit(ObjectFit::Contain))
+        .overflow_scroll()
+        .scrollbar_width(px(8.))
+        .child(
+            div()
+                .min_w_full()
+                .min_h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    img(image)
+                        .w(px(display_w))
+                        .h(px(display_h)),
+                ),
+        )
         .into_any_element()
 }
 
@@ -352,9 +608,12 @@ fn quick_look_note(icon: &'static [u8], color: u32, title: &str, hint: &str) -> 
         .into_any_element()
 }
 
-fn quick_look_body(entry: &EntryInfo, cx: &mut Context<ExplorerApp>) -> QuickLookBody {
+fn quick_look_body(
+    entry: &EntryInfo,
+    cx: &mut Context<ExplorerApp>,
+) -> (QuickLookBody, Option<PreviewJob>) {
     if entry.kind == EntryKind::Directory {
-        return QuickLookBody::Folder;
+        return (QuickLookBody::Folder, None);
     }
     let extension = entry
         .extension
@@ -363,32 +622,50 @@ fn quick_look_body(entry: &EntryInfo, cx: &mut Context<ExplorerApp>) -> QuickLoo
         .to_ascii_lowercase();
     let extension = extension.as_str();
     if IMAGE_EXTENSIONS.contains(&extension) {
-        return QuickLookBody::Image;
+        return (
+            QuickLookBody::Image(ImageState::Loading),
+            Some(PreviewJob::Image {
+                path: PathBuf::from(&entry.path),
+            }),
+        );
     }
     if extension == "pdf" {
-        return match dfe_vfs::render_pdf_page(Path::new(&entry.path), 0, PDF_PAGE_WIDTH) {
-            Ok(rendered) => match preview_render_image(rendered.image) {
-                Ok(image) => QuickLookBody::Pdf {
-                    image,
-                    page: rendered.page,
-                    pages: rendered.pages,
-                },
-                Err(error) => QuickLookBody::Error(error),
+        return (
+            QuickLookBody::Pdf {
+                image: ImageState::Loading,
+                page: 0,
+                pages: 0,
             },
-            Err(error) => QuickLookBody::Error(error),
-        };
+            Some(PreviewJob::Pdf {
+                path: PathBuf::from(&entry.path),
+                page: 0,
+            }),
+        );
     }
     if FONT_EXTENSIONS.contains(&extension) {
-        return match open_font(Path::new(&entry.path), cx) {
+        let body = match open_font(Path::new(&entry.path), cx) {
             Ok(body) => body,
             Err(error) => QuickLookBody::Error(error),
         };
+        return (body, None);
     }
     if AUDIO_EXTENSIONS.contains(&extension) {
-        return QuickLookBody::Audio(media_picture(Path::new(&entry.path)));
+        return (
+            QuickLookBody::Audio(ImageState::Loading),
+            Some(PreviewJob::Media {
+                path: PathBuf::from(&entry.path),
+                video: false,
+            }),
+        );
     }
     if VIDEO_EXTENSIONS.contains(&extension) {
-        return QuickLookBody::Video(media_picture(Path::new(&entry.path)));
+        return (
+            QuickLookBody::Video(ImageState::Loading),
+            Some(PreviewJob::Media {
+                path: PathBuf::from(&entry.path),
+                video: true,
+            }),
+        );
     }
     const LIMIT: u64 = 64 * 1024;
     let truncated = entry.size > LIMIT;
@@ -399,21 +676,21 @@ fn quick_look_body(entry: &EntryInfo, cx: &mut Context<ExplorerApp>) -> QuickLoo
                 let mut buffer = Vec::new();
                 match file.take(LIMIT).read_to_end(&mut buffer) {
                     Ok(_) => buffer,
-                    Err(error) => return QuickLookBody::Error(error.to_string()),
+                    Err(error) => return (QuickLookBody::Error(error.to_string()), None),
                 }
             }
-            Err(error) => return QuickLookBody::Error(error.to_string()),
+            Err(error) => return (QuickLookBody::Error(error.to_string()), None),
         }
     } else {
         match std::fs::read(&entry.path) {
             Ok(bytes) => bytes,
-            Err(error) => return QuickLookBody::Error(error.to_string()),
+            Err(error) => return (QuickLookBody::Error(error.to_string()), None),
         }
     };
     if bytes.iter().take(8192).any(|byte| *byte == 0) {
-        return QuickLookBody::Binary;
+        return (QuickLookBody::Binary, None);
     }
-    match String::from_utf8(bytes) {
+    let body = match String::from_utf8(bytes) {
         Ok(mut text) => {
             if truncated {
                 text.push_str("\n\n… preview truncated …");
@@ -425,12 +702,8 @@ fn quick_look_body(entry: &EntryInfo, cx: &mut Context<ExplorerApp>) -> QuickLoo
             }
         }
         Err(_) => QuickLookBody::Binary,
-    }
-}
-
-fn media_picture(path: &Path) -> Option<Arc<RenderImage>> {
-    let image = dfe_vfs::shell_thumbnail(path).ok()?;
-    preview_render_image(image).ok()
+    };
+    (body, None)
 }
 
 // --- Font preview -----------------------------------------------------------

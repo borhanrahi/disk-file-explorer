@@ -63,12 +63,12 @@ impl ExplorerApp {
 
         if self.quick_look.is_some() {
             match key {
-                "escape" | "space" => {
-                    self.quick_look = None;
-                    cx.notify();
-                }
+                "escape" | "space" => self.close_quick_look(cx),
                 "left" | "pageup" => self.quick_look_turn_page(-1, cx),
                 "right" | "pagedown" => self.quick_look_turn_page(1, cx),
+                "+" | "=" | "add" => self.quick_look_zoom(1.25, cx),
+                "-" | "_" | "subtract" => self.quick_look_zoom(1.0 / 1.25, cx),
+                "0" => self.quick_look_reset_zoom(cx),
                 _ => {}
             }
             return;

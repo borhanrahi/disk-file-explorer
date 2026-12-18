@@ -185,6 +185,18 @@ struct TransferState {
 struct QuickLook {
     entry: EntryInfo,
     body: QuickLookBody,
+    /// 1.0 fits the image to the panel; larger values zoom in and scroll.
+    zoom: f32,
+    /// Bumped on every open and page turn so late loads for an old file are dropped.
+    token: u64,
+}
+
+#[derive(Clone)]
+enum ImageState {
+    Loading,
+    Ready(Arc<RenderImage>),
+    Empty,
+    Failed(String),
 }
 
 #[derive(Clone)]
@@ -228,9 +240,9 @@ enum ContextAction {
 enum QuickLookBody {
     Text(String),
     Markdown(String),
-    Image,
+    Image(ImageState),
     Pdf {
-        image: Arc<RenderImage>,
+        image: ImageState,
         page: u32,
         pages: u32,
     },
@@ -239,8 +251,8 @@ enum QuickLookBody {
         style: String,
         glyphs: u16,
     },
-    Audio(Option<Arc<RenderImage>>),
-    Video(Option<Arc<RenderImage>>),
+    Audio(ImageState),
+    Video(ImageState),
     Folder,
     Binary,
     Error(String),
@@ -324,6 +336,8 @@ pub struct ExplorerApp {
     transfer_task: Option<Task<()>>,
     transfer_ticker: Option<Task<()>>,
     quick_look: Option<QuickLook>,
+    quick_look_task: Option<Task<()>>,
+    quick_look_token: u64,
     context_menu: Option<ContextMenuState>,
     page: AppPage,
     analyzer_view: AnalyzerView,
@@ -461,6 +475,8 @@ impl ExplorerApp {
             transfer_task: None,
             transfer_ticker: None,
             quick_look: None,
+            quick_look_task: None,
+            quick_look_token: 0,
             context_menu: None,
             page: AppPage::Dashboard,
             analyzer_view: AnalyzerView::Treemap,
@@ -1261,6 +1277,7 @@ impl ExplorerApp {
         self.view_menu_open = false;
         self.context_menu = None;
         self.quick_look = None;
+        self.quick_look_task = None;
         self.scan_open = false;
         self.elevate_prompt = false;
         self.tree_filter_editing = false;
@@ -1443,7 +1460,7 @@ impl ExplorerApp {
 }
 
 impl Render for ExplorerApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A notice is a toast: it fades in, holds, fades out, then clears itself.
         if self.notice.is_some() && self.notice_task.is_none() {
             let shown = self.notice.clone().unwrap_or_default();
@@ -1606,7 +1623,7 @@ impl Render for ExplorerApp {
                 root.child(deferred(self.context_menu_view(cx)))
             })
             .when(self.quick_look.is_some(), |root| {
-                root.child(deferred(self.quick_look_view(cx)))
+                root.child(deferred(self.quick_look_view(window, cx)))
             })
             .when(self.palette_open, |root| {
                 root.child(deferred(self.palette(cx)))
