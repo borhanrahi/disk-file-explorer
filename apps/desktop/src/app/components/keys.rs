@@ -19,12 +19,58 @@ impl ExplorerApp {
             return;
         }
 
+        if self.install_monitor_pick.is_some()
+            && !self.pane().path_editing
+            && !self.pane().filter_editing
+            && self.name_edit.is_none()
+        {
+            if key == "escape" {
+                self.cancel_install_monitor_pick(cx);
+                return;
+            }
+            if matches!(key, "delete" | "f2" | "space") {
+                return;
+            }
+        }
+
         if self.recycle_confirm.is_some() {
             match key {
                 "escape" => self.dismiss_recycle_confirm(cx),
                 "enter" => self.confirm_recycle(cx),
                 _ => {}
             }
+            return;
+        }
+
+        if self.install_monitor_open {
+            if self.install_monitor_starting {
+                return;
+            }
+            match key {
+                "escape" => {
+                    self.close_install_monitor(cx);
+                    return;
+                }
+                "enter" => {
+                    if !self.monitor_status.state.is_running() {
+                        self.start_monitored_install(cx);
+                    }
+                    return;
+                }
+                "backspace" => {
+                    if !self.monitor_status.state.is_running() {
+                        self.install_monitor_installer.pop();
+                    }
+                }
+                _ => {
+                    if !mod_key && !self.monitor_status.state.is_running() {
+                        if let Some(ch) = typed {
+                            self.install_monitor_installer.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
             return;
         }
 
@@ -341,6 +387,9 @@ impl ExplorerApp {
         }
 
         if mod_key {
+            if self.install_monitor_pick.is_some() && key != "l" {
+                return;
+            }
             match key {
                 "n" if modifiers.shift => self.new_folder(cx),
                 "t" if modifiers.shift => self.open_terminal(cx),

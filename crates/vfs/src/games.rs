@@ -134,6 +134,7 @@ pub(crate) fn steam_app_from_manifest(
         quiet_uninstall_string: None,
         install_date: None,
         estimated_size: size,
+        display_icon: None,
         scope: InstallScope::Machine,
     })
 }
@@ -179,6 +180,7 @@ pub(crate) fn epic_apps_from_json(text: &str) -> Vec<InstalledApp> {
                 quiet_uninstall_string: None,
                 install_date: None,
                 estimated_size: None,
+                display_icon: None,
                 scope: InstallScope::Machine,
             })
         })
@@ -228,6 +230,7 @@ fn gog_apps(out: &mut Vec<InstalledApp>) {
                 quiet_uninstall_string: None,
                 install_date: None,
                 estimated_size: None,
+                display_icon: None,
                 scope: InstallScope::Machine,
             });
         }

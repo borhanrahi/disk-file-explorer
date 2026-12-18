@@ -286,6 +286,11 @@ impl Tab {
         self.name.clone().unwrap_or_else(|| self.title.clone())
     }
 
+    /// Keep the folder label in step with the path this tab is showing.
+    pub fn refresh_title(&mut self) {
+        self.title = title_for(self.current_path());
+    }
+
     pub fn load(&mut self) -> Result<(), String> {
         let path = self.current_path().to_string();
         match load_listing(&path) {

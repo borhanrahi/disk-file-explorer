@@ -28,6 +28,7 @@ mod panes;
 mod tabs;
 mod sessions;
 mod side_preview;
+mod install_monitor;
 mod shelf;
 mod tags;
 pub(crate) mod remote;

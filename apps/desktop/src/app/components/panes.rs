@@ -100,7 +100,17 @@ impl ExplorerApp {
         if count > 1 {
             row = row.child(self.explorer_pane(1, cx));
         }
-        row
+        if self.install_monitor_pick.is_some() {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(self.install_monitor_pick_bar(cx))
+                .child(row)
+        } else {
+            row
+        }
     }
 
     /// Split the window into two panes, or fold them back into one. The new

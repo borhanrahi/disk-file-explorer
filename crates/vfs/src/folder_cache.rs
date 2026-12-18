@@ -52,6 +52,13 @@ pub fn store(path: &str, result: &ScanResult) {
     let _ = std::fs::write(file, crate::cache::encode_public(result));
 }
 
+/// Forget the cached tree for one folder; used by an explicit rescan.
+pub fn discard(path: &str) {
+    if let Some(file) = cache_file(path) {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
 /// Forget every cached tree; called when the watcher reports a change.
 pub fn discard_all() {
     let Some(dir) = cache_dir() else {

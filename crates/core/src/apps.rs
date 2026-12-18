@@ -23,6 +23,8 @@ pub struct InstalledApp {
     pub install_date: Option<String>,
     /// Size in bytes, when the vendor reports one.
     pub estimated_size: Option<u64>,
+    /// The vendor's registered `DisplayIcon` value, when there is one.
+    pub display_icon: Option<String>,
     pub scope: InstallScope,
 }
 
@@ -325,6 +327,7 @@ mod system_tests {
             quiet_uninstall_string: None,
             install_date: None,
             estimated_size: None,
+            display_icon: None,
             scope: InstallScope::Machine,
         }
     }

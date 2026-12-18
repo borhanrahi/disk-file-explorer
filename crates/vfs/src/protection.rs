@@ -43,6 +43,7 @@ mod tests {
             quiet_uninstall_string: None,
             install_date: None,
             estimated_size: None,
+            display_icon: None,
             scope: dfe_core::InstallScope::Machine,
         }
     }

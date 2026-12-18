@@ -141,6 +141,20 @@ impl AppPage {
     }
 }
 
+/// What the in-app Explorer picker is choosing for Install with monitoring.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InstallMonitorPick {
+    Installer,
+    Traces,
+    ExportFolder,
+}
+
+#[derive(Clone)]
+pub(crate) struct InstallMonitorExportRequest {
+    pub id: Option<String>,
+    pub file_name: String,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AnalyzerView {
     Treemap,
@@ -387,6 +401,10 @@ pub struct ExplorerApp {
     app_task: Option<Task<()>>,
     app_sizes: HashMap<String, u64>,
     app_sizes_task: Option<Task<()>>,
+    /// Extracted real icons, ready to draw. Rows show the letter tile until
+    /// their icon arrives; extraction runs off the UI thread.
+    app_icons: HashMap<String, Arc<RenderImage>>,
+    app_icons_task: Option<Task<()>>,
     running_paths: Vec<String>,
     leftover: Option<LeftoverReport>,
     inspect_target: Option<InstalledApp>,
@@ -406,10 +424,27 @@ pub struct ExplorerApp {
     confirm_force: bool,
     leftover_mode: ScanMode,
     wizard: Option<UninstallWizard>,
+    install_monitor_open: bool,
+    install_monitor_installer: String,
+    install_monitor_pick: Option<InstallMonitorPick>,
+    install_monitor_export_request: Option<InstallMonitorExportRequest>,
+    install_monitor_export_dir: Option<String>,
+    install_monitor_exported_path: Option<String>,
+    monitor_status: dfe_vfs::MonitorStatus,
+    install_monitor_starting: bool,
+    install_monitor_transferring: bool,
+    install_monitor_error: Option<String>,
+    install_monitor_file_error: Option<String>,
+    install_monitor_traces: Vec<dfe_vfs::TraceSummary>,
+    install_monitor_poll_task: Option<Task<()>>,
+    install_monitor_action_task: Option<Task<()>>,
     scan_open: bool,
     scan_running: bool,
     scan: Option<ScanResult>,
     scan_task: Option<Task<()>>,
+    /// Bumped whenever a scan starts or is cancelled so a late result from an
+    /// old task can never overwrite the current tree.
+    scan_generation: u64,
     scanning_path: Option<String>,
     scan_progress: Option<Arc<dfe_vfs::ScanProgress>>,
     scan_progress_view: Option<(u64, u64, u64)>,
@@ -495,40 +530,10 @@ impl ExplorerApp {
         let settings = dfe_vfs::settings::load();
         let (drives, mut locations, _start, tab) = initial_state();
         let mut panes: Vec<Pane> = Vec::new();
-        let mut restored_active_pane = 0usize;
-        let mut restored_session = false;
         if let Some(path) = start {
             let mut tab = Tab::new(path);
             let _ = tab.load();
             panes.push(Pane::new(tab));
-        } else if !junk_cleaner && !uninstaller && analyzer_target.is_none() {
-            if let Some(session) = settings.session.clone().filter(|session| !session.is_empty()) {
-                let build = |saved: &[dfe_vfs::settings::SavedTab], active: usize| -> Option<Pane> {
-                    let tabs: Vec<Tab> = saved
-                        .iter()
-                        .map(|saved| {
-                            let mut tab = Tab::from_saved(saved);
-                            let _ = tab.load();
-                            tab
-                        })
-                        .collect();
-                    if tabs.is_empty() {
-                        None
-                    } else {
-                        Some(Pane::from_tabs(tabs, active))
-                    }
-                };
-                if let Some(primary) = build(&session.tabs, session.active) {
-                    panes.push(primary);
-                    restored_session = true;
-                }
-                if let Some(secondary) = build(&session.secondary, session.secondary_active) {
-                    if panes.len() == 1 {
-                        panes.push(secondary);
-                        restored_active_pane = 1;
-                    }
-                }
-            }
         }
         if panes.is_empty() {
             panes.push(Pane::new(tab));
@@ -600,6 +605,8 @@ impl ExplorerApp {
             app_task: None,
             app_sizes: HashMap::new(),
             app_sizes_task: None,
+            app_icons: HashMap::new(),
+            app_icons_task: None,
             running_paths: Vec::new(),
             leftover: None,
             inspect_target: None,
@@ -618,10 +625,25 @@ impl ExplorerApp {
             confirm_force: false,
             leftover_mode: ScanMode::Moderate,
             wizard: None,
+            install_monitor_open: false,
+            install_monitor_installer: String::new(),
+            install_monitor_pick: None,
+            install_monitor_export_request: None,
+            install_monitor_export_dir: None,
+            install_monitor_exported_path: None,
+            monitor_status: dfe_vfs::monitor_status(),
+            install_monitor_starting: false,
+            install_monitor_transferring: false,
+            install_monitor_error: None,
+            install_monitor_file_error: None,
+            install_monitor_traces: Vec::new(),
+            install_monitor_poll_task: None,
+            install_monitor_action_task: None,
             scan_open: false,
             scan_running: false,
             scan: None,
             scan_task: None,
+            scan_generation: 0,
             scanning_path: None,
             scan_progress: None,
             scan_progress_view: None,
@@ -673,7 +695,7 @@ impl ExplorerApp {
             app.apply_folder_layout();
             app.refresh_visible();
         }
-        app.active_pane = restored_active_pane;
+        app.active_pane = 0;
         app.start_watcher(cx);
         app.start_nearby_if_enabled(cx);
         app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
@@ -689,13 +711,14 @@ impl ExplorerApp {
         } else if let Some(target) = analyzer_target {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
-        } else if start_given || restored_session {
+        } else if start_given {
             app.page = app.tab().page;
             if app.page == AppPage::Settings {
                 app.nearby_page_opened(cx);
             }
         } else {
-            // Normal launch lands on the Dashboard, not the file explorer.
+            // Normal launch always starts with one fresh tab on the Dashboard.
+            // Named sessions stay available from the Sessions menu.
             app.open_dashboard(cx);
         }
         app
@@ -1246,6 +1269,26 @@ impl ExplorerApp {
     }
 
     fn open_entry(&mut self, entry: EntryInfo, cx: &mut Context<Self>) {
+        if self.install_monitor_pick.is_some() {
+            if entry.kind == EntryKind::Directory {
+                self.navigate(entry.path, cx);
+            } else if self.install_monitor_pick == Some(InstallMonitorPick::ExportFolder) {
+                self.notice = Some("Choose a folder, then click Export here".to_string());
+                cx.notify();
+            } else if self.install_monitor_pick_accepts(&entry.path) {
+                self.confirm_install_monitor_pick_with(entry.path, cx);
+            } else {
+                self.notice = Some(
+                    match self.install_monitor_pick {
+                        Some(InstallMonitorPick::Installer) => "Choose a .exe or .msi file",
+                        _ => "Choose a .prunetraces file",
+                    }
+                    .to_string(),
+                );
+                cx.notify();
+            }
+            return;
+        }
         if dfe_vfs::is_inside_recycle(&entry.path) {
             self.open_recycled(entry, cx);
             return;
@@ -1850,7 +1893,40 @@ impl ExplorerApp {
             self.apps = installed_apps();
             self.apps_loaded = true;
             self.start_app_size_scan(cx);
+            self.start_app_icon_scan(cx);
         }
+    }
+
+    /// Extract real program icons in the background; rows pick them up when
+    /// they arrive, so opening the page never waits on icon extraction.
+    fn start_app_icon_scan(&mut self, cx: &mut Context<Self>) {
+        if self.app_icons_task.is_some() {
+            return;
+        }
+        let apps = self.apps.clone();
+        self.app_icons_task = Some(cx.spawn(async move |this, cx| {
+            let icons = cx
+                .background_spawn(async move { dfe_vfs::app_icons(&apps) })
+                .await;
+            let mut ready: HashMap<String, Arc<RenderImage>> = HashMap::new();
+            for (id, mut icon) in icons {
+                // GPUI's RenderImage frames are straight-alpha BGRA; dfe_vfs
+                // hands over straight-alpha RGBA, so swap red and blue here.
+                for pixel in icon.rgba.chunks_exact_mut(4) {
+                    pixel.swap(0, 2);
+                }
+                if let Some(buffer) = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba) {
+                    let frame = image::Frame::new(buffer);
+                    ready.insert(id, Arc::new(RenderImage::new(vec![frame])));
+                }
+            }
+            this.update(cx, |this, cx| {
+                this.app_icons.extend(ready);
+                this.app_icons_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     /// Measure install folders in the background; rows pick the sizes up when
@@ -1880,6 +1956,13 @@ impl ExplorerApp {
     }
 
     fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
+        if self.install_monitor_pick.is_some() && page != AppPage::Explorer {
+            self.install_monitor_pick = None;
+            self.install_monitor_export_request = None;
+            if page == AppPage::Uninstaller {
+                self.install_monitor_open = true;
+            }
+        }
         let left_settings = self.page == AppPage::Settings && page != AppPage::Settings;
         self.page = page;
         self.remember_tab_page(page);
@@ -1919,6 +2002,7 @@ impl ExplorerApp {
         self.apps_loaded = true;
         self.app_selection.clear();
         self.app_active = None;
+        self.start_app_icon_scan(cx);
         cx.notify();
     }
 
@@ -2249,6 +2333,9 @@ impl Render for ExplorerApp {
                 self.wizard.is_some() && self.page == AppPage::Uninstaller,
                 |root| root.child(deferred(self.uninstall_wizard_modal(cx))),
             )
+            .when(self.install_monitor_open, |root| {
+                root.child(deferred(self.install_monitor_modal(cx)))
+            })
             .when(self.recycle_confirm.is_some(), |root| {
                 root.child(deferred(self.recycle_confirm_modal(cx)))
             })

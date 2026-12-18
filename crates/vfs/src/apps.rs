@@ -43,6 +43,7 @@ fn chocolatey_apps(out: &mut Vec<InstalledApp>) {
             quiet_uninstall_string: None,
             install_date: None,
             estimated_size: None,
+            display_icon: None,
             scope: InstallScope::Machine,
         });
     }
@@ -525,6 +526,7 @@ fn unregistered_apps(out: &mut Vec<InstalledApp>) {
             quiet_uninstall_string: None,
             install_date: None,
             estimated_size: None,
+            display_icon: None,
             scope: InstallScope::Machine,
         });
     }
@@ -680,6 +682,7 @@ pub(crate) fn parse_store_line(line: &str) -> Option<InstalledApp> {
         quiet_uninstall_string: None,
         install_date: None,
         estimated_size: None,
+        display_icon: None,
         scope: InstallScope::User,
     })
 }
@@ -729,6 +732,7 @@ fn read_key(
             quiet_uninstall_string: clean(app.get_value("QuietUninstallString").ok()),
             install_date: clean(app.get_value("InstallDate").ok()),
             estimated_size: estimated_size.map(|kb| u64::from(kb) * 1024),
+            display_icon: clean(app.get_value("DisplayIcon").ok()),
             scope,
         });
     }
@@ -857,6 +861,7 @@ mod size_tests {
             quiet_uninstall_string: None,
             install_date: None,
             estimated_size: None,
+            display_icon: None,
             scope: dfe_core::InstallScope::User,
         }
     }
@@ -930,6 +935,7 @@ mod merge_tests {
             quiet_uninstall_string: None,
             install_date: None,
             estimated_size: None,
+            display_icon: None,
             scope: InstallScope::Machine,
         }
     }

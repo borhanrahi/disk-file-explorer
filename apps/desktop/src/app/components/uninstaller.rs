@@ -7,7 +7,7 @@ use dfe_vfs::scan_leftovers;
 use gpui::{
     Animation, AnimationExt, AnyElement,
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, millis, prelude::*, px, relative, rgb, rgba,
+    Styled, div, img, millis, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{
@@ -741,6 +741,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .gap_2()
+            .child(self.app_icon_tile(&app, 28., theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE))
             .child(
                 div()
                     .flex_1()
@@ -1478,6 +1479,37 @@ impl ExplorerApp {
             )
     }
 
+    /// A program's real icon when it has one, otherwise its lettered tile.
+    pub(crate) fn app_icon_tile(
+        &self,
+        app: &InstalledApp,
+        size: f32,
+        tone: u32,
+        ink: u32,
+    ) -> Div {
+        match self.app_icons.get(&app.id) {
+            // Real icons keep their own transparent background; no tile
+            // colour behind them.
+            Some(icon) => div()
+                .size(px(size))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(img(icon.clone()).w(px(size)).h(px(size))),
+            None => div()
+                .size(px(size))
+                .flex_none()
+                .rounded(px(theme::RADIUS_LG))
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .bg(rgb(tone))
+                .child(icons::icon(icons::PACKAGE, size * 0.5, ink)),
+        }
+    }
+
     pub(crate) fn app_row(
         &mut self,
         app: &InstalledApp,
@@ -1570,17 +1602,7 @@ impl ExplorerApp {
                                 check.child(icons::icon(icons::CHECK, 12., theme::ON_ACCENT))
                             }),
                     )
-                    .child(
-                        div()
-                            .size(px(44.))
-                            .flex_none()
-                            .rounded(px(theme::RADIUS_LG))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(rgb(tone))
-                            .child(icons::icon(icons::PACKAGE, 22., ink)),
-                    )
+                    .child(self.app_icon_tile(app, 44., tone, ink))
                     .child(
                         div()
                             .min_w_0()
@@ -2171,6 +2193,12 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .gap_2()
+                    .child(self.app_icon_tile(
+                        &app,
+                        28.,
+                        theme::FOLDER_PERIWINKLE,
+                        theme::ON_FOLDER_PERIWINKLE,
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -2764,6 +2792,19 @@ impl ExplorerApp {
                             .items_center()
                             .gap_2()
                             .flex_none()
+                            .child(
+                                ui::pill_button(
+                                    "apps-monitor",
+                                    "Install with monitoring…",
+                                    icons::DOWNLOAD,
+                                )
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    if this.just_activated() {
+                                        return;
+                                    }
+                                    this.open_install_monitor(cx);
+                                })),
+                            )
                             .when(!elevated, |row| {
                                 row.child(
                                     div()

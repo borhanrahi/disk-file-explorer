@@ -37,6 +37,21 @@ pub fn load_any(path: &str) -> Option<ScanResult> {
     Some(result)
 }
 
+/// Remove the stored index for `path`, and the whole-drive index when `path`
+/// lives on a drive, so the next scan reads fresh data.
+pub fn discard(path: &str) {
+    if let Some(file) = cache_file(path) {
+        let _ = std::fs::remove_file(file);
+    }
+    let bytes = path.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' {
+        let drive = format!("{}:\\", &path[..2]);
+        if let Some(file) = cache_file(&drive) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
 /// Age of a stored index file in seconds; `u64::MAX` when it cannot be read.
 fn file_age_seconds(file: &std::path::Path) -> u64 {
     std::fs::metadata(file)

@@ -18,9 +18,13 @@ pub mod games;
 pub mod holders;
 pub mod protection;
 pub mod health;
+pub mod icons;
+pub mod install_monitor;
+pub mod install_trace_file;
 pub mod leftovers;
 pub mod local;
 pub mod locations;
+pub mod package_icons;
 pub mod preview;
 pub mod quarantine;
 pub mod recycle;
@@ -40,6 +44,15 @@ use std::path::Path;
 use dfe_core::{DirListing, EntryInfo};
 
 pub use apps::{app_is_registered, installed_apps, measure_app_sizes, run_uninstaller};
+pub use icons::{IconImage, app_icons};
+pub use install_monitor::{
+    MonitorState, MonitorStatus, MonitorTraceSummary, cancel_install_monitor,
+    finish_install_monitor, monitor_status, start_install_monitor, validate_installer,
+};
+pub use install_trace_file::{
+    TRACE_FILE_EXTENSION, TraceFileError, TraceImportSummary, TraceSummary, build_trace_file,
+    delete_trace, import_trace_file, list_traces, trace_file_name, trace_installed_here,
+};
 pub use processes::{app_is_running, junk_app, running_apps, running_process_paths};
 pub use protection::protected_reason;
 pub use startup::{delete_startup_entry, set_startup_enabled, startup_entries};

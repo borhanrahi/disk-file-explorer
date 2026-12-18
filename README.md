@@ -137,7 +137,7 @@ cargo test --workspace
 10. **Media engine & quick look** - embedded playback, waveform scrubber, PiP, DirectLook-style preview helper, extended viewers, thumbnail cache (Step 26).
 11. **Themes, workspace and background** - theme folders/icon themes, toolbar layout and keymap editors, speed test, folder tree, bookmarks bar, quick commands/aliases/address commands, open-with rules, background/tray resident mode, fast start, update check (Steps 31-33).
 12. **Uninstaller depth** - browser extensions, other-account apps, real icons, install dates, running detection, install monitoring/traces, scheduled-task leftovers, digital signatures, hidden programs, uninstall history, Windows optional features/updates (Steps 1-5, 36).
-13. **Prune extras and localization** - junk-files pattern scan, cookies to preserve, delete on reboot, delete-now/shred modes, scheduled clean, tray quick clean, start with Windows, low-disk warning, CLI, Windows tools, size units, Hunter, backups/restore point, opt-in Explorer menu, startup polish, system health score, i18n (Steps 34, 36).
+13. **Extras and localization** - junk-files pattern scan, cookies to preserve, delete on reboot, delete-now/shred modes, scheduled clean, tray quick clean, start with Windows, low-disk warning, CLI, Windows tools, size units, Hunter, backups/restore point, opt-in Explorer menu, startup polish, system health score, i18n (Steps 34, 36).
 14. **Optional ecosystem** - window switcher, screen snip + OCR, Dock/desktop shell experiments, jump lists, HyperIsland/widgets, add-ons store/download manager (Step 35, later).
 
 ## License
