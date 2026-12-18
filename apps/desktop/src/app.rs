@@ -576,6 +576,16 @@ impl ExplorerApp {
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(2))
                     .await;
+                // Mounted drives and their free space refresh on the same beat,
+                // so the sidebar and dashboard capacity stay current.
+                let drives = cx.background_spawn(async { dfe_vfs::list_drives() }).await;
+                this.update(cx, |this, cx| {
+                    if this.drives != drives {
+                        this.drives = drives;
+                        cx.notify();
+                    }
+                })
+                .ok();
                 let Ok(path) = this.read_with(cx, |this, _| this.current_path()) else {
                     break;
                 };

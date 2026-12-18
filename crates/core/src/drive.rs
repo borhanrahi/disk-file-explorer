@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A mounted volume as reported by the OS.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveInfo {
     /// Display name, e.g. `C:`.
