@@ -32,6 +32,8 @@ impl ExplorerApp {
             .when(self.details_open, |panel| {
                 panel.border_1().border_color(rgba(theme::BORDER))
             })
+            // Keep hover and clicks on the panel from selecting rows behind it.
+            .occlude()
             .with_spring(
                 "details-width",
                 SpringAnimation::new(spring(320., 24., 1.)).to(target),
