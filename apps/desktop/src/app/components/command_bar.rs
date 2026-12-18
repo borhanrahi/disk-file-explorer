@@ -133,14 +133,27 @@ impl ExplorerApp {
             .child(div().flex_1())
             .when(self.recycle_view(), |bar| {
                 bar.child(
-                    ui::pill_button("empty-recycle", "Empty Recycle Bin", icons::TRASH_2)
+                    div()
+                        .id("empty-recycle")
+                        .h(px(28.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .border_1()
                         .border_color(rgba((theme::ROSE << 8) | 0x55))
                         .bg(rgba((theme::ROSE << 8) | 0x12))
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .cursor_pointer()
+                        .text_size(px(theme::FONT_UI))
                         .text_color(rgb(theme::ROSE))
                         .hover(|style| style.bg(rgba((theme::ROSE << 8) | 0x22)))
+                        .active(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.empty_recycle_now(cx)
-                        })),
+                        }))
+                        .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
+                        .child("Empty Recycle Bin"),
                 )
             })
             .child(
