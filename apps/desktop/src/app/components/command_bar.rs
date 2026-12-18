@@ -150,7 +150,7 @@ impl ExplorerApp {
                         .hover(|style| style.bg(rgba((theme::ROSE << 8) | 0x22)))
                         .active(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.empty_recycle_now(cx)
+                            this.request_empty_recycle(cx)
                         }))
                         .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
                         .child("Empty Recycle Bin"),

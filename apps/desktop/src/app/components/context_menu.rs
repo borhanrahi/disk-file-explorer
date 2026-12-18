@@ -62,8 +62,8 @@ impl ExplorerApp {
             ContextAction::Paste => self.paste(cx),
             ContextAction::Delete => self.delete_selected(cx),
             ContextAction::Restore => self.restore_selection(cx),
-            ContextAction::Purge => self.purge_selection(cx),
-            ContextAction::EmptyRecycle => self.empty_recycle_now(cx),
+            ContextAction::Purge => self.request_purge_selection(cx),
+            ContextAction::EmptyRecycle => self.request_empty_recycle(cx),
             ContextAction::CopyPath => {
                 let path = self
                     .selected_entry()

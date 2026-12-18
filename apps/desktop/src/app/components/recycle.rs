@@ -1,8 +1,14 @@
 //! Recycle Bin actions: restore, purge and empty.
 
-use gpui::{AppContext, Context};
+use gpui::{
+    AppContext, ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
+};
 
-use crate::app::ExplorerApp;
+use crate::app::{ExplorerApp, RecycleConfirm};
+use crate::icons;
+use crate::state::format_bytes;
+use crate::{theme, ui};
 
 impl ExplorerApp {
     /// True while the Recycle Bin pseudo folder is the open location.
@@ -36,8 +42,179 @@ impl ExplorerApp {
         self.reload_recycle(cx);
     }
 
+    /// Ask before deleting the selected items for good.
+    pub(crate) fn request_purge_selection(&mut self, cx: &mut Context<Self>) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.recycle_confirm = Some(RecycleConfirm::Purge);
+        cx.notify();
+    }
+
+    /// Ask before wiping the whole bin.
+    pub(crate) fn request_empty_recycle(&mut self, cx: &mut Context<Self>) {
+        self.recycle_confirm = Some(RecycleConfirm::Empty);
+        cx.notify();
+    }
+
+    /// Run whichever destructive action the prompt is asking about.
+    pub(crate) fn confirm_recycle(&mut self, cx: &mut Context<Self>) {
+        match self.recycle_confirm.take() {
+            Some(RecycleConfirm::Purge) => self.purge_selection(cx),
+            Some(RecycleConfirm::Empty) => self.empty_recycle_now(cx),
+            None => {}
+        }
+    }
+
+    pub(crate) fn dismiss_recycle_confirm(&mut self, cx: &mut Context<Self>) {
+        self.recycle_confirm = None;
+        cx.notify();
+    }
+
+    pub(crate) fn recycle_confirm_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(kind) = self.recycle_confirm else {
+            return div().id("recycle-confirm-empty");
+        };
+        let (title, body, action) = match kind {
+            RecycleConfirm::Purge => {
+                let count = self.selection.len();
+                (
+                    if count == 1 {
+                        "Delete this item permanently?".to_string()
+                    } else {
+                        format!("Delete {count} items permanently?")
+                    },
+                    "It will not go to the Recycle Bin and cannot be recovered.".to_string(),
+                    "Delete permanently",
+                )
+            }
+            RecycleConfirm::Empty => {
+                let (count, bytes) = self
+                    .tab()
+                    .listing
+                    .as_ref()
+                    .map(|listing| {
+                        let bytes: u64 = listing
+                            .entries
+                            .iter()
+                            .filter(|entry| entry.kind == dfe_core::EntryKind::File)
+                            .map(|entry| entry.size)
+                            .sum();
+                        (listing.entries.len(), bytes)
+                    })
+                    .unwrap_or((0, 0));
+                (
+                    "Empty the Recycle Bin?".to_string(),
+                    format!(
+                        "{count} item(s), {}, will be deleted for good and cannot be recovered.",
+                        format_bytes(bytes)
+                    ),
+                    "Empty Recycle Bin",
+                )
+            }
+        };
+        div()
+            .id("recycle-confirm-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.dismiss_recycle_confirm(cx);
+            }))
+            .child(
+                div()
+                    .id("recycle-confirm-panel")
+                    .w(px(450.))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_lg()
+                    .p_5()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .size(px(32.))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .bg(rgb(theme::FOLDER_ROSE))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(icons::icon(
+                                        icons::TRASH_2,
+                                        16.,
+                                        theme::ON_FOLDER_ROSE,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_HEADLINE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(title),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::MUTED))
+                            .child(body),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .pt_2()
+                            .child(div().flex_1())
+                            .child(
+                                ui::pill_button("recycle-confirm-cancel", "Cancel", icons::X)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.dismiss_recycle_confirm(cx);
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .id("recycle-confirm-go")
+                                    .h(px(28.))
+                                    .px_2()
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .border_1()
+                                    .border_color(rgba((theme::ROSE << 8) | 0x55))
+                                    .bg(rgba((theme::ROSE << 8) | 0x12))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .cursor_pointer()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(theme::ROSE))
+                                    .hover(|style| style.bg(rgba((theme::ROSE << 8) | 0x22)))
+                                    .active(|style| style.opacity(0.8))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.confirm_recycle(cx);
+                                    }))
+                                    .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
+                                    .child(action),
+                            ),
+                    ),
+            )
+    }
+
     /// Delete the selected recycled items for good.
-    pub(crate) fn purge_selection(&mut self, cx: &mut Context<Self>) {
+    fn purge_selection(&mut self, cx: &mut Context<Self>) {
         let paths = self.selection.clone();
         if paths.is_empty() {
             return;

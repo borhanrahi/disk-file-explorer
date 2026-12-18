@@ -19,6 +19,15 @@ impl ExplorerApp {
             return;
         }
 
+        if self.recycle_confirm.is_some() {
+            match key {
+                "escape" => self.dismiss_recycle_confirm(cx),
+                "enter" => self.confirm_recycle(cx),
+                _ => {}
+            }
+            return;
+        }
+
         if self.page == AppPage::DiskAnalyzer && self.tree_filter_editing {
             match key {
                 "escape" => {

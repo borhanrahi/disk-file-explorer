@@ -68,6 +68,13 @@ struct NameEdit {
     draft: String,
 }
 
+/// Destructive Recycle Bin actions ask once before they run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RecycleConfirm {
+    Purge,
+    Empty,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum QuickFilter {
     All,
@@ -321,6 +328,7 @@ pub struct ExplorerApp {
     duplicate_task: Option<Task<()>>,
     wipe_task: Option<Task<()>>,
     recycle_task: Option<Task<()>>,
+    recycle_confirm: Option<RecycleConfirm>,
     sort_key: SortKey,
     sort_dir: i8,
     view: ViewMode,
@@ -463,6 +471,7 @@ impl ExplorerApp {
             duplicate_task: None,
             wipe_task: None,
             recycle_task: None,
+            recycle_confirm: None,
             sort_key: SortKey::Name,
             sort_dir: 1,
             view: ViewMode::Grid,
@@ -1091,7 +1100,7 @@ impl ExplorerApp {
 
     fn delete_selected(&mut self, cx: &mut Context<Self>) {
         if self.recycle_view() {
-            self.purge_selection(cx);
+            self.request_purge_selection(cx);
             return;
         }
         if self.read_only_here(cx) {
@@ -1710,6 +1719,9 @@ impl Render for ExplorerApp {
                 self.wizard.is_some() && self.page == AppPage::Uninstaller,
                 |root| root.child(deferred(self.uninstall_wizard_modal(cx))),
             )
+            .when(self.recycle_confirm.is_some(), |root| {
+                root.child(deferred(self.recycle_confirm_modal(cx)))
+            })
     }
 }
 

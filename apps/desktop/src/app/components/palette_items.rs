@@ -227,7 +227,7 @@ impl ExplorerApp {
                 PaletteCommand::NewFile => self.new_file(cx),
                 PaletteCommand::Delete => self.delete_selected(cx),
                 PaletteCommand::Restore => self.restore_selection(cx),
-                PaletteCommand::EmptyRecycle => self.empty_recycle_now(cx),
+                PaletteCommand::EmptyRecycle => self.request_empty_recycle(cx),
                 PaletteCommand::Copy => self.copy_selection(false, cx),
                 PaletteCommand::Cut => self.copy_selection(true, cx),
                 PaletteCommand::Paste => self.paste(cx),
