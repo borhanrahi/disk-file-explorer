@@ -22,6 +22,7 @@ pub mod local;
 pub mod locations;
 pub mod preview;
 pub mod quarantine;
+pub mod recycle;
 pub mod scan;
 pub mod transfer;
 pub mod snapshot;
@@ -50,6 +51,11 @@ pub use archive::{
     ArchiveVfs, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
 };
 pub use local::LocalVfs;
+pub use recycle::{
+    RECYCLE_PATH, RecycleVfs, disk_path as recycle_disk_path, is_inside_recycle,
+    is_recycle_path, original_path as recycle_original_path, purge_recycled,
+    restore_recycled,
+};
 pub use preview::{PdfPage, PreviewImage, decode_image_file, render_pdf_page, shell_thumbnail};
 pub use locations::{
     home_path, junk_is_safe, junk_locations, junk_requires_admin, known_locations,

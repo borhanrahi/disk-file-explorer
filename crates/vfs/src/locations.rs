@@ -17,6 +17,12 @@ pub fn known_locations() -> Vec<Location> {
     push(&mut out, "pictures", "Pictures", dirs::picture_dir(), "media");
     push(&mut out, "music", "Music", dirs::audio_dir(), "media");
     push(&mut out, "videos", "Videos", dirs::video_dir(), "media");
+    out.push(Location {
+        id: "recycle".to_string(),
+        label: "Recycle Bin".to_string(),
+        path: crate::recycle::RECYCLE_PATH.to_string(),
+        kind: "system".to_string(),
+    });
     out
 }
 
