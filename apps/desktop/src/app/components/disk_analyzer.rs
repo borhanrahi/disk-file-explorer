@@ -360,7 +360,11 @@ impl ExplorerApp {
                             .child(
                                 ui::pill_button(
                                     "elevate-restart",
-                                    "Read with administrator",
+                                    if uninstaller {
+                                        "Restart as administrator"
+                                    } else {
+                                        "Read with administrator"
+                                    },
                                     icons::SHIELD_ALERT,
                                 )
                                 .on_click(cx.listener(
@@ -368,7 +372,13 @@ impl ExplorerApp {
                                         if this.just_activated() {
                                             return;
                                         }
-                                        this.elevate_scan(cx);
+                                        if this.page == AppPage::Uninstaller
+                                            || this.page == AppPage::JunkCleaner
+                                        {
+                                            this.restart_elevated(cx);
+                                        } else {
+                                            this.elevate_scan(cx);
+                                        }
                                     },
                                 )),
                             ),
