@@ -1,5 +1,5 @@
 # MUST Folloow
-DO NOT PUSH  TO GITHUB or Committed locally
+DO NOT PUSH  TO GITHUB
 
 # Component rules
 
