@@ -4,6 +4,7 @@ members = [
     "apps/desktop",
     "crates/core",
     "crates/vfs",
+    "crates/nearby",
 ]
 
 [workspace.package]
@@ -17,6 +18,7 @@ serde_json = "1"
 thiserror = "2"
 dfe-core = { path = "crates/core" }
 dfe-vfs = { path = "crates/vfs" }
+dfe-nearby = { path = "crates/nearby" }
 
 [profile.release]
 codegen-units = 1

@@ -38,7 +38,7 @@ previews/playback for basically anything you throw at it.
 | **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.iso` like folders | ✅ shipped |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
 | **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |
-| **Nearby Send** | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux) | ⏳ planned |
+| **Nearby Send** | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux) | ✅ shipped |
 
 Speed work in progress: a batched Win32 folder listing and a disk-aware copy engine (parallel
 `CopyFile2` tuned per disk kind, rename-on-move, crash-safe journal, fast Recycle Bin). The design
@@ -60,7 +60,8 @@ notes and slice plan come from an MIT-licensed reference file manager; see
 │       └── src/app/components/   # one Rust module per UI component
 ├── crates/
 │   ├── core/               # Shared domain types (entries, drives, locations, apps, leftovers)
-│   └── vfs/                # Filesystem layer (listing, drives, scan, $MFT, cache, transfers, cleanup)
+││   ├── vfs/                # Filesystem layer (listing, drives, scan, $MFT, cache, transfers, cleanup)
+│   └── nearby/             # Nearby Send: mDNS discovery, QUIC/TLS 1.3, pairing, transfers
 ├── assets/                 # Branding
 ├── DESIGN.md               # Kestrel v3 design system
 ├── STATUS.md               # What ships, what is in progress, what is pending

@@ -79,6 +79,10 @@ impl ExplorerApp {
             }
             ContextAction::Extract => self.extract_selected(cx),
             ContextAction::AddToShelf => self.shelf_add_selection(cx),
+            ContextAction::SendToDevice => {
+                let paths = self.pane().selection.clone();
+                self.open_nearby_send(paths, cx);
+            }
             ContextAction::NewFolder => self.new_folder(cx),
             ContextAction::NewFile => self.new_file(cx),
             ContextAction::NewMarkdown => {
@@ -190,6 +194,7 @@ impl ExplorerApp {
             ContextAction::Reveal => self.reveal_in_new_tab(target, cx),
             ContextAction::Extract => self.extract_target(target, cx),
             ContextAction::AddToShelf => self.shelf_add_path(&target, cx),
+            ContextAction::SendToDevice => self.open_nearby_send(vec![target], cx),
             ContextAction::Paste
             | ContextAction::NewFolder
             | ContextAction::Restore
@@ -349,6 +354,13 @@ impl ExplorerApp {
                     icons::ARCHIVE,
                     ContextAction::AddToShelf,
                     Some("Ctrl Shift A"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Send to device\u{2026}",
+                    icons::EXTERNAL_LINK,
+                    ContextAction::SendToDevice,
+                    None,
                     cx,
                 ));
             if menu.target.is_none() {

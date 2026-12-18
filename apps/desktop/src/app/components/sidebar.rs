@@ -19,6 +19,7 @@ impl ExplorerApp {
         let junk_active = self.page == AppPage::JunkCleaner;
         let explorer_active = self.page == AppPage::Explorer;
         let dashboard_active = self.page == AppPage::Dashboard;
+        let settings_active = self.page == AppPage::Settings;
         let app_count = self.apps.len();
         div()
             .flex()
@@ -87,6 +88,15 @@ impl ExplorerApp {
                 NavAction::Uninstaller,
                 cx,
             ))
+            .child(self.nav_pill(
+                7,
+                "Settings",
+                icons::APP_WINDOW,
+                settings_active,
+                None,
+                NavAction::Settings,
+                cx,
+            ))
     }
 
     fn nav_pill(
@@ -130,6 +140,7 @@ impl ExplorerApp {
                 NavAction::JunkCleaner => this.open_junk_cleaner(cx),
                 NavAction::Media => this.open_quick_look(cx),
                 NavAction::Uninstaller => this.open_uninstaller(cx),
+                NavAction::Settings => this.open_settings(cx),
             }))
             .child(icons::icon(
                 icon,

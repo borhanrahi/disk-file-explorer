@@ -31,3 +31,4 @@ mod side_preview;
 mod shelf;
 mod tags;
 pub(crate) mod remote;
+pub(crate) mod nearby;

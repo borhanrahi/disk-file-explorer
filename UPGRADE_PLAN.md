@@ -746,7 +746,7 @@ journal/resume, no verify and no move-as-rename fast path per file (only a top-l
 
 Other things the same code brings for free (useful later): archive VFS (`rf-archive`), convert menu, DirectLook/Space, name index + quick search, rules-based file organizer (`rf-core/src/organize/`), Git status column, libraries and devices, 49 locales.
 
-### 11.3 Nearby Send: cross-platform nearby device transfer (`crates/rf-nearby`)
+### 11.3 Nearby Send: cross-platform nearby device transfer (`crates/nearby`) ✅ shipped
 
 Nearby Send sends files and folders to the same app on other computers in the same local network, the way AirDrop does. It is off until the user turns it on (Settings > Nearby Send), listens on a network port while the app runs (window open or tray resident), and the OS firewall may ask once. The user's own protocol doc is `docs/nearby-protocol.md` (protocol version 1); the code is `crates/rf-nearby` (about 2,400 lines, platform-free Rust used by Windows and, through UniFFI, macOS; Linux target listed) and the app side is the app's nearby service module.
 
@@ -790,7 +790,7 @@ Pairing: both users see the same six-digit code computed from the TLS session an
 
 ## 13. Rust upgrade plan: Nearby Send slice (Step 22)
 
-### Step 22 - Nearby Send (`crates/nearby` + settings page + Send menu) ⏳
+### Step 22 - Nearby Send (`crates/nearby` + settings page + Send menu) ✅ shipped
 - New platform-free crate `crates/nearby`: `proto` (frames + types), `identity` (cert/key files, fingerprint, id, pairing code), `trust` (`trusted.json`), `tls` (rustls mutual TLS 1.3 with ALPN), `discovery` (mDNS advertise/browse via `mdns-sd`), `transfer` (send/receive/pair/speed over `quinn`, 4 parallel files, staging with a temporary suffix, BLAKE3 verify, resume offsets, safe-name mapping, symlink containment, final rename), `lib` (`Nearby::start(Config, listener)` owning a tokio runtime, visibility, max offers/connections).
 - App side: `Settings > Nearby Send` (on/off, visibility, paired devices with measured/estimated speed, Test speed, pair code dialog), "Send to device" context menu, accept/decline offer prompt (3-minute timeout, 4-offer cap), transfer progress in the dock pill, received files marked as downloaded on Windows, firewall note.
 - Tests: two-peer loopback suite modeled on `rf-nearby/tests/loopback.rs`; pure tests for item name sanitizing, frame limits, refusal reasons, target numbering, link containment.
@@ -817,7 +817,7 @@ Status at a glance:
 | 19 | Tags, Shelf, remote locations | ✅ shipped (polish open) |
 | 20 | Folder sizes on demand, disk usage treemap refresh | ⏳ planned |
 | 21 | Shell integration | ⏳ planned |
-| 22 | Nearby Send | ⏳ planned |
+| 22 | Nearby Send | ✅ shipped |
 
 Shipped in this pass: responsive shell for narrow windows (compact toolbars, dense rows,
 clamped modals, fitting Miller columns and preview pane, compact dock/tab strip) and hover

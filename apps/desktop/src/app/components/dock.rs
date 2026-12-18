@@ -28,6 +28,8 @@ impl ExplorerApp {
             .sum();
         let right = if self.transfer.is_some() {
             self.transfer_pill(cx)
+        } else if self.nearby.has_active_transfer() {
+            self.nearby_transfer_pill(cx)
         } else {
             self.paste_pill(cx)
         };

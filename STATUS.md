@@ -291,7 +291,7 @@ From `_ref/file-manager` (see `UPGRADE_PLAN.md` sections 9-12 for the line-by-li
 - **Explorer context menu and drag & drop** - native `IContextMenu` on an STA thread shown behind
   a lazy "Show more options" submenu (app menu opens instantly), Send to on its own thread,
   `CF_HDROP` drag out/in with drag image, drop targets on tabs, sidebar pins and folder rows.
-- **Nearby Send (cross-platform nearby transfer)** - send files and folders to the same app on other
+- **Nearby Send (cross-platform nearby transfer) - shipped** - send files and folders to the same app on other
   computers in the same local network, AirDrop-style and off by default. New platform-free
   crate modeled on `rf-nearby`: mDNS/DNS-SD discovery (`mdns-sd`), self-signed cert identity with
   fingerprint-derived device id, mutual TLS 1.3 over QUIC (`quinn` + `rustls`/`ring`, ALPN

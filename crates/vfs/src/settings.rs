@@ -79,6 +79,12 @@ pub struct Settings {
     /// The session restored on the next launch.
     pub session: Option<SavedSession>,
     pub remotes: Vec<RemoteBookmark>,
+    /// Nearby Send: off until the user turns it on.
+    pub nearby_enabled: bool,
+    /// Files from paired devices are taken into the inbox without asking.
+    pub nearby_auto_accept: bool,
+    /// The name other devices show (empty uses the computer name).
+    pub nearby_name: String,
 }
 
 impl Settings {

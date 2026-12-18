@@ -111,6 +111,7 @@ enum AppPage {
     Storage,
     JunkCleaner,
     Uninstaller,
+    Settings,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -155,6 +156,7 @@ enum NavAction {
     JunkCleaner,
     Media,
     Uninstaller,
+    Settings,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -222,6 +224,7 @@ enum ContextAction {
     Reveal,
     Extract,
     AddToShelf,
+    SendToDevice,
     NewFolder,
     NewFile,
     NewMarkdown,
@@ -434,6 +437,8 @@ pub struct ExplorerApp {
     shelf_open: bool,
     /// The pane-compare report, when the user asked for one.
     compare: Option<Vec<CompareRow>>,
+    /// Nearby Send: the service, nearby devices, offers, pairing and transfers.
+    nearby: components::nearby::NearbyState,
 }
 
 impl ExplorerApp {
@@ -623,6 +628,7 @@ impl ExplorerApp {
             network_task: None,
             remote_ask: None,
             remote_connect: None,
+            nearby: components::nearby::NearbyState::default(),
         };
         app.network_task = Some(cx.spawn(async move |this, cx| {
             let hosts = cx
@@ -642,6 +648,7 @@ impl ExplorerApp {
         }
         app.active_pane = restored_active_pane;
         app.start_watcher(cx);
+        app.start_nearby_if_enabled(cx);
         app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
             if window.is_window_active() {
                 this.activated_at = Instant::now();
@@ -1804,7 +1811,14 @@ impl ExplorerApp {
     }
 
     fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
+        let left_settings = self.page == AppPage::Settings && page != AppPage::Settings;
         self.page = page;
+        if left_settings {
+            self.nearby_page_closed(cx);
+        }
+        if page == AppPage::Settings {
+            self.nearby_page_opened(cx);
+        }
         self.apps_filter_editing = false;
         for pane in &mut self.panes {
             pane.filter_editing = false;
@@ -2030,6 +2044,7 @@ impl Render for ExplorerApp {
             AppPage::Storage => self.storage_view(cx).into_any_element(),
             AppPage::JunkCleaner => self.junk_cleaner_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
+            AppPage::Settings => self.settings_view(cx).into_any_element(),
         };
         div()
             .id("root")
@@ -2184,6 +2199,15 @@ impl Render for ExplorerApp {
             })
             .when(self.remote_connect.is_some(), |root| {
                 root.child(deferred(self.remote_connect_modal(cx)))
+            })
+            .when(self.nearby.has_offer(), |root| {
+                root.child(deferred(self.nearby_offer_modal(cx)))
+            })
+            .when(self.nearby.has_pairing(), |root| {
+                root.child(deferred(self.nearby_pair_modal(cx)))
+            })
+            .when(self.nearby.has_send_picker(), |root| {
+                root.child(deferred(self.nearby_send_modal(cx)))
             })
     }
 }
