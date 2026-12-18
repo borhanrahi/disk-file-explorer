@@ -26,7 +26,7 @@ previews/playback for basically anything you throw at it.
 
 | Area | What it does | Status |
 | --- | --- | --- |
-| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here | ✅ shipping |
+| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here | ✅ shipped |
 | **Explorer shell, next** (planned) | Tab drag-out into a window, pinned/named tabs, saved sessions, dual pane + pane compare, Details/Grid/List/Column/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf, network shares, FTP and SFTP | ⏳ planned |
 | **Files, next** (planned) | Undo/redo, bulk rename, folder sizes on demand, disk usage with a clickable treemap, full Explorer context menu with Send to, drag and drop with Explorer/desktop/browsers | ⏳ planned |
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
@@ -34,7 +34,7 @@ previews/playback for basically anything you throw at it.
 | **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
 | **Deep uninstaller** | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager with On/Off, game libraries (Steam/Epic/GOG), leftover scanner with confidence scoring, and Quarantine with Restore/Delete | ✅ shipping |
 | **Quick look** | Spacebar previews for images, Markdown, text or code (first 64 KB with syntax colours), PDF pages (arrow keys turn pages), fonts, and audio/video cover art or first frame, plus type, size, modified time and path; playback comes with the media engine | ✅ shipping |
-| **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.iso` like folders | ✅ shipping |
+| **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.iso` like folders | ✅ shipped |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
 | **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |
 | **Nearby Send** | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux) | ⏳ planned |
