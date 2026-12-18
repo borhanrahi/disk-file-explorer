@@ -131,6 +131,18 @@ impl ExplorerApp {
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
             )
             .child(div().flex_1())
+            .when(self.recycle_view(), |bar| {
+                bar.child(
+                    ui::pill_button("empty-recycle", "Empty Recycle Bin", icons::TRASH_2)
+                        .border_color(rgba((theme::ROSE << 8) | 0x55))
+                        .bg(rgba((theme::ROSE << 8) | 0x12))
+                        .text_color(rgb(theme::ROSE))
+                        .hover(|style| style.bg(rgba((theme::ROSE << 8) | 0x22)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.empty_recycle_now(cx)
+                        })),
+                )
+            })
             .child(
                 ui::icon_button("details-toggle", icons::PANEL_RIGHT, self.details_open).on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| {

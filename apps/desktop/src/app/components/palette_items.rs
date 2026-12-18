@@ -48,26 +48,45 @@ impl ExplorerApp {
             icon: icons::ROTATE_CW,
             command: PaletteCommand::Refresh,
         });
+        if self.recycle_view() {
+            items.push(PaletteItem {
+                label: "Restore selected".into(),
+                hint: "Enter".into(),
+                icon: icons::ROTATE_CW,
+                command: PaletteCommand::Restore,
+            });
+            items.push(PaletteItem {
+                label: "Empty Recycle Bin".into(),
+                hint: String::new(),
+                icon: icons::TRASH_2,
+                command: PaletteCommand::EmptyRecycle,
+            });
+        } else {
+            items.push(PaletteItem {
+                label: "Rename selected".into(),
+                hint: "F2".into(),
+                icon: icons::PENCIL,
+                command: PaletteCommand::Rename,
+            });
+            items.push(PaletteItem {
+                label: "New folder".into(),
+                hint: "Ctrl Shift N".into(),
+                icon: icons::PLUS,
+                command: PaletteCommand::NewFolder,
+            });
+            items.push(PaletteItem {
+                label: "New text file".into(),
+                hint: String::new(),
+                icon: icons::FILE_TEXT,
+                command: PaletteCommand::NewFile,
+            });
+        }
         items.push(PaletteItem {
-            label: "Rename selected".into(),
-            hint: "F2".into(),
-            icon: icons::PENCIL,
-            command: PaletteCommand::Rename,
-        });
-        items.push(PaletteItem {
-            label: "New folder".into(),
-            hint: "Ctrl Shift N".into(),
-            icon: icons::PLUS,
-            command: PaletteCommand::NewFolder,
-        });
-        items.push(PaletteItem {
-            label: "New text file".into(),
-            hint: String::new(),
-            icon: icons::FILE_TEXT,
-            command: PaletteCommand::NewFile,
-        });
-        items.push(PaletteItem {
-            label: "Move to Recycle Bin".into(),
+            label: if self.recycle_view() {
+                "Delete permanently".into()
+            } else {
+                "Move to Recycle Bin".into()
+            },
             hint: "Del".into(),
             icon: icons::TRASH_2,
             command: PaletteCommand::Delete,
@@ -207,6 +226,8 @@ impl ExplorerApp {
                 PaletteCommand::NewFolder => self.new_folder(cx),
                 PaletteCommand::NewFile => self.new_file(cx),
                 PaletteCommand::Delete => self.delete_selected(cx),
+                PaletteCommand::Restore => self.restore_selection(cx),
+                PaletteCommand::EmptyRecycle => self.empty_recycle_now(cx),
                 PaletteCommand::Copy => self.copy_selection(false, cx),
                 PaletteCommand::Cut => self.copy_selection(true, cx),
                 PaletteCommand::Paste => self.paste(cx),

@@ -43,6 +43,8 @@ enum PaletteCommand {
     NewFolder,
     NewFile,
     Delete,
+    Restore,
+    EmptyRecycle,
     Copy,
     Cut,
     Paste,
@@ -318,6 +320,7 @@ pub struct ExplorerApp {
     duplicates_scanning: bool,
     duplicate_task: Option<Task<()>>,
     wipe_task: Option<Task<()>>,
+    recycle_task: Option<Task<()>>,
     sort_key: SortKey,
     sort_dir: i8,
     view: ViewMode,
@@ -459,6 +462,7 @@ impl ExplorerApp {
             duplicates_scanning: false,
             duplicate_task: None,
             wipe_task: None,
+            recycle_task: None,
             sort_key: SortKey::Name,
             sort_dir: 1,
             view: ViewMode::Grid,
@@ -1124,17 +1128,20 @@ impl ExplorerApp {
     }
 
     fn empty_action(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if self.filter.is_empty() {
-            ui::pill_button("empty-new-folder", "New folder", icons::PLUS)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
-                .into_any_element()
-        } else {
+        if !self.filter.is_empty() {
             ui::pill_button("empty-clear-search", "Clear search", icons::X)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.filter.clear();
                     this.refresh_visible();
                     cx.notify();
                 }))
+                .into_any_element()
+        } else if self.recycle_view() {
+            // Nothing to create here: the Recycle Bin only restores and deletes.
+            div().into_any_element()
+        } else {
+            ui::pill_button("empty-new-folder", "New folder", icons::PLUS)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
                 .into_any_element()
         }
     }

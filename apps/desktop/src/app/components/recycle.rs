@@ -1,6 +1,6 @@
 //! Recycle Bin actions: restore, purge and empty.
 
-use gpui::Context;
+use gpui::{AppContext, Context};
 
 use crate::app::ExplorerApp;
 
@@ -59,12 +59,26 @@ impl ExplorerApp {
     }
 
     pub(crate) fn empty_recycle_now(&mut self, cx: &mut Context<Self>) {
-        self.notice = Some(if dfe_vfs::empty_recycle_bin() {
-            "Recycle Bin emptied".to_string()
-        } else {
-            "Could not empty the Recycle Bin".to_string()
-        });
-        self.reload_recycle(cx);
+        if self.recycle_task.is_some() {
+            return;
+        }
+        self.notice = Some("Emptying the Recycle Bin…".to_string());
+        cx.notify();
+        self.recycle_task = Some(cx.spawn(async move |this, cx| {
+            let emptied = cx
+                .background_spawn(async { dfe_vfs::empty_recycle_bin() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.recycle_task = None;
+                this.notice = Some(if emptied {
+                    "Recycle Bin emptied".to_string()
+                } else {
+                    "Could not empty the Recycle Bin".to_string()
+                });
+                this.reload_recycle(cx);
+            })
+            .ok();
+        }));
     }
 
     /// Opening a recycled row restores it first, the way Explorer does.
