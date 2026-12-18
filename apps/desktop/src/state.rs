@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use dfe_core::{DirListing, DriveInfo, EntryInfo, EntryKind, Location};
 use dfe_vfs::{
-    ArchiveVfs, LocalVfs, RecycleVfs, VfsProvider, home_path, is_archive_path, is_recycle_path,
-    known_locations, list_drives,
+    ArchiveVfs, LocalVfs, NetworkVfs, RecycleVfs, VfsProvider, home_path, is_archive_path,
+    is_network_path, is_recycle_path, known_locations, list_drives,
 };
 use gpui::UniformListScrollHandle;
 
@@ -361,6 +361,8 @@ pub fn load_listing(path: &str) -> Result<DirListing, String> {
         RecycleVfs.list(path)
     } else if is_archive_path(path) {
         ArchiveVfs.list(path)
+    } else if is_network_path(path) {
+        NetworkVfs.list(path)
     } else {
         LocalVfs.list(path)
     };

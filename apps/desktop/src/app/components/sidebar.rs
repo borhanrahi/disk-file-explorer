@@ -353,7 +353,32 @@ impl ExplorerApp {
             );
         }
 
-        column.child(scroll.child(drives_panel))
+        scroll = scroll.child(drives_panel);
+
+        if !self.network_hosts.is_empty() {
+            let mut network_panel = div()
+                .flex_none()
+                .px_2()
+                .pb_2()
+                .flex()
+                .flex_col()
+                .child(ui::section_label("NETWORK"));
+            for (index, host) in self.network_hosts.clone().into_iter().enumerate() {
+                let target = format!(r"\\{}", host.name);
+                let active = same_path(&current, &target);
+                let label = host.name.clone();
+                network_panel = network_panel.child(
+                    sidebar_item(("network-host", index), &label, icons::EXTERNAL_LINK, active)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.navigate(target.clone(), cx);
+                            this.set_page(AppPage::Explorer, cx);
+                        })),
+                );
+            }
+            scroll = scroll.child(network_panel);
+        }
+
+        column.child(scroll)
     }
 }
 

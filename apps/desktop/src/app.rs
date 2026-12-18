@@ -416,6 +416,9 @@ pub struct ExplorerApp {
     session_name: String,
     /// Only the launch window writes the session file.
     persist_session: bool,
+    /// Network computers discovered for the sidebar.
+    network_hosts: Vec<dfe_vfs::NetworkHost>,
+    network_task: Option<Task<()>>,
     /// The right-hand live preview of the selected file.
     preview_open: bool,
     /// The Shelf: a holding tray of paths the user collected.
@@ -603,7 +606,20 @@ impl ExplorerApp {
             sessions_open: false,
             session_name: String::new(),
             persist_session: !start_given,
+            network_hosts: Vec::new(),
+            network_task: None,
         };
+        app.network_task = Some(cx.spawn(async move |this, cx| {
+            let hosts = cx
+                .background_spawn(async { dfe_vfs::network_hosts() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.network_hosts = hosts;
+                this.network_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
         for index in 0..app.panes.len() {
             app.active_pane = index;
             app.apply_folder_layout();

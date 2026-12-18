@@ -30,6 +30,15 @@ impl ExplorerApp {
                 command: PaletteCommand::Navigate(drive.mount_point.clone()),
             });
         }
+        for host in &self.network_hosts {
+            let target = format!(r"\\{}", host.name);
+            items.push(PaletteItem {
+                label: host.name.clone(),
+                hint: host.comment.clone(),
+                icon: icons::EXTERNAL_LINK,
+                command: PaletteCommand::Navigate(target),
+            });
+        }
         items.push(PaletteItem {
             label: "New tab".into(),
             hint: "Ctrl T".into(),
