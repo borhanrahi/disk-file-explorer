@@ -57,7 +57,10 @@ After a task is finished:
 2. Build the app: `cargo build -p disk-file-explorer`.
    A full `cargo clean` + rebuild is **not** required per task - the artifacts are
    6-9 GiB. Clean manually once or twice a day, or when disk space is needed.
-3. Launch the exe once as a smoke test.
+3. Launch the exe once as a smoke test, in the background: start it with `&`
+   (or `background: true`) so the shell returns at once and the owner keeps working.
+   Never hold a foreground tab open on the app window. Take a screenshot of the
+   running app (screen capture) to verify what it draws, then close it.
 4. Push only when the build succeeds - never push a broken tree.
 
 Commit in small slices as you go (one component or feature per commit), with plain,
