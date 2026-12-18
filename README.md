@@ -34,7 +34,7 @@ previews/playback for basically anything you throw at it.
 | **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
 | **Deep uninstaller** | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager with On/Off, game libraries (Steam/Epic/GOG), leftover scanner with confidence scoring, and Quarantine with Restore/Delete | ✅ shipping |
 | **Quick look** | Spacebar previews for images, Markdown, text or code (first 64 KB with syntax colours), PDF pages (arrow keys turn pages), fonts, and audio/video cover art or first frame, plus type, size, modified time and path; playback comes with the media engine | ✅ shipping |
-| **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` like folders | ⏳ planned |
+| **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.iso` like folders | ✅ shipping |
 | **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
 | **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |
 | **Nearby Send** | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux) | ⏳ planned |
@@ -119,10 +119,10 @@ cargo test --workspace
 5. **Views and preview** - Details/Grid/List/Column/Photos, grouping, per-folder layouts, right-side preview pane, colour tags, Shelf.
 6. **Files and shell** - undo/redo, bulk rename, folder sizes on demand, disk usage treemap, native Explorer context menu, drag & drop with other apps, default file manager.
 7. **Remote locations** - network shares, FTP and SFTP.
-8. **Nearby Send** - cross-platform nearby-device transfer (mDNS, QUIC/TLS 1.3, pairing, resumable verified sends).
-8. **Archive VFS** - unified `VfsNode` for folders and archives, browse and extract.
-9. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
-10. **Uninstaller depth** - browser extensions, real icons, install monitor.
+8. **Archive VFS** - browsing and extraction for zip, rar, 7z, tar, tar.gz and iso (shipping).
+9. **Nearby Send** - cross-platform nearby-device transfer (mDNS, QUIC/TLS 1.3, pairing, resumable verified sends).
+10. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
+11. **Uninstaller depth** - browser extensions, real icons, install monitor.
 
 ## License
 

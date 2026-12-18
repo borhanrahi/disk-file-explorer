@@ -74,6 +74,7 @@ impl ExplorerApp {
                     self.reveal_in_new_tab(path, cx);
                 }
             }
+            ContextAction::Extract => self.extract_selected(cx),
             ContextAction::NewFolder => self.new_folder(cx),
             ContextAction::NewFile => self.new_file(cx),
             ContextAction::NewMarkdown => {
@@ -183,6 +184,7 @@ impl ExplorerApp {
             }
             ContextAction::CopyPath => self.copy_path(target, cx),
             ContextAction::Reveal => self.reveal_in_new_tab(target, cx),
+            ContextAction::Extract => self.extract_target(target, cx),
             ContextAction::Paste
             | ContextAction::NewFolder
             | ContextAction::Terminal
@@ -252,6 +254,13 @@ impl ExplorerApp {
             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
 
         if menu.has_target {
+            let can_extract = if menu.target.is_some() {
+                menu.target
+                    .as_deref()
+                    .is_some_and(|target| self.can_extract_target(target))
+            } else {
+                self.can_extract()
+            };
             panel = panel
                 .child(self.context_item(
                     "Open",
@@ -287,7 +296,17 @@ impl ExplorerApp {
                     ContextAction::QuickLook,
                     Some("space"),
                     cx,
-                ))
+                ));
+            if can_extract {
+                panel = panel.child(self.context_item(
+                    "Extract here",
+                    icons::FOLDER_OPEN,
+                    ContextAction::Extract,
+                    None,
+                    cx,
+                ));
+            }
+            panel = panel
                 .child(menu_divider())
                 .child(self.context_item(
                     "Rename",
@@ -398,6 +417,15 @@ impl ExplorerApp {
                     Some("F5"),
                     cx,
                 ));
+            if dfe_vfs::is_inside_archive(&self.current_path()) {
+                panel = panel.child(menu_divider()).child(self.context_item(
+                    "Extract here",
+                    icons::FOLDER_OPEN,
+                    ContextAction::Extract,
+                    None,
+                    cx,
+                ));
+            }
             if dfe_vfs::is_drive_root(&self.current_path()) {
                 panel = panel
                     .child(menu_divider())

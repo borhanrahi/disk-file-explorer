@@ -5,6 +5,7 @@
 //! lets `C:\backup.rar\docs\` behave like an ordinary folder in the UI.
 
 pub mod apps;
+pub mod archive;
 pub mod cache;
 pub mod clean;
 pub mod processes;
@@ -45,6 +46,9 @@ pub use holders::file_holders;
 pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
+pub use archive::{
+    ArchiveVfs, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
+};
 pub use local::LocalVfs;
 pub use preview::{PdfPage, PreviewImage, decode_image_file, render_pdf_page, shell_thumbnail};
 pub use locations::{

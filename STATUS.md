@@ -2,10 +2,8 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-17 - `cargo check --workspace`, the preview and quick look tests,
-`cargo build -p disk-file-explorer` plus `--release`, and a launch smoke test on Windows.
-Research pass on the file-manager reference (`_ref/file-manager`) added the same day; docs only, no
-code changed.
+Last verified: 2026-12-18 - `cargo check --workspace`, the archive tests,
+`cargo build -p disk-file-explorer`, and a launch smoke test on Windows.
 
 ## Shipping
 
@@ -124,6 +122,27 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   (Restart Manager) and `Retry failed` retries just that set - as this process when it is
   already elevated, otherwise by relaunching elevated.
 
+### Archive VFS
+
+- `crates/vfs/src/archive.rs` browses `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz` and
+  `.iso` images as read-only folders: `C:\backup.zip\docs\readme.txt` lists, sorts,
+  searches and opens like a normal path. `ArchiveVfs` implements `VfsProvider`; `Tab::load`
+  picks it for archive paths.
+- Opening an archive row enters it; Up/Back/Breadcrumbs walk out through the archive root
+  to its folder. Files inside an archive open through a temp copy; quick look previews
+  text, Markdown, images, PDF, fonts and covers the same way.
+- "Extract here" in the right-click menu (on archive rows, analyzer targets and inside an
+  archive) unpacks the archive into its containing folder in the background and reports the
+  file count or the failed archives. Entry names are sanitised, so `..`, absolute paths
+  and drive letters never escape the destination.
+- Libraries: `zip` (zip), `unrar-rs` with pure-Rust crypto (rar), `sevenz-rust2` (7z),
+  `tar` + `flate2` (tar/tar.gz), and a small built-in ISO 9660 reader with Joliet names.
+- Mutating actions (rename, delete, copy/cut, paste, new folder/file, terminal) refuse
+  inside an archive with a read-only notice and banner.
+- Tests: `cargo test -p dfe-vfs archive` covers zip, tar, tar.gz, 7z and ISO listing,
+  reading and extraction, plus path traversal rejection. RAR builds and compiles against
+  `unrar-rs`; it has no fixture archive in the repo, so try one real `.rar` by hand.
+
 ## In progress
 
 ### Disk analyzer
@@ -189,7 +208,6 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 
 ## Not started
 
-- **Archive VFS** - browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.iso` without extracting first.
 - **Media engine** - hardware-decoded playback, waveform scrubber, PiP.
 - **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning.
   Today the analyzer shows the old tree and refreshes on its window or on `Rescan`; it never

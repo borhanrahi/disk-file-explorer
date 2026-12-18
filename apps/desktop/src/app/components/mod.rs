@@ -9,6 +9,7 @@ mod uninstaller;
 mod quick_look;
 mod palette;
 mod context_menu;
+mod archive;
 mod disk_usage;
 mod details;
 mod sidebar;

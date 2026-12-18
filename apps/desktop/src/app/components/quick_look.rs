@@ -127,7 +127,8 @@ impl ExplorerApp {
         if next == *page {
             return;
         }
-        let path = PathBuf::from(&look.entry.path);
+        let path = dfe_vfs::archive::materialize(&look.entry.path)
+            .unwrap_or_else(|_| PathBuf::from(&look.entry.path));
         self.quick_look_token = self.quick_look_token.wrapping_add(1);
         let token = self.quick_look_token;
         if let Some(look) = self.quick_look.as_mut() {
@@ -633,6 +634,16 @@ fn quick_look_body(
     if entry.kind == EntryKind::Directory {
         return (QuickLookBody::Folder, None);
     }
+    // Files inside an archive are unpacked to a temp file first, so every
+    // previewer works on them the same way as on a normal file.
+    let disk_path: PathBuf = if dfe_vfs::is_inside_archive(&entry.path) {
+        match dfe_vfs::archive::materialize(&entry.path) {
+            Ok(path) => path,
+            Err(error) => return (QuickLookBody::Error(error), None),
+        }
+    } else {
+        PathBuf::from(&entry.path)
+    };
     let extension = entry
         .extension
         .as_deref()
@@ -643,7 +654,7 @@ fn quick_look_body(
         return (
             QuickLookBody::Image(ImageState::Loading),
             Some(PreviewJob::Image {
-                path: PathBuf::from(&entry.path),
+                path: disk_path.clone(),
             }),
         );
     }
@@ -655,13 +666,13 @@ fn quick_look_body(
                 pages: 0,
             },
             Some(PreviewJob::Pdf {
-                path: PathBuf::from(&entry.path),
+                path: disk_path.clone(),
                 page: 0,
             }),
         );
     }
     if FONT_EXTENSIONS.contains(&extension) {
-        let body = match open_font(Path::new(&entry.path), cx) {
+        let body = match open_font(&disk_path, cx) {
             Ok(body) => body,
             Err(error) => QuickLookBody::Error(error),
         };
@@ -671,7 +682,7 @@ fn quick_look_body(
         return (
             QuickLookBody::Audio(ImageState::Loading),
             Some(PreviewJob::Media {
-                path: PathBuf::from(&entry.path),
+                path: disk_path.clone(),
                 video: false,
             }),
         );
@@ -680,7 +691,7 @@ fn quick_look_body(
         return (
             QuickLookBody::Video(ImageState::Loading),
             Some(PreviewJob::Media {
-                path: PathBuf::from(&entry.path),
+                path: disk_path.clone(),
                 video: true,
             }),
         );
@@ -688,7 +699,7 @@ fn quick_look_body(
     const LIMIT: u64 = 64 * 1024;
     let truncated = entry.size > LIMIT;
     let bytes = if truncated {
-        match std::fs::File::open(&entry.path) {
+        match std::fs::File::open(&disk_path) {
             Ok(file) => {
                 use std::io::Read;
                 let mut buffer = Vec::new();
@@ -700,7 +711,7 @@ fn quick_look_body(
             Err(error) => return (QuickLookBody::Error(error.to_string()), None),
         }
     } else {
-        match std::fs::read(&entry.path) {
+        match std::fs::read(&disk_path) {
             Ok(bytes) => bytes,
             Err(error) => return (QuickLookBody::Error(error.to_string()), None),
         }

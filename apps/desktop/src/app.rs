@@ -224,6 +224,7 @@ enum ContextAction {
     Delete,
     CopyPath,
     Reveal,
+    Extract,
     NewFolder,
     NewFile,
     NewMarkdown,
@@ -335,6 +336,7 @@ pub struct ExplorerApp {
     transfer: Option<TransferState>,
     transfer_task: Option<Task<()>>,
     transfer_ticker: Option<Task<()>>,
+    extract_task: Option<Task<()>>,
     quick_look: Option<QuickLook>,
     quick_look_task: Option<Task<()>>,
     quick_look_token: u64,
@@ -474,6 +476,7 @@ impl ExplorerApp {
             transfer: None,
             transfer_task: None,
             transfer_ticker: None,
+            extract_task: None,
             quick_look: None,
             quick_look_task: None,
             quick_look_token: 0,
@@ -864,11 +867,25 @@ impl ExplorerApp {
     }
 
     fn open_entry(&mut self, entry: EntryInfo, cx: &mut Context<Self>) {
-        if entry.kind == EntryKind::Directory {
+        if entry.kind == EntryKind::Directory || dfe_vfs::is_archive_file(&entry.path) {
             self.navigate(entry.path, cx);
         } else {
-            open_path(&entry.path);
+            match dfe_vfs::archive::materialize(&entry.path) {
+                Ok(target) => open_path(&target.to_string_lossy()),
+                Err(error) => self.notice = Some(format!("Could not open the file: {error}")),
+            }
             cx.notify();
+        }
+    }
+
+    /// Archives are read-only: filesystem changes are refused inside them.
+    fn archive_read_only(&mut self, cx: &mut Context<Self>) -> bool {
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            self.notice = Some("This archive is read-only".to_string());
+            cx.notify();
+            true
+        } else {
+            false
         }
     }
 
@@ -921,6 +938,9 @@ impl ExplorerApp {
     }
 
     fn begin_rename(&mut self, cx: &mut Context<Self>) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         let Some(entry) = self.selected_entry().cloned() else {
             return;
         };
@@ -970,6 +990,9 @@ impl ExplorerApp {
     }
 
     fn new_folder(&mut self, cx: &mut Context<Self>) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         let base = self.current_path();
         let root = std::path::Path::new(&base);
         let mut name = "New folder".to_string();
@@ -1008,6 +1031,9 @@ impl ExplorerApp {
         contents: &[u8],
         cx: &mut Context<Self>,
     ) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         let base = self.current_path();
         let root = std::path::Path::new(&base);
         let mut name = format!("{base_name}.{extension}");
@@ -1036,6 +1062,9 @@ impl ExplorerApp {
     }
 
     fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         if self.selection.is_empty() {
             return;
         }
@@ -1083,6 +1112,9 @@ impl ExplorerApp {
     }
 
     fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         if self.selection.is_empty() {
             return;
         }
@@ -1106,6 +1138,9 @@ impl ExplorerApp {
     }
 
     fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         if self.transfer.is_some() {
             self.notice = Some("A file transfer is already running".to_string());
             cx.notify();
@@ -1227,6 +1262,9 @@ impl ExplorerApp {
     }
 
     fn open_terminal(&mut self, cx: &mut Context<Self>) {
+        if self.archive_read_only(cx) {
+            return;
+        }
         let path = self.current_path();
         open_terminal_at(&path);
         self.notice = Some(format!("Opened a terminal in {path}"));
@@ -1487,6 +1525,7 @@ impl Render for ExplorerApp {
                 .flex_col()
                 .child(self.address_bar(cx))
                 .child(self.command_bar(cx))
+                .when_some(self.archive_banner(), |pane, banner| pane.child(banner))
                 .child(
                     div()
                         .relative()
