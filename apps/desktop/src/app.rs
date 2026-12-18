@@ -1060,6 +1060,7 @@ impl ExplorerApp {
             pane.selection.clear();
             pane.anchor = None;
         }
+        self.apply_folder_layout();
         self.refresh_visible();
         self.save_session();
         cx.notify();

@@ -27,7 +27,8 @@ previews/playback for basically anything you throw at it.
 | Area | What it does | Status |
 | --- | --- | --- |
 | **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here | ✅ shipped |
-| **Explorer shell, next** (planned) | Tab drag-out into a window, pinned/named tabs, saved sessions, dual pane + pane compare, Details/Grid/List/Column/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf, network shares, FTP and SFTP | ⏳ planned |
+| **Tabs, panes and views** | Tab drag-out into a window, pinned/named tabs, saved sessions (auto-restored plus named), dual pane + pane compare, Details/Grid/List/Columns/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf | ✅ shipped |
+| **Remote locations** | Network shares (hosts and shares discovered, UNC folders browsed), FTP and SFTP (browse, preview, open, new folder, rename, delete, upload, password and host-key prompts, remembered servers) | ✅ shipped |
 | **Files, next** (planned) | Undo/redo, bulk rename, folder sizes on demand, disk usage with a clickable treemap, full Explorer context menu with Send to, drag and drop with Explorer/desktop/browsers | ⏳ planned |
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
 | **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
@@ -99,6 +100,9 @@ cargo build --release -p disk-file-explorer
 | `Ctrl C` / `Ctrl X` / `Ctrl V` | Copy / cut / paste |
 | `Ctrl Shift N` / `Ctrl Shift T` | New folder / terminal here |
 | `Ctrl Shift J` / `Ctrl Shift U` / `Ctrl Shift D` | Junk Cleaner / Uninstaller / Disk Analyzer |
+| `Ctrl Shift B` / `Ctrl Shift E` | Dual pane / preview pane |
+| `Ctrl Shift S` / `Ctrl Shift O` | Saved sessions / open folder in a new window |
+| `Ctrl Shift A` | Add selection to the Shelf |
 | `Delete` | Move to the Recycle Bin |
 
 ## Checks
@@ -115,10 +119,10 @@ cargo test --workspace
 1. **Explorer shell, Junk Cleaner, Kestrel design** - shipping.
 2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, storage tools (in progress).
 3. **Fast listing and copy engine** - batched Win32 listing, disk-aware parallel `CopyFile2`, fast Recycle Bin, crash-safe resume.
-4. **Tabs and panes** - drag-out windows, saved sessions, dual pane, folder compare.
-5. **Views and preview** - Details/Grid/List/Column/Photos, grouping, per-folder layouts, right-side preview pane, colour tags, Shelf.
+4. **Tabs and panes** - drag-out windows, saved sessions, dual pane, folder compare (shipping).
+5. **Views and preview** - Details/Grid/List/Columns/Photos, grouping, per-folder layouts, right-side preview pane, colour tags, Shelf (shipping).
 6. **Files and shell** - undo/redo, bulk rename, folder sizes on demand, disk usage treemap, native Explorer context menu, drag & drop with other apps, default file manager.
-7. **Remote locations** - network shares, FTP and SFTP.
+7. **Remote locations** - network shares, FTP and SFTP (shipping).
 8. **Archive VFS** - browsing and extraction for zip, rar, 7z, tar, tar.gz and iso (shipping).
 9. **Nearby Send** - cross-platform nearby-device transfer (mDNS, QUIC/TLS 1.3, pairing, resumable verified sends).
 10. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.

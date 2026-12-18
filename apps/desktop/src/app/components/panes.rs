@@ -2,8 +2,9 @@
 //! compare report that lists what differs between the two folders.
 
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
-    Stateful, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
+    ClickEvent, Context, DispatchPhase, Div, FontWeight, MouseButton, MouseDownEvent,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
+    rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -41,15 +42,23 @@ impl ExplorerApp {
             .when(index > 0, |pane| {
                 pane.border_l_1().border_color(rgba(theme::BORDER_SOFT))
             })
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                    if this.page != AppPage::Explorer {
-                        this.page = AppPage::Explorer;
+            .on_mouse_down_all({
+                let weak = cx.weak_entity();
+                move |event: &MouseDownEvent, phase, _hitbox, _window, cx| {
+                    // Capture phase: focus this pane before its rows and
+                    // buttons see the same click.
+                    if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
+                        return;
                     }
-                    this.set_active_pane(index, cx);
-                }),
-            )
+                    weak.update(cx, |this, cx| {
+                        if this.page != AppPage::Explorer {
+                            this.page = AppPage::Explorer;
+                        }
+                        this.set_active_pane(index, cx);
+                    })
+                    .ok();
+                }
+            })
             .child(self.address_bar(cx))
             .child(self.command_bar(cx))
             .when_some(self.archive_banner(), |pane, banner| pane.child(banner))

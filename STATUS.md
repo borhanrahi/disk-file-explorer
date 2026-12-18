@@ -35,10 +35,36 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Floating dock | `components/dock.rs` |
 | Dashboard (default launch page) | `components/dashboard.rs` - drives, junk total, biggest apps, drive health |
 
+### Tabs, panes, views, preview
+
+| Feature | Where |
+| --- | --- |
+| Pinned / named tabs, tab menu | `state.rs` (`Tab::pinned`, `Tab::name`), `components/tabs.rs`, `components/tab_strip.rs` |
+| Tab drag-out into a window | `components/tab_strip.rs` (drag below the strip), `tabs.rs::move_tab_to_new_window`, `ExplorerApp::new_window` |
+| Saved sessions | `crates/vfs/src/settings.rs` (`SavedSession`), auto-save/restore in `app.rs`, `components/sessions.rs` overlay |
+| Dual pane + pane compare | `state.rs` (`Pane`), `components/panes.rs` (`explorer_workspace`, `compare_modal`), `state.rs::compare_listings` |
+| Details / List / Grid / Columns / Photos views | `state.rs` (`ViewMode`), `components/file_list.rs`, `components/column` tracks in `state.rs::build_columns` |
+| Grouping (name, type, modified, size) | `state.rs` (`GroupBy`, `grouped_rows`), `file_list.rs` group rows |
+| Per-folder layout memory | `settings.rs` (`FolderLayout`), `app.rs::apply_folder_layout` / `remember_layout` |
+| Right-side preview pane | `components/side_preview.rs`, shared renderer in `quick_look.rs::preview_body_for` |
+| Colour tags | `settings.rs` (`tags`), `components/tags.rs` swatches, dots in `file_list.rs`, details row |
+| Shelf | `settings.rs` (`shelf`), `components/shelf.rs` panel, context menu / `Ctrl Shift A` |
+
+### Remote locations
+
+| Feature | Where |
+| --- | --- |
+| Network computers and shares | `crates/vfs/src/network.rs` (`NetServerEnum`, `NetShareEnum`, `NetworkVfs`), sidebar NETWORK section, palette |
+| FTP | `crates/vfs/src/ftp.rs` (own RFC 959 client, passive mode, UNIX + DOS listings, upload/delete/mkdir/rename), `remote.rs` dispatch |
+| SFTP | `crates/vfs/src/sftp.rs` (russh + russh-sftp, key + password sign-in, known_hosts check, upload/delete/mkdir/rename) |
+| Connect prompt, password and host-key questions | `components/remote.rs`, `crates/vfs/src/remote.rs` (`RemoteQuestion`), sidebar REMOTE section, bookmarks in `settings.rs` |
+
 ### Window and elevation
 
-- One window only: `crates/vfs/src/elevate.rs` claims a named single-instance mutex
+- One process: `crates/vfs/src/elevate.rs` claims a named single-instance mutex
   (`claim_single_instance`). A second normal launch focuses the open window and exits.
+- Inside the process a tab can be dragged out (or "Move to new window") to open a second
+  window with its own explorer at the same folder; the main window keeps the saved session.
 - Admin relaunch (Junk Cleaner, Uninstaller, Disk Analyzer) passes `--replace`: the new
 elevated process takes the mutex, focuses the old window, and the old window quits (with a
   1.2 s watchdog exit) so only one window stays. `relaunching` guards repeat clicks.
@@ -238,18 +264,20 @@ From `_ref/file-manager` (see `UPGRADE_PLAN.md` sections 9-12 for the line-by-li
   journal, conflict or verify logic.
 - **Undo/redo** - record inverse of rename, copy, move, Recycle Bin delete and bulk rename.
 - **Bulk rename** - pure compute/validate/swap-safe plan in core + dialog with live preview.
-- **Views** - Details, Grid, List, Columns (Miller), Photos (justified rows, month headers),
-  multi-column sort, auto column widths, grouping by date/type/size/tag/property, per-folder
-  layout memory.
-- **Tabs and panes** - drag tab out into a window, pin/name tabs, saved sessions, dual pane with
-  copy/move to the other pane and folder compare (`Shift+F2`).
-- **Preview pane** - right-side pane (bottom optional) reusing `quick_look` renderers off the UI
-  thread; Space stays the separate preview path.
-- **Colour tags** - `tags.json` per path, Details column, sort/group, read Windows `desktop.ini`
-  tags.
-- **Shelf** - staging list from several folders, pane, add via context menu / `Ctrl+Shift+S`.
-- **Network shares, FTP, SFTP** - WNet share listing with a quick server probe; WinINet FTP; SFTP
-  with OpenSSH agent, `known_hosts` check and per-connection password.
+- **Views** - shipped in this pass: Details, Grid, List, Columns (Miller), Photos; grouping by
+  name/type/date/size; per-folder layout memory. Still open: multi-column sort, auto column
+  widths, justified photo rows with month headers, grouping by tag.
+- **Tabs and panes** - shipped in this pass: drag tab out into a window, pin/name tabs, saved
+  sessions, dual pane + folder compare. Still open: copy/move to the other pane shortcut.
+- **Preview pane** - shipped: right-side pane reusing the `quick_look` renderers; Space stays the
+  separate preview path. Still open: move preview loads fully off the UI thread.
+- **Colour tags** - shipped: `settings.json` tags per path, colour dots in every view, Details row,
+  context-menu swatches. Still open: sorting/grouping by tag, Windows `desktop.ini` tags.
+- **Shelf** - shipped: staging list from several folders, floating panel, context menu +
+  `Ctrl Shift A`, kept across restarts.
+- **Network shares, FTP, SFTP** - shipped: `NetServerEnum`/`NetShareEnum` hosts and shares with
+  UNC browsing; own FTP client over TCP; SFTP over russh with key + password sign-in,
+  `known_hosts` check and per-connection password prompts.
 - **Folder sizes on demand** - round-robin below-normal-priority workers, persisted provisional
   cache (fresh result replaces the guess when asked).
 - **Disk usage refresh** - struct-of-arrays tree with backwards-pass totals, logical + on-disk
