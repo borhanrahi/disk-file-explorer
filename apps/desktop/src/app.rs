@@ -59,6 +59,9 @@ enum PaletteCommand {
     NewWindow,
     PinTab,
     RenameTab,
+    AddToShelf,
+    ToggleShelf,
+    ClearShelf,
 }
 
 #[derive(Clone)]
@@ -217,6 +220,7 @@ enum ContextAction {
     CopyPath,
     Reveal,
     Extract,
+    AddToShelf,
     NewFolder,
     NewFile,
     NewMarkdown,
@@ -327,6 +331,10 @@ pub struct ExplorerApp {
     quick_look: Option<QuickLook>,
     quick_look_task: Option<Task<()>>,
     quick_look_token: u64,
+    /// The right-hand live preview of the selected entry.
+    side_preview: Option<QuickLook>,
+    side_preview_task: Option<Task<()>>,
+    side_preview_token: u64,
     context_menu: Option<ContextMenuState>,
     page: AppPage,
     analyzer_view: AnalyzerView,
@@ -522,6 +530,9 @@ impl ExplorerApp {
             quick_look: None,
             quick_look_task: None,
             quick_look_token: 0,
+            side_preview: None,
+            side_preview_task: None,
+            side_preview_token: 0,
             context_menu: None,
             page: AppPage::Dashboard,
             analyzer_view: AnalyzerView::Treemap,
@@ -709,10 +720,6 @@ impl ExplorerApp {
     fn pane_mut(&mut self) -> &mut Pane {
         let index = self.active_pane.min(self.panes.len() - 1);
         &mut self.panes[index]
-    }
-
-    fn pane_at(&self, index: usize) -> &Pane {
-        &self.panes[index.min(self.panes.len() - 1)]
     }
 
     fn tab(&self) -> &Tab {
@@ -1799,6 +1806,9 @@ impl Render for ExplorerApp {
                 .ok();
             }));
         }
+        if self.page == AppPage::Explorer {
+            self.refresh_side_preview(cx);
+        }
         let canvas: AnyElement = match self.page {
             AppPage::Explorer => self.explorer_workspace(cx).into_any_element(),
             AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
@@ -1951,6 +1961,9 @@ impl Render for ExplorerApp {
             })
             .when(self.sessions_open, |root| {
                 root.child(deferred(self.sessions_modal(cx)))
+            })
+            .when(self.shelf_open, |root| {
+                root.child(deferred(self.shelf_panel(cx)))
             })
     }
 }

@@ -309,6 +309,7 @@ impl ExplorerApp {
                     cx.notify();
                     return;
                 }
+                "a" if modifiers.shift => self.shelf_add_selection(cx),
                 "o" if modifiers.shift => {
                     let path = self.current_path();
                     self.open_new_window_at(path, cx);

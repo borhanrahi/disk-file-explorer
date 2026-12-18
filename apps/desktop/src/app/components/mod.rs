@@ -27,3 +27,6 @@ mod keys;
 mod panes;
 mod tabs;
 mod sessions;
+mod side_preview;
+mod shelf;
+mod tags;

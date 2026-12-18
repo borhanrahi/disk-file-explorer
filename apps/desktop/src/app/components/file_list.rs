@@ -499,7 +499,20 @@ impl ExplorerApp {
                 .flex()
                 .flex_col()
                 .border_r_1()
-                .border_color(rgba(theme::BORDER_SOFT));
+                .border_color(rgba(theme::BORDER_SOFT))
+                .child(
+                    div()
+                        .h(px(30.)).px_2()
+                        .flex()
+                        .items_center()
+                        .flex_none()
+                        .border_b_1()
+                        .border_color(rgba(theme::BORDER_SOFT))
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .truncate()
+                        .child(crate::state::title_for(&column.path)),
+                );
             if column.entries.is_empty() {
                 track = track.child(
                     div()

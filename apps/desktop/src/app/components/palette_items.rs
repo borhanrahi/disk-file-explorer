@@ -214,6 +214,28 @@ impl ExplorerApp {
             command: PaletteCommand::RenameTab,
         });
         items.push(PaletteItem {
+            label: "Add selection to the Shelf".into(),
+            hint: "Ctrl Shift A".into(),
+            icon: icons::ARCHIVE,
+            command: PaletteCommand::AddToShelf,
+        });
+        items.push(PaletteItem {
+            label: if self.shelf_open {
+                "Hide the Shelf".into()
+            } else {
+                "Show the Shelf".into()
+            },
+            hint: format!("{} item(s)", self.settings.shelf.len()),
+            icon: icons::ARCHIVE,
+            command: PaletteCommand::ToggleShelf,
+        });
+        items.push(PaletteItem {
+            label: "Clear the Shelf".into(),
+            hint: String::new(),
+            icon: icons::X,
+            command: PaletteCommand::ClearShelf,
+        });
+        items.push(PaletteItem {
             label: "Edit path".into(),
             hint: "Ctrl L".into(),
             icon: icons::PENCIL,
@@ -307,6 +329,9 @@ impl ExplorerApp {
                     let active = self.pane().active;
                     self.begin_tab_rename(active, cx);
                 }
+                PaletteCommand::AddToShelf => self.shelf_add_selection(cx),
+                PaletteCommand::ToggleShelf => self.toggle_shelf(cx),
+                PaletteCommand::ClearShelf => self.shelf_clear(cx),
             }
         }
         self.palette_open = false;

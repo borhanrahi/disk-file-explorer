@@ -22,16 +22,6 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    /// The right-hand live preview; filled in by the preview component.
-    pub(crate) fn preview_pane(&mut self, _cx: &mut Context<Self>) -> Div {
-        div().w(px(300.)).flex_none()
-    }
-
-    /// The Shelf overlay; filled in by the shelf component.
-    pub(crate) fn shelf_panel(&mut self, _cx: &mut Context<Self>) -> Div {
-        div()
-    }
-
     /// Render one pane's address bar, toolbar, banner, file view and side
     /// panels. Rendering a pane makes it the focus target for the components
     /// below it; a click inside it also moves focus there first.
@@ -54,11 +44,10 @@ impl ExplorerApp {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _: &MouseDownEvent, _, cx| {
-                    if this.active_pane != index || this.page != AppPage::Explorer {
-                        this.active_pane = index;
+                    if this.page != AppPage::Explorer {
                         this.page = AppPage::Explorer;
-                        cx.notify();
                     }
+                    this.set_active_pane(index, cx);
                 }),
             )
             .child(self.address_bar(cx))

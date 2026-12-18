@@ -279,7 +279,11 @@ impl ExplorerApp {
                     ))
                     .when_some(entry.extension.clone(), |meta, extension| {
                         meta.child(ui::meta_row("Extension", format!(".{extension}")))
-                    }),
+                    })
+                    .when_some(
+                        self.settings.tag_for(&entry.path).map(str::to_string),
+                        |meta, tag| meta.child(ui::meta_row("Colour tag", ui::tag_label(&tag))),
+                    ),
             )
             .child(
                 div()

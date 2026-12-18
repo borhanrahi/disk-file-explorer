@@ -67,7 +67,7 @@ impl ExplorerApp {
         });
         self.quick_look_task = None;
         if let Some(job) = job {
-            self.spawn_quick_look_job(job, token, cx);
+            self.spawn_quick_look_job(job, token, PreviewSlot::Overlay, cx);
         }
         cx.notify();
     }
@@ -78,12 +78,22 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    fn spawn_quick_look_job(&mut self, job: PreviewJob, token: u64, cx: &mut Context<Self>) {
-        let Some(look) = self.quick_look.as_ref() else {
+    fn spawn_quick_look_job(
+        &mut self,
+        job: PreviewJob,
+        token: u64,
+        slot: PreviewSlot,
+        cx: &mut Context<Self>,
+    ) {
+        let entry_path = match slot {
+            PreviewSlot::Overlay => self.quick_look.as_ref(),
+            PreviewSlot::Side => self.side_preview.as_ref(),
+        }
+        .map(|look| look.entry.path.clone());
+        let Some(entry_path) = entry_path else {
             return;
         };
-        let entry_path = look.entry.path.clone();
-        self.quick_look_task = Some(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn(async move {
                     match job {
@@ -101,7 +111,17 @@ impl ExplorerApp {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if let Some(look) = this.quick_look.as_mut() {
+                let target = match slot {
+                    PreviewSlot::Overlay => {
+                        this.quick_look_task = None;
+                        this.quick_look.as_mut()
+                    }
+                    PreviewSlot::Side => {
+                        this.side_preview_task = None;
+                        this.side_preview.as_mut()
+                    }
+                };
+                if let Some(look) = target {
                     if look.token == token && look.entry.path == entry_path {
                         apply_quick_look_load(look, loaded);
                         cx.notify();
@@ -109,7 +129,43 @@ impl ExplorerApp {
                 }
             })
             .ok();
-        }));
+        });
+        match slot {
+            PreviewSlot::Overlay => self.quick_look_task = Some(task),
+            PreviewSlot::Side => self.side_preview_task = Some(task),
+        }
+    }
+
+    /// Keep the right-hand preview on the selected entry while the pane is open.
+    pub(crate) fn refresh_side_preview(&mut self, cx: &mut Context<Self>) {
+        if !self.preview_open {
+            self.side_preview = None;
+            return;
+        }
+        let Some(entry) = self.selected_entry().cloned() else {
+            self.side_preview = None;
+            return;
+        };
+        if self
+            .side_preview
+            .as_ref()
+            .is_some_and(|look| look.entry.path == entry.path)
+        {
+            return;
+        }
+        self.side_preview_token += 1;
+        let token = self.side_preview_token;
+        let (body, job) = quick_look_body(&entry, cx);
+        self.side_preview = Some(QuickLook {
+            entry,
+            body,
+            zoom: 1.0,
+            token,
+        });
+        self.side_preview_task = None;
+        if let Some(job) = job {
+            self.spawn_quick_look_job(job, token, PreviewSlot::Side, cx);
+        }
     }
 
     /// Turn to another PDF page while quick look is open.
@@ -139,7 +195,7 @@ impl ExplorerApp {
             }
         }
         cx.notify();
-        self.spawn_quick_look_job(PreviewJob::Pdf { path, page: next }, token, cx);
+        self.spawn_quick_look_job(PreviewJob::Pdf { path, page: next }, token, PreviewSlot::Overlay, cx);
     }
 
     /// Zoom an image or PDF page. A factor above 1 zooms in.
@@ -185,57 +241,7 @@ impl ExplorerApp {
         let view_h = (panel_h - PANEL_HEADER - PANEL_FOOTER - PANEL_PATH - 2.).max(1.);
         let zoom = look.zoom;
         let is_pdf = matches!(look.body, QuickLookBody::Pdf { .. });
-        let body: AnyElement = match &look.body {
-            QuickLookBody::Text(text) => {
-                let is_code = entry
-                    .extension
-                    .as_deref()
-                    .is_some_and(|extension| CODE_EXTENSIONS.contains(&extension));
-                quick_look_text_body(text, is_code)
-            }
-            QuickLookBody::Markdown(text) => markdown_preview(text),
-            QuickLookBody::Image(state) => image_state_body(state, zoom, view_w, view_h),
-            QuickLookBody::Pdf { image, .. } => image_state_body(image, zoom, view_w, view_h),
-            QuickLookBody::Font { family, style, glyphs } => {
-                font_preview(family, style, *glyphs)
-            }
-            QuickLookBody::Audio(state) => match state {
-                ImageState::Empty => quick_look_note(
-                    icons::MUSIC,
-                    theme::VIOLET,
-                    "Audio file",
-                    "No cover art in this file.",
-                ),
-                _ => image_state_body(state, zoom, view_w, view_h),
-            },
-            QuickLookBody::Video(state) => match state {
-                ImageState::Empty => quick_look_note(
-                    icons::VIDEO,
-                    theme::CYAN,
-                    "Video file",
-                    "No frame preview available.",
-                ),
-                _ => image_state_body(state, zoom, view_w, view_h),
-            },
-            QuickLookBody::Folder => quick_look_note(
-                icons::FOLDER_OPEN,
-                theme::AMBER,
-                "Folder",
-                "Open it to browse its contents.",
-            ),
-            QuickLookBody::Binary => quick_look_note(
-                ui::entry_icon(&entry),
-                ui::entry_color(&entry),
-                "No preview for this file type",
-                &format_bytes(entry.size),
-            ),
-            QuickLookBody::Error(error) => quick_look_note(
-                icons::SHIELD_ALERT,
-                theme::ROSE,
-                "Couldn't read this file",
-                error,
-            ),
-        };
+        let body = preview_body_for(&entry, &look.body, zoom, view_w, view_h, "quick-look-view");
         div()
             .id("quick-look-scrim")
             .absolute()
@@ -387,6 +393,12 @@ impl ExplorerApp {
     }
 }
 
+#[derive(Clone, Copy)]
+enum PreviewSlot {
+    Overlay,
+    Side,
+}
+
 enum PreviewJob {
     Image {
         path: PathBuf,
@@ -504,7 +516,70 @@ fn preview_render_image(image: dfe_vfs::PreviewImage) -> Result<Arc<RenderImage>
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
-fn image_state_body(state: &ImageState, zoom: f32, view_w: f32, view_h: f32) -> AnyElement {
+/// The preview body shared by the quick look overlay and the side preview
+/// pane: the same renderers, with scroll ids that keep both lists apart.
+pub(crate) fn preview_body_for(
+    entry: &EntryInfo,
+    body: &QuickLookBody,
+    zoom: f32,
+    view_w: f32,
+    view_h: f32,
+    id_base: &'static str,
+) -> AnyElement {
+    match body {
+        QuickLookBody::Text(text) => {
+            let is_code = entry
+                .extension
+                .as_deref()
+                .is_some_and(|extension| CODE_EXTENSIONS.contains(&extension));
+            quick_look_text_body(text, is_code, id_base)
+        }
+        QuickLookBody::Markdown(text) => markdown_preview(text, id_base),
+        QuickLookBody::Image(state) => image_state_body(state, zoom, view_w, view_h, id_base),
+        QuickLookBody::Pdf { image, .. } => image_state_body(image, zoom, view_w, view_h, id_base),
+        QuickLookBody::Font { family, style, glyphs } => {
+            font_preview(family, style, *glyphs, id_base)
+        }
+        QuickLookBody::Audio(state) => match state {
+            ImageState::Empty => quick_look_note(
+                icons::MUSIC,
+                theme::VIOLET,
+                "Audio file",
+                "No cover art in this file.",
+            ),
+            _ => image_state_body(state, zoom, view_w, view_h, id_base),
+        },
+        QuickLookBody::Video(state) => match state {
+            ImageState::Empty => quick_look_note(
+                icons::VIDEO,
+                theme::CYAN,
+                "Video file",
+                "No frame preview available.",
+            ),
+            _ => image_state_body(state, zoom, view_w, view_h, id_base),
+        },
+        QuickLookBody::Folder => quick_look_note(
+            icons::FOLDER_OPEN,
+            theme::AMBER,
+            "Folder",
+            "Open it to browse its contents.",
+        ),
+        QuickLookBody::Binary => quick_look_note(
+            ui::entry_icon(entry),
+            ui::entry_color(entry),
+            "No preview for this file type",
+            &format_bytes(entry.size),
+        ),
+        QuickLookBody::Error(error) => quick_look_note(
+            icons::SHIELD_ALERT,
+            theme::ROSE,
+            "Couldn't read this file",
+            error,
+        ),
+    }
+}
+
+fn image_state_body(state: &ImageState, zoom: f32, view_w: f32, view_h: f32, id_base: &'static str) -> AnyElement {
     match state {
         ImageState::Loading => quick_look_note(
             icons::EYE,
@@ -512,7 +587,7 @@ fn image_state_body(state: &ImageState, zoom: f32, view_w: f32, view_h: f32) -> 
             "Loading preview…",
             "Please wait a moment.",
         ),
-        ImageState::Ready(image) => quick_look_image(image.clone(), zoom, view_w, view_h),
+        ImageState::Ready(image) => quick_look_image(image.clone(), zoom, view_w, view_h, id_base),
         ImageState::Empty => quick_look_note(
             icons::IMAGE,
             theme::MUTED,
@@ -533,6 +608,7 @@ fn quick_look_image(
     zoom: f32,
     view_w: f32,
     view_h: f32,
+    id_base: &'static str,
 ) -> AnyElement {
     let size = image.size(0);
     let width = size.width.0.max(1) as f32;
@@ -541,7 +617,7 @@ fn quick_look_image(
     let display_w = (width * fit * zoom).max(1.);
     let display_h = (height * fit * zoom).max(1.);
     div()
-        .id("quick-look-image-scroll")
+        .id(gpui::ElementId::Name(format!("{id_base}-image").into()))
         .size_full()
         .overflow_scroll()
         .scrollbar_width(px(8.))
@@ -561,9 +637,9 @@ fn quick_look_image(
         .into_any_element()
 }
 
-fn scroll_body(body: AnyElement) -> AnyElement {
+fn scroll_body(body: AnyElement, id_base: &'static str) -> AnyElement {
     div()
-        .id("quick-look-scroll")
+        .id(id_base)
         .size_full()
         .overflow_y_scroll()
         .scrollbar_width(px(8.))
@@ -574,9 +650,8 @@ fn scroll_body(body: AnyElement) -> AnyElement {
 
 /// Monospace body shared by text and code previews. Code gets a syntax colour
 /// pass; plain text stays as written.
-fn quick_look_text_body(text: &str, is_code: bool) -> AnyElement {
+fn quick_look_text_body(text: &str, is_code: bool, id_base: &'static str) -> AnyElement {
     let mut body = div()
-        .id("quick-look-text")
         .font_family(theme::MONO_FONT)
         .text_size(px(theme::FONT_META))
         .line_height(relative(1.55))
@@ -587,7 +662,7 @@ fn quick_look_text_body(text: &str, is_code: bool) -> AnyElement {
     } else {
         body.child(text.to_string())
     };
-    scroll_body(body.into_any_element())
+    scroll_body(body.into_any_element(), id_base)
 }
 
 fn quick_look_note(icon: &'static [u8], color: u32, title: &str, hint: &str) -> AnyElement {
@@ -794,10 +869,9 @@ fn open_font(path: &Path, cx: &mut Context<ExplorerApp>) -> Result<QuickLookBody
 const FONT_SAMPLE: &str =
     "The quick brown fox jumps over the lazy dog. 0123456789 Çç Ğğ İı Öö Şş Üü";
 
-fn font_preview(family: &str, style: &str, glyphs: u16) -> AnyElement {
+fn font_preview(family: &str, style: &str, glyphs: u16, id_base: &'static str) -> AnyElement {
     let style_label = if style.trim().is_empty() { "Regular" } else { style };
     let mut column = div()
-        .id("quick-look-font")
         .flex()
         .flex_col()
         .gap_3()
@@ -854,7 +928,7 @@ fn font_preview(family: &str, style: &str, glyphs: u16) -> AnyElement {
                 ),
         );
     }
-    scroll_body(column.into_any_element())
+    scroll_body(column.into_any_element(), id_base)
 }
 
 // --- Markdown preview -------------------------------------------------------
@@ -870,7 +944,7 @@ enum MdBlock {
     Rule,
 }
 
-fn markdown_preview(text: &str) -> AnyElement {
+fn markdown_preview(text: &str, id_base: &'static str) -> AnyElement {
     let blocks = parse_markdown(text);
     if blocks.is_empty() {
         return scroll_body(
@@ -879,10 +953,10 @@ fn markdown_preview(text: &str) -> AnyElement {
                 .text_color(rgb(theme::FAINT))
                 .child("This Markdown file is empty.")
                 .into_any_element(),
+            id_base,
         );
     }
     let mut column = div()
-        .id("quick-look-markdown")
         .flex()
         .flex_col()
         .gap_2()
@@ -892,7 +966,7 @@ fn markdown_preview(text: &str) -> AnyElement {
     for block in blocks {
         column = column.child(markdown_block(block));
     }
-    scroll_body(column.into_any_element())
+    scroll_body(column.into_any_element(), id_base)
 }
 
 fn markdown_block(block: MdBlock) -> AnyElement {

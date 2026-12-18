@@ -78,6 +78,7 @@ impl ExplorerApp {
                 }
             }
             ContextAction::Extract => self.extract_selected(cx),
+            ContextAction::AddToShelf => self.shelf_add_selection(cx),
             ContextAction::NewFolder => self.new_folder(cx),
             ContextAction::NewFile => self.new_file(cx),
             ContextAction::NewMarkdown => {
@@ -188,6 +189,7 @@ impl ExplorerApp {
             ContextAction::CopyPath => self.copy_path(target, cx),
             ContextAction::Reveal => self.reveal_in_new_tab(target, cx),
             ContextAction::Extract => self.extract_target(target, cx),
+            ContextAction::AddToShelf => self.shelf_add_path(&target, cx),
             ContextAction::Paste
             | ContextAction::NewFolder
             | ContextAction::Restore
@@ -341,7 +343,17 @@ impl ExplorerApp {
                     ContextAction::QuickLook,
                     Some("space"),
                     cx,
+                ))
+                .child(self.context_item(
+                    "Add to Shelf",
+                    icons::ARCHIVE,
+                    ContextAction::AddToShelf,
+                    Some("Ctrl Shift A"),
+                    cx,
                 ));
+            if menu.target.is_none() {
+                panel = panel.child(self.tag_row(cx));
+            }
             if can_extract {
                 panel = panel.child(self.context_item(
                     "Extract here",
