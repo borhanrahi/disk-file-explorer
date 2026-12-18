@@ -25,3 +25,5 @@ mod junk_cleaner;
 mod palette_items;
 mod keys;
 mod panes;
+mod tabs;
+mod sessions;

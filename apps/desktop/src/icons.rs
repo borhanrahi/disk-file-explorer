@@ -62,6 +62,7 @@ icon_set! {
     SCISSORS => "scissors.svg",
     CORNER_DOWN_LEFT => "corner-down-left.svg",
     CHECK => "check.svg",
+    PIN => "pin.svg",
 }
 
 /// An icon sized in logical pixels and tinted with `color`.

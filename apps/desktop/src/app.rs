@@ -52,6 +52,13 @@ enum PaletteCommand {
     Terminal,
     DiskUsage,
     Uninstaller,
+    ToggleSplit,
+    ComparePanes,
+    TogglePreview,
+    Sessions,
+    NewWindow,
+    PinTab,
+    RenameTab,
 }
 
 #[derive(Clone)]
@@ -66,6 +73,23 @@ pub(crate) struct PaletteItem {
 struct NameEdit {
     path: String,
     draft: String,
+}
+
+/// Right-click menu attached to one tab in the strip.
+#[derive(Clone, Copy)]
+pub(crate) struct TabMenuState {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) index: usize,
+}
+
+/// A tab drag in progress: where it started and where the pointer is now.
+#[derive(Clone)]
+pub(crate) struct TabDrag {
+    pub(crate) index: usize,
+    pub(crate) title: String,
+    pub(crate) start: (f32, f32),
+    pub(crate) pointer: (f32, f32),
 }
 
 /// Destructive Recycle Bin actions ask once before they run.
@@ -371,6 +395,19 @@ pub struct ExplorerApp {
     notice_task: Option<Task<()>>,
     /// Persisted workspace state: layouts, colour tags, shelf, sessions.
     settings: dfe_vfs::settings::Settings,
+    /// Right-click menu on a tab.
+    tab_menu: Option<TabMenuState>,
+    /// Inline rename of a tab, by index.
+    tab_name_edit: Option<(usize, String)>,
+    /// A tab being dragged towards its own window.
+    tab_drag: Option<TabDrag>,
+    /// Right after a drag-out, the click that follows must not select a tab.
+    tab_drag_guard: Option<Instant>,
+    /// The saved-sessions overlay.
+    sessions_open: bool,
+    session_name: String,
+    /// Only the launch window writes the session file.
+    persist_session: bool,
     /// The right-hand live preview of the selected file.
     preview_open: bool,
     /// The Shelf: a holding tray of paths the user collected.
@@ -381,22 +418,72 @@ pub struct ExplorerApp {
 
 impl ExplorerApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::create(window, cx, None)
+    }
+
+    /// A second window opened for a dragged-out tab or "Open in new window".
+    pub(crate) fn new_window(window: &mut Window, cx: &mut Context<Self>, path: String) -> Self {
+        Self::create(window, cx, Some(path))
+    }
+
+    fn create(window: &mut Window, cx: &mut Context<Self>, start: Option<String>) -> Self {
         let args: Vec<String> = std::env::args().collect();
-        let junk_cleaner = args.iter().any(|arg| arg == "--junk-cleaner");
-        let uninstaller = args.iter().any(|arg| arg == "--uninstaller");
+        let start_given = start.is_some();
+        let junk_cleaner = !start_given && args.iter().any(|arg| arg == "--junk-cleaner");
+        let uninstaller = !start_given && args.iter().any(|arg| arg == "--uninstaller");
         let analyzer_target = args
             .iter()
             .position(|arg| arg == "--disk-analyzer")
             .and_then(|index| args.get(index + 1))
             .cloned()
-            .map(|target| launch_target(&target));
+            .map(|target| launch_target(&target))
+            .filter(|_| !start_given);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let (drives, locations, _start, tab) = initial_state();
         let settings = dfe_vfs::settings::load();
+        let (drives, mut locations, _start, tab) = initial_state();
+        let mut panes: Vec<Pane> = Vec::new();
+        let mut restored_active_pane = 0usize;
+        if let Some(path) = start {
+            let mut tab = Tab::new(path);
+            let _ = tab.load();
+            panes.push(Pane::new(tab));
+        } else if !junk_cleaner && !uninstaller && analyzer_target.is_none() {
+            if let Some(session) = settings.session.clone().filter(|session| !session.is_empty()) {
+                let build = |saved: &[dfe_vfs::settings::SavedTab], active: usize| -> Option<Pane> {
+                    let tabs: Vec<Tab> = saved
+                        .iter()
+                        .map(|saved| {
+                            let mut tab = Tab::from_saved(saved);
+                            let _ = tab.load();
+                            tab
+                        })
+                        .collect();
+                    if tabs.is_empty() {
+                        None
+                    } else {
+                        Some(Pane::from_tabs(tabs, active))
+                    }
+                };
+                if let Some(primary) = build(&session.tabs, session.active) {
+                    panes.push(primary);
+                }
+                if let Some(secondary) = build(&session.secondary, session.secondary_active) {
+                    if panes.len() == 1 {
+                        panes.push(secondary);
+                        restored_active_pane = 1;
+                    }
+                }
+            }
+        }
+        if panes.is_empty() {
+            panes.push(Pane::new(tab));
+        }
+        // NETWORK and REMOTE sections read from these lists as they arrive.
+        locations.retain(|location| !location.id.is_empty());
         let mut app = Self {
             focus,
-            panes: vec![Pane::new(tab)],
+            panes,
             active_pane: 0,
             drives,
             locations,
@@ -498,8 +585,20 @@ impl ExplorerApp {
             preview_open: false,
             shelf_open: false,
             compare: None,
+            tab_menu: None,
+            tab_name_edit: None,
+            tab_drag: None,
+            tab_drag_guard: None,
+            sessions_open: false,
+            session_name: String::new(),
+            persist_session: !start_given,
         };
-        app.apply_folder_layout();
+        for index in 0..app.panes.len() {
+            app.active_pane = index;
+            app.apply_folder_layout();
+            app.refresh_visible();
+        }
+        app.active_pane = restored_active_pane;
         app.start_watcher(cx);
         app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
             if window.is_window_active() {
@@ -514,6 +613,8 @@ impl ExplorerApp {
         } else if let Some(target) = analyzer_target {
             app.navigate(target, cx);
             app.open_disk_analyzer(cx);
+        } else if start_given {
+            app.page = AppPage::Explorer;
         } else {
             // Normal launch lands on the Dashboard, not the file explorer.
             app.open_dashboard(cx);
@@ -750,6 +851,88 @@ impl ExplorerApp {
         dfe_vfs::settings::save(&self.settings);
     }
 
+    /// Snapshot every open tab into a saveable session.
+    pub(crate) fn session_snapshot(&self) -> dfe_vfs::settings::SavedSession {
+        let saved = |pane: &Pane| -> (Vec<dfe_vfs::settings::SavedTab>, usize) {
+            (
+                pane.tabs.iter().map(Tab::to_saved).collect(),
+                pane.active,
+            )
+        };
+        let (tabs, active) = saved(&self.panes[0]);
+        let (secondary, secondary_active) = self
+            .panes
+            .get(1)
+            .map(saved)
+            .unwrap_or_default();
+        dfe_vfs::settings::SavedSession {
+            tabs,
+            active,
+            secondary,
+            secondary_active,
+            saved_at: 0,
+        }
+    }
+
+    /// Write the live session to disk so the next launch opens the same tabs.
+    pub(crate) fn save_session(&mut self) {
+        if !self.persist_session {
+            return;
+        }
+        let session = self.session_snapshot();
+        self.settings.remember_session(session);
+        dfe_vfs::settings::save(&self.settings);
+    }
+
+    /// Replace the open tabs with a saved session, loading every folder.
+    pub(crate) fn restore_saved_session(
+        &mut self,
+        session: &dfe_vfs::settings::SavedSession,
+        cx: &mut Context<Self>,
+    ) {
+        let build = |saved: &[dfe_vfs::settings::SavedTab], active: usize| -> Option<Pane> {
+            let tabs: Vec<Tab> = saved
+                .iter()
+                .map(|saved| {
+                    let mut tab = Tab::from_saved(saved);
+                    let _ = tab.load();
+                    tab
+                })
+                .collect();
+            if tabs.is_empty() {
+                None
+            } else {
+                Some(Pane::from_tabs(tabs, active))
+            }
+        };
+        let mut panes = Vec::new();
+        if let Some(primary) = build(&session.tabs, session.active) {
+            panes.push(primary);
+        }
+        if !panes.is_empty() {
+            if let Some(secondary) = build(&session.secondary, session.secondary_active) {
+                panes.push(secondary);
+            }
+        }
+        if panes.is_empty() {
+            return;
+        }
+        self.panes = panes;
+        self.active_pane = 0;
+        self.compare = None;
+        self.sessions_open = false;
+        self.page = AppPage::Explorer;
+        for index in 0..self.panes.len() {
+            self.active_pane = index;
+            self.apply_folder_layout();
+            self.refresh_visible();
+        }
+        self.active_pane = 0;
+        self.notice = Some("Session restored".to_string());
+        self.save_session();
+        cx.notify();
+    }
+
     fn after_navigation(&mut self, cx: &mut Context<Self>) {
         self.apply_folder_layout();
         {
@@ -768,6 +951,7 @@ impl ExplorerApp {
         self.view_menu_open = false;
         self.notice = None;
         self.refresh_visible();
+        self.save_session();
         cx.notify();
     }
 
@@ -803,6 +987,7 @@ impl ExplorerApp {
         pane.selection.clear();
         pane.anchor = None;
         self.refresh_visible();
+        self.save_session();
         cx.notify();
     }
 
@@ -821,10 +1006,17 @@ impl ExplorerApp {
         pane.selection.clear();
         pane.anchor = None;
         self.refresh_visible();
+        self.save_session();
         cx.notify();
     }
 
     fn activate_tab(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self
+            .tab_drag_guard
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(250))
+        {
+            return;
+        }
         if index >= self.pane().tabs.len() {
             return;
         }
@@ -839,6 +1031,7 @@ impl ExplorerApp {
             pane.anchor = None;
         }
         self.refresh_visible();
+        self.save_session();
         cx.notify();
     }
 
@@ -1752,6 +1945,12 @@ impl Render for ExplorerApp {
             })
             .when(self.compare.is_some(), |root| {
                 root.child(deferred(self.compare_modal(cx)))
+            })
+            .when(self.tab_menu.is_some(), |root| {
+                root.child(deferred(self.tab_menu_view(cx)))
+            })
+            .when(self.sessions_open, |root| {
+                root.child(deferred(self.sessions_modal(cx)))
             })
     }
 }

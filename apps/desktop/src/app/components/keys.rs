@@ -28,6 +28,60 @@ impl ExplorerApp {
             return;
         }
 
+        if self.sessions_open {
+            match key {
+                "escape" => {
+                    self.sessions_open = false;
+                    self.session_name.clear();
+                }
+                "enter" => self.save_named_session(cx),
+                "backspace" => {
+                    self.session_name.pop();
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            self.session_name.push_str(&ch);
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.tab_name_edit.is_some() {
+            match key {
+                "escape" => self.tab_name_edit = None,
+                "enter" => {
+                    self.commit_tab_rename(cx);
+                    return;
+                }
+                "backspace" => {
+                    if let Some((_, draft)) = &mut self.tab_name_edit {
+                        draft.pop();
+                    }
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            if let Some((_, draft)) = &mut self.tab_name_edit {
+                                draft.push_str(&ch);
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
+        if self.tab_menu.is_some() && key == "escape" {
+            self.tab_menu = None;
+            cx.notify();
+            return;
+        }
+
         if self.page == AppPage::DiskAnalyzer && self.tree_filter_editing {
             match key {
                 "escape" => {
@@ -247,6 +301,19 @@ impl ExplorerApp {
                 "d" if modifiers.shift => self.open_disk_usage(cx),
                 "u" if modifiers.shift => self.open_uninstaller(cx),
                 "j" if modifiers.shift => self.open_junk_cleaner(cx),
+                "b" if modifiers.shift => self.toggle_split(cx),
+                "e" if modifiers.shift => self.toggle_preview(cx),
+                "s" if modifiers.shift => {
+                    self.sessions_open = !self.sessions_open;
+                    self.session_name.clear();
+                    cx.notify();
+                    return;
+                }
+                "o" if modifiers.shift => {
+                    let path = self.current_path();
+                    self.open_new_window_at(path, cx);
+                    return;
+                }
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),
                 "v" => self.paste(cx),

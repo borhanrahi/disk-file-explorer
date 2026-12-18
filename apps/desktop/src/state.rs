@@ -297,6 +297,34 @@ impl Tab {
         }
     }
 
+    /// Rebuild a tab from a saved session entry, listing loaded later.
+    pub fn from_saved(saved: &dfe_vfs::settings::SavedTab) -> Self {
+        let history = if saved.history.is_empty() {
+            vec!["C:\\".to_string()]
+        } else {
+            saved.history.clone()
+        };
+        let index = saved.index.min(history.len().saturating_sub(1));
+        Self {
+            title: title_for(&history[index]),
+            history,
+            index,
+            listing: None,
+            error: None,
+            pinned: saved.pinned,
+            name: saved.name.clone(),
+        }
+    }
+
+    pub fn to_saved(&self) -> dfe_vfs::settings::SavedTab {
+        dfe_vfs::settings::SavedTab {
+            history: self.history.clone(),
+            index: self.index,
+            name: self.name.clone(),
+            pinned: self.pinned,
+        }
+    }
+
     pub fn navigate(&mut self, path: String) {
         self.history.truncate(self.index + 1);
         if self.history.last().map(String::as_str) != Some(path.as_str()) {
@@ -411,9 +439,14 @@ pub struct Pane {
 
 impl Pane {
     pub fn new(tab: Tab) -> Self {
+        Self::from_tabs(vec![tab], 0)
+    }
+
+    pub fn from_tabs(tabs: Vec<Tab>, active: usize) -> Self {
+        let active = active.min(tabs.len().saturating_sub(1));
         let mut pane = Self {
-            tabs: vec![tab],
-            active: 0,
+            tabs,
+            active,
             sort_key: SortKey::Name,
             sort_dir: 1,
             view: ViewMode::Grid,
@@ -431,6 +464,7 @@ impl Pane {
             columns: Vec::new(),
             scroll: UniformListScrollHandle::new(),
         };
+        pane.active = active;
         pane.rebuild();
         pane
     }

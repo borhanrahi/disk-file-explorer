@@ -164,6 +164,56 @@ impl ExplorerApp {
             command: PaletteCommand::ToggleDetails,
         });
         items.push(PaletteItem {
+            label: if self.panes.len() > 1 {
+                "Close the second pane".into()
+            } else {
+                "Split into two panes".into()
+            },
+            hint: "Ctrl Shift B".into(),
+            icon: icons::PANEL_RIGHT,
+            command: PaletteCommand::ToggleSplit,
+        });
+        items.push(PaletteItem {
+            label: "Compare panes".into(),
+            hint: "Left folder versus right folder".into(),
+            icon: icons::LIST,
+            command: PaletteCommand::ComparePanes,
+        });
+        items.push(PaletteItem {
+            label: if self.preview_open {
+                "Hide preview pane".into()
+            } else {
+                "Show preview pane".into()
+            },
+            hint: "Ctrl Shift E".into(),
+            icon: icons::EYE,
+            command: PaletteCommand::TogglePreview,
+        });
+        items.push(PaletteItem {
+            label: "Saved sessions".into(),
+            hint: "Ctrl Shift S".into(),
+            icon: icons::ARCHIVE,
+            command: PaletteCommand::Sessions,
+        });
+        items.push(PaletteItem {
+            label: "Open this folder in a new window".into(),
+            hint: "Ctrl Shift O".into(),
+            icon: icons::APP_WINDOW,
+            command: PaletteCommand::NewWindow,
+        });
+        items.push(PaletteItem {
+            label: "Pin or unpin this tab".into(),
+            hint: String::new(),
+            icon: icons::PIN,
+            command: PaletteCommand::PinTab,
+        });
+        items.push(PaletteItem {
+            label: "Rename this tab".into(),
+            hint: String::new(),
+            icon: icons::PENCIL,
+            command: PaletteCommand::RenameTab,
+        });
+        items.push(PaletteItem {
             label: "Edit path".into(),
             hint: "Ctrl L".into(),
             icon: icons::PENCIL,
@@ -237,6 +287,25 @@ impl ExplorerApp {
                 PaletteCommand::CopyPath => {
                     let path = self.current_path();
                     self.copy_path(path, cx);
+                }
+                PaletteCommand::ToggleSplit => self.toggle_split(cx),
+                PaletteCommand::ComparePanes => self.open_pane_compare(cx),
+                PaletteCommand::TogglePreview => self.toggle_preview(cx),
+                PaletteCommand::Sessions => {
+                    self.sessions_open = true;
+                    self.session_name.clear();
+                }
+                PaletteCommand::NewWindow => {
+                    let path = self.current_path();
+                    self.open_new_window_at(path, cx);
+                }
+                PaletteCommand::PinTab => {
+                    let active = self.pane().active;
+                    self.toggle_pin_tab(active, cx);
+                }
+                PaletteCommand::RenameTab => {
+                    let active = self.pane().active;
+                    self.begin_tab_rename(active, cx);
                 }
             }
         }
