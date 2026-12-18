@@ -365,6 +365,8 @@ pub fn load_listing(path: &str) -> Result<DirListing, String> {
         NetworkVfs.list(path)
     } else if dfe_vfs::ftp::is_ftp_path(path) {
         dfe_vfs::FtpVfs.list(path)
+    } else if dfe_vfs::sftp::is_sftp_path(path) {
+        dfe_vfs::SftpVfs.list(path)
     } else {
         LocalVfs.list(path)
     };

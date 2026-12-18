@@ -57,6 +57,7 @@ pub use archive::{
 };
 pub use local::LocalVfs;
 pub use ftp::FtpVfs;
+pub use sftp::SftpVfs;
 pub use remote::{RemoteQuestion, is_remote_path, materialize_remote};
 pub use network::{NetworkVfs, NetworkHost, NetworkShare, is_network_path, network_hosts, server_shares};
 pub use recycle::{
