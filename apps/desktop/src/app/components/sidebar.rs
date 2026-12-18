@@ -167,7 +167,7 @@ impl ExplorerApp {
             .px_2()
             .pb_2();
 
-        if self.page == AppPage::Explorer {
+        if self.page == AppPage::Explorer && !self.recycle_view() {
             scroll = scroll.child(
                 div().pt_2().child(
                     div()

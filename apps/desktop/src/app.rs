@@ -222,6 +222,9 @@ enum ContextAction {
     Cut,
     Paste,
     Delete,
+    Restore,
+    Purge,
+    EmptyRecycle,
     CopyPath,
     Reveal,
     Extract,
@@ -879,6 +882,10 @@ impl ExplorerApp {
     }
 
     fn open_entry(&mut self, entry: EntryInfo, cx: &mut Context<Self>) {
+        if dfe_vfs::is_inside_recycle(&entry.path) {
+            self.open_recycled(entry, cx);
+            return;
+        }
         if entry.kind == EntryKind::Directory || dfe_vfs::is_archive_file(&entry.path) {
             self.navigate(entry.path, cx);
         } else {
@@ -890,9 +897,14 @@ impl ExplorerApp {
         }
     }
 
-    /// Archives are read-only: filesystem changes are refused inside them.
-    fn archive_read_only(&mut self, cx: &mut Context<Self>) -> bool {
-        if dfe_vfs::is_inside_archive(&self.current_path()) {
+    /// Archives and the Recycle Bin are read-only views: filesystem changes
+    /// are refused there and the Recycle Bin has its own restore and purge.
+    fn read_only_here(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.recycle_view() {
+            self.notice = Some("Restore or delete items in the Recycle Bin".to_string());
+            cx.notify();
+            true
+        } else if dfe_vfs::is_inside_archive(&self.current_path()) {
             self.notice = Some("This archive is read-only".to_string());
             cx.notify();
             true
@@ -950,7 +962,7 @@ impl ExplorerApp {
     }
 
     fn begin_rename(&mut self, cx: &mut Context<Self>) {
-        if self.archive_read_only(cx) {
+        if self.read_only_here(cx) {
             return;
         }
         let Some(entry) = self.selected_entry().cloned() else {
@@ -1002,7 +1014,7 @@ impl ExplorerApp {
     }
 
     fn new_folder(&mut self, cx: &mut Context<Self>) {
-        if self.archive_read_only(cx) {
+        if self.read_only_here(cx) {
             return;
         }
         let base = self.current_path();
@@ -1043,7 +1055,7 @@ impl ExplorerApp {
         contents: &[u8],
         cx: &mut Context<Self>,
     ) {
-        if self.archive_read_only(cx) {
+        if self.read_only_here(cx) {
             return;
         }
         let base = self.current_path();
@@ -1074,7 +1086,11 @@ impl ExplorerApp {
     }
 
     fn delete_selected(&mut self, cx: &mut Context<Self>) {
-        if self.archive_read_only(cx) {
+        if self.recycle_view() {
+            self.purge_selection(cx);
+            return;
+        }
+        if self.read_only_here(cx) {
             return;
         }
         if self.selection.is_empty() {
@@ -1124,7 +1140,7 @@ impl ExplorerApp {
     }
 
     fn copy_selection(&mut self, cut: bool, cx: &mut Context<Self>) {
-        if self.archive_read_only(cx) {
+        if self.read_only_here(cx) {
             return;
         }
         if self.selection.is_empty() {
@@ -1150,7 +1166,7 @@ impl ExplorerApp {
     }
 
     fn paste(&mut self, cx: &mut Context<Self>) {
-        if self.archive_read_only(cx) {
+        if self.read_only_here(cx) {
             return;
         }
         if self.transfer.is_some() {
@@ -1274,7 +1290,7 @@ impl ExplorerApp {
     }
 
     fn open_terminal(&mut self, cx: &mut Context<Self>) {
-        if self.archive_read_only(cx) {
+        if self.read_only_here(cx) {
             return;
         }
         let path = self.current_path();

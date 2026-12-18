@@ -10,6 +10,7 @@ mod quick_look;
 mod palette;
 mod context_menu;
 mod archive;
+mod recycle;
 mod disk_usage;
 mod details;
 mod sidebar;

@@ -641,6 +641,11 @@ fn quick_look_body(
             Ok(path) => path,
             Err(error) => return (QuickLookBody::Error(error), None),
         }
+    } else if dfe_vfs::is_inside_recycle(&entry.path) {
+        match dfe_vfs::recycle_disk_path(&entry.path) {
+            Some(path) => path,
+            None => return (QuickLookBody::Error("Recycled item is missing".into()), None),
+        }
     } else {
         PathBuf::from(&entry.path)
     };

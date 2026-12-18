@@ -1,7 +1,10 @@
 use std::cmp::Ordering;
 
 use dfe_core::{DirListing, DriveInfo, EntryInfo, EntryKind, Location};
-use dfe_vfs::{ArchiveVfs, LocalVfs, VfsProvider, home_path, is_archive_path, known_locations, list_drives};
+use dfe_vfs::{
+    ArchiveVfs, LocalVfs, RecycleVfs, VfsProvider, home_path, is_archive_path, is_recycle_path,
+    known_locations, list_drives,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
@@ -46,7 +49,9 @@ impl Tab {
 
     pub fn load(&mut self) -> Result<(), String> {
         let path = self.current_path().to_string();
-        let result = if is_archive_path(&path) {
+        let result = if is_recycle_path(&path) {
+            RecycleVfs.list(&path)
+        } else if is_archive_path(&path) {
             ArchiveVfs.list(&path)
         } else {
             LocalVfs.list(&path)

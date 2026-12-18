@@ -296,7 +296,11 @@ impl ExplorerApp {
                     .flex()
                     .flex_col()
                     .child(group_label("LOCATION"))
-                    .child(ui::meta_row_mono("Path", entry.path.clone())),
+                    .child(ui::meta_row_mono(
+                        "Path",
+                        dfe_vfs::recycle_original_path(&entry.path)
+                            .unwrap_or_else(|| entry.path.clone()),
+                    )),
             )
     }
 }

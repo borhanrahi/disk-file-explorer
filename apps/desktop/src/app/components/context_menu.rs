@@ -61,6 +61,9 @@ impl ExplorerApp {
             ContextAction::Cut => self.copy_selection(true, cx),
             ContextAction::Paste => self.paste(cx),
             ContextAction::Delete => self.delete_selected(cx),
+            ContextAction::Restore => self.restore_selection(cx),
+            ContextAction::Purge => self.purge_selection(cx),
+            ContextAction::EmptyRecycle => self.empty_recycle_now(cx),
             ContextAction::CopyPath => {
                 let path = self
                     .selected_entry()
@@ -187,6 +190,9 @@ impl ExplorerApp {
             ContextAction::Extract => self.extract_target(target, cx),
             ContextAction::Paste
             | ContextAction::NewFolder
+            | ContextAction::Restore
+            | ContextAction::Purge
+            | ContextAction::EmptyRecycle
             | ContextAction::Terminal
             | ContextAction::Refresh => {}
         }
@@ -253,7 +259,46 @@ impl ExplorerApp {
             .gap_0p5()
             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
 
-        if menu.has_target {
+        if menu.has_target && self.recycle_view() && menu.target.is_none() {
+            panel = panel
+                .child(self.context_item(
+                    "Restore",
+                    icons::ROTATE_CW,
+                    ContextAction::Restore,
+                    Some("enter"),
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Delete permanently",
+                    icons::TRASH_2,
+                    ContextAction::Purge,
+                    Some("Del"),
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.context_item(
+                    "Empty Recycle Bin",
+                    icons::TRASH_2,
+                    ContextAction::EmptyRecycle,
+                    None,
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.context_item(
+                    "Properties",
+                    icons::INFO,
+                    ContextAction::Properties,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Refresh",
+                    icons::ROTATE_CW,
+                    ContextAction::Refresh,
+                    Some("F5"),
+                    cx,
+                ));
+        } else if menu.has_target {
             let can_extract = if menu.target.is_some() {
                 menu.target
                     .as_deref()
@@ -356,6 +401,22 @@ impl ExplorerApp {
                     icons::FOLDER_SEARCH,
                     ContextAction::Reveal,
                     None,
+                    cx,
+                ));
+        } else if self.recycle_view() {
+            panel = panel
+                .child(self.context_item(
+                    "Empty Recycle Bin",
+                    icons::TRASH_2,
+                    ContextAction::EmptyRecycle,
+                    None,
+                    cx,
+                ))
+                .child(self.context_item(
+                    "Refresh",
+                    icons::ROTATE_CW,
+                    ContextAction::Refresh,
+                    Some("F5"),
                     cx,
                 ));
         } else {

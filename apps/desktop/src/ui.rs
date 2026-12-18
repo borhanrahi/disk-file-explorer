@@ -23,6 +23,7 @@ pub fn location_icon(id: &str) -> &'static [u8] {
         "pictures" => icons::IMAGE,
         "music" => icons::MUSIC,
         "videos" => icons::CLAPPERBOARD,
+        "recycle" => icons::TRASH_2,
         _ => icons::FOLDER,
     }
 }
