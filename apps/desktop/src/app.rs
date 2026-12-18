@@ -417,6 +417,10 @@ pub struct ExplorerApp {
     session_name: String,
     /// Only the launch window writes the session file.
     persist_session: bool,
+    /// The window's logical width, refreshed every render so toolbars can
+    /// collapse to fit narrow panes.
+    window_width: f32,
+    window_height: f32,
     /// Network computers discovered for the sidebar.
     network_hosts: Vec<dfe_vfs::NetworkHost>,
     network_task: Option<Task<()>>,
@@ -613,6 +617,8 @@ impl ExplorerApp {
             sessions_open: false,
             session_name: String::new(),
             persist_session: !start_given,
+            window_width: 1360.,
+            window_height: 820.,
             network_hosts: Vec::new(),
             network_task: None,
             remote_ask: None,
@@ -745,6 +751,32 @@ impl ExplorerApp {
     fn pane_mut(&mut self) -> &mut Pane {
         let index = self.active_pane.min(self.panes.len() - 1);
         &mut self.panes[index]
+    }
+
+    /// Sidebar width shrinks on narrow windows to leave the panes room.
+    pub(crate) fn sidebar_width(&self) -> f32 {
+        if self.window_width < 980. {
+            176.
+        } else {
+            theme::SIDEBAR_W
+        }
+    }
+
+    /// Roughly how wide one pane's content area is, for responsive toolbars.
+    pub(crate) fn pane_width(&self) -> f32 {
+        let chrome = self.sidebar_width() + 36.;
+        let count = self.panes.len().max(1) as f32;
+        ((self.window_width - chrome) / count).max(0.)
+    }
+
+    /// Narrow pane: drop button labels and extra toolbars.
+    pub(crate) fn compact_pane(&self) -> bool {
+        self.pane_width() < 660.
+    }
+
+    /// Very narrow pane: keep only the essentials on each row.
+    pub(crate) fn tight_pane(&self) -> bool {
+        self.pane_width() < 470.
     }
 
     fn tab(&self) -> &Tab {
@@ -1967,6 +1999,8 @@ impl ExplorerApp {
 
 impl Render for ExplorerApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.window_width = f32::from(window.bounds().size.width);
+        self.window_height = f32::from(window.bounds().size.height);
         // A notice is a toast: it fades in, holds, fades out, then clears itself.
         if self.notice.is_some() && self.notice_task.is_none() {
             let shown = self.notice.clone().unwrap_or_default();

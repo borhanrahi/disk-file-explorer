@@ -304,8 +304,8 @@ impl ExplorerApp {
             .child(
                 div()
                     .id("compare-panel")
-                    .w(px(680.))
-                    .h(px(560.))
+                    .w(px((self.window_width - 64.).min(680.)))
+                    .h(px((self.window_height - 96.).min(560.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
                     .border_color(rgba(theme::BORDER_STRONG))
@@ -349,6 +349,7 @@ impl ExplorerApp {
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.close_compare(cx)
                                     }))
+                                    .tooltip(ui::tooltip("Close compare"))
                                     .child(icons::icon(icons::X, 13., theme::MUTED)),
                             ),
                     )

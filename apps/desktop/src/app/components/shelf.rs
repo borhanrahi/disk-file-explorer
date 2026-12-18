@@ -217,7 +217,7 @@ impl ExplorerApp {
             .absolute()
             .right(px(16.))
             .bottom(px(72.))
-            .w(px(380.))
+            .w(px((self.window_width - 32.).min(380.)))
             .max_h(px(460.))
             .rounded(px(theme::RADIUS_XL))
             .border_1()

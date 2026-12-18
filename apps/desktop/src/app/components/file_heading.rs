@@ -65,8 +65,9 @@ impl ExplorerApp {
         let mut row = div()
             .flex_none()
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap_2()
+            .gap_1p5()
             .px_3()
             .pt_2()
             .pb_1();

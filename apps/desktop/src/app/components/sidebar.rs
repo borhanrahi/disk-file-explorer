@@ -99,15 +99,16 @@ impl ExplorerApp {
         action: NavAction,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let narrow = self.window_width < 980.;
         div()
             .id(("nav-pill", index))
             .h(px(34.))
             .w_full()
-            .px_3()
+            .when(narrow, |pill| pill.px_2().gap_1p5())
+            .when(!narrow, |pill| pill.px_3().gap_2())
             .rounded_full()
             .flex()
             .items_center()
-            .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
             .font_weight(FontWeight::MEDIUM)
@@ -136,7 +137,7 @@ impl ExplorerApp {
                 if active { theme::ACCENT } else { theme::SLATE },
             ))
             .child(div().flex_1().min_w_0().truncate().child(label))
-            .when_some(badge, |pill, badge| {
+            .when_some(badge.filter(|_| !narrow), |pill, badge| {
                 pill.child(
                     div()
                         .font_family(theme::MONO_FONT)
@@ -149,8 +150,9 @@ impl ExplorerApp {
 
     pub(crate) fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
         let current = self.current_path();
+        let width = self.sidebar_width();
         let column = div()
-            .w(px(theme::SIDEBAR_W))
+            .w(px(width))
             .flex_none()
             .h_full()
             .flex()

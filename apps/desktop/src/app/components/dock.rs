@@ -31,6 +31,7 @@ impl ExplorerApp {
         } else {
             self.paste_pill(cx)
         };
+        let compact = self.window_width < 980.;
 
         div()
             .flex_none()
@@ -40,7 +41,9 @@ impl ExplorerApp {
             .gap_3()
             .px_3()
             .pb_3()
-            .child(
+            .when(compact, |dock| dock.justify_center())
+            .when(!compact, |dock| {
+                dock.child(
                 div()
                     .rounded_full()
                     .bg(rgb(theme::POPOVER))
@@ -69,7 +72,8 @@ impl ExplorerApp {
                                 format_bytes(size)
                             )),
                     ),
-            )
+                )
+            })
             .child(
                 div()
                     .rounded_full()
@@ -86,6 +90,7 @@ impl ExplorerApp {
                             theme::FOLDER_PERIWINKLE,
                             theme::ON_FOLDER_PERIWINKLE,
                             self.page == AppPage::Explorer,
+                            "Explorer",
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.set_page(AppPage::Explorer, cx);
@@ -98,6 +103,7 @@ impl ExplorerApp {
                             theme::FOLDER_AMBER,
                             theme::ON_FOLDER_AMBER,
                             false,
+                            "Disk Analyzer",
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.open_disk_analyzer(cx);
@@ -110,6 +116,7 @@ impl ExplorerApp {
                             theme::FOLDER_PERIWINKLE,
                             theme::ON_FOLDER_PERIWINKLE,
                             self.page == AppPage::Storage,
+                            "Storage",
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.open_storage(cx);
@@ -122,6 +129,7 @@ impl ExplorerApp {
                             theme::FOLDER_ROSE,
                             theme::ON_FOLDER_ROSE,
                             self.page == AppPage::JunkCleaner,
+                            "Junk Cleaner",
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.open_junk_cleaner(cx);
@@ -134,6 +142,7 @@ impl ExplorerApp {
                             theme::FOLDER_ROSE,
                             theme::ON_FOLDER_ROSE,
                             false,
+                            "Media Engine",
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.open_quick_look(cx);
@@ -146,6 +155,7 @@ impl ExplorerApp {
                             theme::FOLDER_MINT,
                             theme::ON_FOLDER_MINT,
                             self.page == AppPage::Uninstaller,
+                            "Uninstaller",
                         )
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.open_uninstaller(cx);
@@ -273,18 +283,21 @@ impl ExplorerApp {
             .rounded_full()
             .bg(rgb(theme::POPOVER))
             .shadow_sm()
-            .px_4()
+            .when(self.window_width < 780., |pill| pill.px_2())
+            .when(self.window_width >= 780., |pill| pill.px_4())
             .py_2()
             .flex()
             .items_center()
             .gap_2()
             .child(icons::icon(icons::TERMINAL, 15., theme::ACCENT))
-            .child(
-                div()
-                    .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::MUTED))
-                    .child("IFileOperation"),
-            )
+            .when(self.window_width >= 780., |pill| {
+                pill.child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::MUTED))
+                        .child("IFileOperation"),
+                )
+            })
             .child(
                 div()
                     .id("dock-paste")
@@ -309,6 +322,7 @@ fn dock_button(
     background: u32,
     foreground: u32,
     active: bool,
+    tip: &'static str,
 ) -> Stateful<Div> {
     div()
         .id(id)
@@ -328,5 +342,6 @@ fn dock_button(
             button.hover(|style| style.opacity(0.9))
         })
         .active(|style| style.opacity(0.8))
+        .tooltip(ui::tooltip(tip))
         .child(icons::icon(icon, 18., foreground))
 }

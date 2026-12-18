@@ -2,14 +2,46 @@ use std::sync::Arc;
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
-    Div, ElementId, FontFeatures, FontWeight, InteractiveElement, ParentElement, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rgb,
-    rgba,
+    AnyView, App, AppContext, Context, Div, ElementId, FontFeatures, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, rgb, rgba,
 };
 
 use crate::icons;
 use crate::state::ViewMode;
 use crate::theme;
+
+/// A small hover card that names an icon-only control and its shortcut.
+pub struct Tooltip {
+    text: SharedString,
+}
+
+impl Render for Tooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(10.))
+            .py(px(6.))
+            .rounded(px(theme::RADIUS_SM))
+            .bg(rgb(theme::TEXT))
+            .text_color(rgb(0xffffff))
+            .text_size(px(theme::FONT_TINY))
+            .font_weight(FontWeight::MEDIUM)
+            .max_w(px(280.))
+            .whitespace_normal()
+            .child(self.text.clone())
+    }
+}
+
+/// Build the tooltip closure for `.tooltip(ui::tooltip(..))`.
+pub fn tooltip(
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let text = text.into();
+    move |_window, cx| {
+        let text = text.clone();
+        cx.new(|_| Tooltip { text }).into()
+    }
+}
 
 pub fn tnum() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".to_string(), 1)]))
@@ -180,10 +212,11 @@ pub fn nav_button(
     id: impl Into<ElementId>,
     data: &'static [u8],
     enabled: bool,
+    compact: bool,
 ) -> Stateful<Div> {
     div()
         .id(id)
-        .size(px(32.))
+        .size(px(if compact { 26. } else { 32. }))
         .rounded_full()
         .flex()
         .flex_none()
@@ -198,7 +231,7 @@ pub fn nav_button(
         })
         .child(icons::icon(
             data,
-            17.,
+            if compact { 15. } else { 17. },
             if enabled { theme::TEXT_SOFT } else { theme::FAINT },
         ))
 }

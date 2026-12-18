@@ -76,6 +76,7 @@ impl ExplorerApp {
                                         this.details_open = false;
                                         cx.notify();
                                     }))
+                                    .tooltip(ui::tooltip("Close details"))
                                     .child(icons::icon(icons::X, 12., theme::MUTED)),
                             ),
                     )
@@ -218,28 +219,28 @@ impl ExplorerApp {
                             .child(ui::kbd("space")),
                     )
                     .child(
-                        ui::icon_button("details-open", icons::EXTERNAL_LINK, false).on_click(
-                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        ui::icon_button("details-open", icons::EXTERNAL_LINK, false)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.open_entry(open_entry.clone(), cx);
-                            }),
-                        ),
+                            }))
+                            .tooltip(ui::tooltip("Open")),
                     )
                     .child(
-                        ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false).on_click(
-                            cx.listener({
+                        ui::icon_button("details-reveal", icons::FOLDER_SEARCH, false)
+                            .on_click(cx.listener({
                                 let target = reveal_target.clone();
                                 move |this, _: &ClickEvent, _, cx| {
                                     this.reveal_in_new_tab(target.clone(), cx);
                                 }
-                            }),
-                        ),
+                            }))
+                            .tooltip(ui::tooltip("Reveal in a new tab")),
                     )
                     .child(
-                        ui::icon_button("details-copy", icons::COPY, false).on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
+                        ui::icon_button("details-copy", icons::COPY, false)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.copy_path(path.clone(), cx);
-                            },
-                        )),
+                            }))
+                            .tooltip(ui::tooltip("Copy full path")),
                     ),
             )
             .when(entry.hidden || entry.readonly || entry.symlink, |panel| {

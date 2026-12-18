@@ -1,7 +1,8 @@
 //! Breadcrumb path bar, history controls and instant search.
 
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, Styled, div, prelude::*, px,
+    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled,
+    div, prelude::*, px,
     rgb, rgba,
 };
 
@@ -22,25 +23,34 @@ impl ExplorerApp {
             .and_then(|listing| listing.parent.as_ref())
             .is_some();
         let match_count = self.pane().visible.len();
+        let compact = self.compact_pane();
+        let tight = self.tight_pane();
+        let ultra = self.pane_width() < 400.;
 
         let mut bar = div()
             .h(px(theme::ADDRESS_BAR_H))
+            .min_w_0()
+            .overflow_hidden()
             .flex_none()
             .flex()
             .items_center()
             .gap_1()
-            .px_3()
+            .when(tight, |bar| bar.px_2())
+            .when(!tight, |bar| bar.px_3())
             .child(
-                ui::nav_button("nav-back", icons::ARROW_LEFT, can_back)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.back(cx))),
+                ui::nav_button("nav-back", icons::ARROW_LEFT, can_back, tight)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.back(cx)))
+                    .tooltip(ui::tooltip("Back · Alt Left")),
             )
             .child(
-                ui::nav_button("nav-forward", icons::ARROW_RIGHT, can_forward)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.forward(cx))),
+                ui::nav_button("nav-forward", icons::ARROW_RIGHT, can_forward, tight)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.forward(cx)))
+                    .tooltip(ui::tooltip("Forward · Alt Right")),
             )
             .child(
-                ui::nav_button("nav-up", icons::ARROW_UP, can_up)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.up(cx))),
+                ui::nav_button("nav-up", icons::ARROW_UP, can_up, tight)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.up(cx)))
+                    .tooltip(ui::tooltip("Up one folder · Alt Up")),
             );
 
         if self.pane().path_editing {
@@ -78,18 +88,55 @@ impl ExplorerApp {
                 .map(|location| location.path.clone());
             let at_home = home.map(|home| same_path(&path, &home)).unwrap_or(false);
             let segments = split_path(&path);
+            // Narrow panes show the last few crumbs instead of squeezing the
+            // whole path under the search box.
+            let max_segments = if ultra {
+                1
+            } else if tight {
+                2
+            } else if compact {
+                3
+            } else {
+                usize::MAX
+            };
+            let start = segments.len().saturating_sub(max_segments);
+            let crumb_label_w = if ultra {
+                88.
+            } else if tight {
+                110.
+            } else if compact {
+                150.
+            } else {
+                200.
+            };
             let mut crumbs = div()
                 .flex_1()
                 .min_w_0()
+                .overflow_hidden()
                 .h(px(theme::ADDRESS_FIELD_H))
                 .flex()
                 .items_center()
                 .gap_0p5()
                 .px_1();
 
-            for (position, (label, full)) in segments.iter().enumerate() {
+            if start > 0 {
+                crumbs = crumbs
+                    .child(
+                        div()
+                            .id("crumb-more")
+                            .flex_none()
+                            .px_1()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::FAINT))
+                            .tooltip(ui::tooltip(path.clone()))
+                            .child("…"),
+                    )
+                    .child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT));
+            }
+
+            for (position, (label, full)) in segments.iter().enumerate().skip(start) {
                 let last = position + 1 == segments.len();
-                if position > 0 {
+                if position > start {
                     crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT));
                 }
                 let leading_icon = if position == 0 {
@@ -146,7 +193,7 @@ impl ExplorerApp {
                                 },
                             ))
                         })
-                        .child(div().max_w(px(200.)).truncate().child(label.clone())),
+                        .child(div().max_w(px(crumb_label_w)).truncate().child(label.clone())),
                 );
             }
 
@@ -154,6 +201,7 @@ impl ExplorerApp {
                 div()
                     .id("crumb-edit")
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.begin_path_edit(cx))),
@@ -167,23 +215,34 @@ impl ExplorerApp {
         } else {
             rgb(theme::TEXT)
         };
-        let search_text = if self.pane().filter.is_empty() {
-            format!("Search in {}", self.tab().title)
-        } else {
+        let search_text = if !self.pane().filter.is_empty() {
             self.pane().filter.clone()
+        } else if tight {
+            "Search".to_string()
+        } else {
+            format!("Search in {}", self.tab().title)
+        };
+        let search_width = if ultra {
+            96.
+        } else if tight {
+            136.
+        } else if compact {
+            200.
+        } else {
+            280.
         };
         let filter_editing = self.pane().filter_editing;
         let filter_empty = self.pane().filter.is_empty();
         bar = bar.child(
             div()
                 .id("search-box")
-                .w(px(280.))
+                .w(px(search_width))
                 .h(px(theme::ADDRESS_FIELD_H))
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_3()
+                .px(px(if tight { 2. } else { 3. }))
                 .rounded_full()
                 .border_1()
                 .border_color(rgba(if filter_editing {

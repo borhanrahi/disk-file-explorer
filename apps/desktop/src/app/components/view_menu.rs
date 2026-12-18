@@ -8,7 +8,7 @@ use gpui::{
 use crate::app::ExplorerApp;
 use crate::icons;
 use crate::state::{GroupBy, ViewMode};
-use crate::theme;
+use crate::{theme, ui};
 
 #[derive(Clone, Copy)]
 enum ViewAction {
@@ -25,15 +25,35 @@ enum ViewAction {
 
 impl ExplorerApp {
     pub(crate) fn view_menu_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        // Narrow panes swap the five view buttons for this one control, which
+        // then carries the current view's icon so the mode stays readable.
+        let compact = self.compact_pane();
+        let icon = ui::view_icon(self.pane().view);
+        let view_label = self.pane().view.label();
         div()
             .id("view-menu-open")
-            .size(px(28.))
-            .rounded_full()
+            .flex_none()
+            .when(compact, |button| {
+                button
+                    .h(px(28.))
+                    .px_2()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .bg(rgb(theme::RAISED))
+                    .gap_1()
+                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+            })
+            .when(!compact, |button| {
+                button
+                    .size(px(28.))
+                    .rounded_full()
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+            })
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .hover(|style| style.bg(rgba(theme::HOVER)))
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                 let position = event.position();
@@ -41,6 +61,10 @@ impl ExplorerApp {
                 this.view_menu_open = !this.view_menu_open;
                 cx.notify();
             }))
+            .tooltip(ui::tooltip(format!(
+                "Views, grouping and panes · {view_label}"
+            )))
+            .when(compact, |button| button.child(icons::icon(icon, 14., theme::MUTED)))
             .child(icons::icon(icons::CHEVRON_DOWN, 13., theme::MUTED))
     }
 

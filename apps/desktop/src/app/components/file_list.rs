@@ -17,23 +17,31 @@ use crate::{theme, ui};
 
 impl ExplorerApp {
     pub(crate) fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
-        div()
+        // A narrow pane keeps the name and size columns and drops the two
+        // metadata columns rather than clipping them at the pane edge.
+        let full_meta = !self.tight_pane();
+        let mut header = div()
             .h(px(theme::HEADER_H))
             .flex_none()
+            .min_w_0()
+            .overflow_hidden()
             .flex()
             .items_center()
             .gap_2p5()
-            .px_4()
+            .px(px(if self.tight_pane() { 2. } else { 4. }))
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
             .text_size(px(theme::FONT_LABEL))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(theme::FAINT))
             .child(div().w(px(26.)).flex_none())
-            .child(self.sort_header("NAME", SortKey::Name, None, true, cx))
-            .child(self.sort_header("MODIFIED", SortKey::Modified, Some(COL_MODIFIED), false, cx))
-            .child(self.sort_header("TYPE", SortKey::Type, Some(COL_TYPE), false, cx))
-            .child(self.sort_header("SIZE", SortKey::Size, Some(COL_SIZE), false, cx))
+            .child(self.sort_header("NAME", SortKey::Name, None, true, cx));
+        if full_meta {
+            header = header
+                .child(self.sort_header("MODIFIED", SortKey::Modified, Some(COL_MODIFIED), false, cx))
+                .child(self.sort_header("TYPE", SortKey::Type, Some(COL_TYPE), false, cx));
+        }
+        header.child(self.sort_header("SIZE", SortKey::Size, Some(COL_SIZE), false, cx))
     }
 
     pub(crate) fn sort_header(
@@ -130,10 +138,11 @@ impl ExplorerApp {
         match view {
             ViewMode::Details => {
                 pane = pane.child(self.file_header(cx));
-                pane = pane.child(self.rows_list(tags, true, cx));
+                let full_meta = !self.tight_pane();
+                pane = pane.child(self.rows_list(tags, true, full_meta, cx));
             }
             ViewMode::List => {
-                pane = pane.child(self.rows_list(tags, false, cx));
+                pane = pane.child(self.rows_list(tags, false, false, cx));
             }
             ViewMode::Grid => {
                 pane = pane.child(self.card_grid(tags, 176., 136., false, cx));
@@ -153,6 +162,7 @@ impl ExplorerApp {
         &mut self,
         tags: HashMap<String, String>,
         details: bool,
+        full_meta: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let entries = self.pane().visible.clone();
@@ -175,7 +185,7 @@ impl ExplorerApp {
                         let clicked_path = entry.path.clone();
                         let opened = entry.clone();
                         let index = *index;
-                        file_row(&entry, row_index, is_selected, details, tag)
+                        file_row(&entry, row_index, is_selected, details, full_meta, tag)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 move |event: &MouseDownEvent, _window, cx| {
@@ -481,6 +491,8 @@ impl ExplorerApp {
             return self.empty_list_state(cx);
         }
         let weak = cx.weak_entity();
+        // About two columns stay visible in a narrow pane; deeper levels scroll.
+        let column_w = ((self.pane_width() - 8.) / 2.).clamp(150., 240.);
         let mut strip = div()
             .id("columns-scroll")
             .flex_1()
@@ -493,7 +505,7 @@ impl ExplorerApp {
         for (column_index, column) in columns.into_iter().enumerate() {
             let mut track = div()
                 .id(("column", column_index))
-                .w(px(240.))
+                .w(px(column_w))
                 .h_full()
                 .flex_none()
                 .flex()
@@ -659,13 +671,15 @@ fn file_row(
     row_index: usize,
     selected: bool,
     details: bool,
+    full_meta: bool,
     tag: Option<String>,
 ) -> Stateful<Div> {
     let mut row = div()
         .id(("row", row_index))
         .w_full()
+        .min_w_0()
         .h(px(theme::ROW_H))
-        .px_4()
+        .px(px(if full_meta { 16. } else { 8. }))
         .rounded(px(theme::RADIUS_MD))
         .flex_none()
         .flex()
@@ -717,25 +731,28 @@ fn file_row(
                 ),
         );
     if details {
+        if full_meta {
+            row = row
+                .child(
+                    div()
+                        .w(px(COL_MODIFIED))
+                        .flex_none()
+                        .text_size(px(theme::FONT_META))
+                        .font_features(ui::tnum())
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_date(entry.modified_ms)),
+                )
+                .child(
+                    div()
+                        .w(px(COL_TYPE))
+                        .flex_none()
+                        .truncate()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::MUTED))
+                        .child(ui::type_label(entry)),
+                );
+        }
         row = row
-            .child(
-                div()
-                    .w(px(COL_MODIFIED))
-                    .flex_none()
-                    .text_size(px(theme::FONT_META))
-                    .font_features(ui::tnum())
-                    .text_color(rgb(theme::MUTED))
-                    .child(format_date(entry.modified_ms)),
-            )
-            .child(
-                div()
-                    .w(px(COL_TYPE))
-                    .flex_none()
-                    .truncate()
-                    .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
-                    .child(ui::type_label(entry)),
-            )
             .child(
                 div()
                     .w(px(COL_SIZE))

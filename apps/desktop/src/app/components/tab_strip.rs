@@ -16,6 +16,10 @@ impl ExplorerApp {
     pub(crate) fn tab_strip(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = self.pane().active;
         let count = self.pane().tabs.len();
+        let window_width = self.window_width;
+        let narrow = window_width < 1040.;
+        let tiny = window_width < 860.;
+        let title_width = if window_width < 1120. { 104. } else { 160. };
         let mut row = div()
             .id("tab-strip")
             .h(px(theme::TAB_STRIP_H))
@@ -27,6 +31,8 @@ impl ExplorerApp {
             .px_3()
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
+            .min_w_0()
+            .overflow_hidden()
             .child(
                 div()
                     .flex()
@@ -43,18 +49,22 @@ impl ExplorerApp {
                             .justify_center()
                             .child(icons::icon(icons::FOLDER, 18., theme::ON_ACCENT)),
                     )
-                    .child(
-                        div()
-                            .font_family(theme::DISPLAY_FONT)
-                            .text_size(px(theme::FONT_HEADLINE))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(theme::TEXT))
-                            .child("Kestrel"),
-                    ),
+                    .when(window_width >= 1080., |brand| {
+                        brand.child(
+                            div()
+                                .font_family(theme::DISPLAY_FONT)
+                                .text_size(px(theme::FONT_HEADLINE))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child("Kestrel"),
+                        )
+                    }),
             );
 
         let mut tabs = div()
             .id("tab-row")
+            .min_w_0()
+            .overflow_hidden()
             .flex()
             .items_center()
             .gap_1()
@@ -74,6 +84,7 @@ impl ExplorerApp {
                 .map(|(_, draft)| draft.clone());
             let group: SharedString = format!("tab-{index}").into();
             let drag_title = title.clone();
+            let tab_tip = tab_data.current_path().to_string();
             let mut tab = div()
                 .id(("tab", index))
                 .group(group.clone())
@@ -104,6 +115,7 @@ impl ExplorerApp {
                     })
                 })
                 .active(|style| style.opacity(0.85))
+                .tooltip(ui::tooltip(tab_tip))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -154,13 +166,14 @@ impl ExplorerApp {
                 Some(draft) => tab
                     .child(
                         div()
-                            .max_w(px(160.))
+                            .max_w(px(title_width))
                             .truncate()
                             .text_color(rgb(theme::TEXT))
                             .child(draft),
                     )
                     .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT))),
-                None => tab.child(div().max_w(px(160.)).truncate().child(title)),
+                None => tab
+                    .child(div().max_w(px(title_width)).truncate().child(title)),
             };
 
             if count > 1 {
@@ -180,6 +193,7 @@ impl ExplorerApp {
                             cx.stop_propagation();
                             this.close_tab(index, cx);
                         }))
+                        .tooltip(ui::tooltip("Close tab"))
                         .child(icons::icon(icons::X, 11., theme::MUTED)),
                 );
             }
@@ -198,6 +212,7 @@ impl ExplorerApp {
                 .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
                 .active(|style| style.opacity(0.7))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_tab(cx)))
+                .tooltip(ui::tooltip("New tab · Ctrl T"))
                 .child(icons::icon(icons::PLUS, 14., theme::MUTED)),
         );
 
@@ -207,16 +222,19 @@ impl ExplorerApp {
 
         row = row
             .child(tabs)
-            .child(div().flex_1())
+            .child(div().flex_1().min_w_0())
             .child(
                 div()
                     .id("sessions-open")
                     .h(px(30.))
-                    .px_3()
+                    .when(narrow, |button| {
+                        button.w(px(30.)).px_0().justify_center()
+                    })
+                    .when(!narrow, |button| button.px_3().gap_1())
+                    .flex_none()
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .gap_1()
                     .border_1()
                     .border_color(rgba(theme::BORDER))
                     .bg(rgb(theme::RAISED))
@@ -228,23 +246,29 @@ impl ExplorerApp {
                         this.session_name.clear();
                         cx.notify();
                     }))
+                    .tooltip(ui::tooltip("Saved sessions · Ctrl Shift S"))
                     .child(icons::icon(icons::ARCHIVE, 13., theme::MUTED))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
-                            .child("Sessions"),
-                    ),
+                    .when(!narrow, |button| {
+                        button.child(
+                            div()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .child("Sessions"),
+                        )
+                    }),
             )
             .child(
                 div()
                     .id("palette-open")
                     .h(px(30.))
-                    .px_3()
+                    .when(tiny, |button| {
+                        button.w(px(30.)).px_0().justify_center()
+                    })
+                    .when(!tiny, |button| button.px_3().gap_1())
+                    .flex_none()
                     .rounded_full()
                     .flex()
                     .items_center()
-                    .gap_1()
                     .border_1()
                     .border_color(rgba(theme::BORDER))
                     .bg(rgb(theme::RAISED))
@@ -257,14 +281,18 @@ impl ExplorerApp {
                         this.palette_active = 0;
                         cx.notify();
                     }))
+                    .tooltip(ui::tooltip("Command palette · Ctrl K"))
                     .child(icons::icon(icons::COMMAND, 13., theme::ACCENT))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
-                            .child("Command"),
-                    )
-                    .child(ui::kbd("Ctrl K")),
+                    .when(!tiny, |button| {
+                        button
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .child("Command"),
+                            )
+                            .child(ui::kbd("Ctrl K"))
+                    }),
             )
             .on_mouse_move_all(move |event: &MouseMoveEvent, _phase, _hitbox, _window, cx| {
                 if event.pressed_button != Some(MouseButton::Left) {

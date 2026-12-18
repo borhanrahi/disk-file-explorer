@@ -171,7 +171,7 @@ impl ExplorerApp {
             .child(
                 div()
                     .id("remote-ask-panel")
-                    .w(px(460.))
+                    .w(px((self.window_width - 48.).min(460.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
                     .border_color(rgba(theme::BORDER_STRONG))
@@ -292,7 +292,7 @@ impl ExplorerApp {
             .child(
                 div()
                     .id("remote-connect-panel")
-                    .w(px(500.))
+                    .w(px((self.window_width - 48.).min(500.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
                     .border_color(rgba(theme::BORDER_STRONG))

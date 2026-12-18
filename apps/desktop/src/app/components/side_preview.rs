@@ -14,10 +14,26 @@ use crate::{theme, ui};
 const PREVIEW_W: f32 = 320.;
 
 impl ExplorerApp {
+    /// The preview keeps the list usable when the pane is narrow.
+    fn preview_width(&self) -> f32 {
+        let pane = self.pane_width();
+        if pane < 540. {
+            180.
+        } else if pane < 780. {
+            240.
+        } else {
+            PREVIEW_W
+        }
+    }
+}
+
+
+impl ExplorerApp {
     pub(crate) fn preview_pane(&mut self, cx: &mut Context<Self>) -> Div {
         let look = self.side_preview.clone();
+        let preview_width = self.preview_width();
         let mut pane = div()
-            .w(px(PREVIEW_W))
+            .w(px(preview_width))
             .flex_none()
             .h_full()
             .flex()
@@ -83,7 +99,7 @@ impl ExplorerApp {
                     &entry,
                     &look.body,
                     1.0,
-                    PREVIEW_W - 24.,
+                    preview_width - 24.,
                     420.,
                     "side-preview",
                 );

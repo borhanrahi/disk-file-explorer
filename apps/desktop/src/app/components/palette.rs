@@ -97,8 +97,8 @@ impl ExplorerApp {
         }
 
         let panel = div()
-            .w(px(600.))
-            .h(px(440.))
+            .w(px((self.window_width - 48.).min(600.)))
+            .h(px((self.window_height - 96.).min(440.)))
             .rounded(px(theme::RADIUS_XL))
             .border_1()
             .border_color(rgba(theme::BORDER_STRONG))
