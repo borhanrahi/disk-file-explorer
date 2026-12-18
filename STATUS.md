@@ -2,8 +2,9 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-18 - `cargo check --workspace`, the archive tests,
-`cargo build -p disk-file-explorer`, and a launch smoke test on Windows.
+Last verified: 2026-12-18 - `cargo check --workspace`, `cargo test --workspace`
+(146 passed, 1 ignored), `cargo build -p disk-file-explorer`, and launch smoke tests on
+Windows including dual-pane screenshots at 1040x720 and 900x640 and a hover-tooltip check.
 
 ## Shipping
 
@@ -49,6 +50,8 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Right-side preview pane | `components/side_preview.rs`, shared renderer in `quick_look.rs::preview_body_for` |
 | Colour tags | `settings.rs` (`tags`), `components/tags.rs` swatches, dots in `file_list.rs`, details row |
 | Shelf | `settings.rs` (`shelf`), `components/shelf.rs` panel, context menu / `Ctrl Shift A` |
+| Responsive shell | window-size helpers in `app.rs` (`sidebar_width`, `pane_width`, `compact_pane`, `tight_pane`), compact command bar and address bar, dense file rows, fitting columns/preview widths, compact tab strip and dock, modal sizes clamped to the window |
+| Hover tooltips | `ui::tooltip` / `ui::Tooltip` on icon controls (toolbar, navigation, tabs, dock, details, compare) with action names and shortcuts |
 
 ### Remote locations
 
@@ -275,6 +278,9 @@ From `_ref/file-manager` (see `UPGRADE_PLAN.md` sections 9-12 for the line-by-li
   context-menu swatches. Still open: sorting/grouping by tag, Windows `desktop.ini` tags.
 - **Shelf** - shipped: staging list from several folders, floating panel, context menu +
   `Ctrl Shift A`, kept across restarts.
+- **Responsive shell and tooltips** - shipped: window-width breakpoints shrink the sidebar,
+  command bar, address bar, tab strip, dock and modals; dual-pane works down to ~900 px wide;
+  icon-only controls carry hover tooltips with their names and shortcuts.
 - **Network shares, FTP, SFTP** - shipped: `NetServerEnum`/`NetShareEnum` hosts and shares with
   UNC browsing; own FTP client over TCP; SFTP over russh with key + password sign-in,
   `known_hosts` check and per-connection password prompts.
@@ -328,6 +334,12 @@ From `_ref/file-manager` (see `UPGRADE_PLAN.md` sections 9-12 for the line-by-li
 - Dashboard: drives, junk total, biggest apps and drive health load on launch.
 - Storage tools: drive cards open the drive, category shares add up, large/old lists and
   empty-folder removal.
+- Responsive shell: resize a dual-pane window from ~1440 down to ~900 wide and back; both
+  panes stay inside the window, toolbars collapse to icons, breadcrumbs show tail crumbs,
+  Miller columns keep about two columns in view, and modals (compare, sessions, palette,
+  connect) fit the window.
+- Tooltips: hover the toolbar, navigation, tab strip, dock and details icons; each shows its
+  name and shortcut, including Compare panes in the view menu.
 
 ## Architecture
 

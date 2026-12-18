@@ -790,7 +790,7 @@ Pairing: both users see the same six-digit code computed from the TLS session an
 
 ## 13. Rust upgrade plan: Nearby Send slice (Step 22)
 
-### Step 22 - Nearby Send (`crates/nearby` + settings page + Send menu)
+### Step 22 - Nearby Send (`crates/nearby` + settings page + Send menu) ⏳
 - New platform-free crate `crates/nearby`: `proto` (frames + types), `identity` (cert/key files, fingerprint, id, pairing code), `trust` (`trusted.json`), `tls` (rustls mutual TLS 1.3 with ALPN), `discovery` (mDNS advertise/browse via `mdns-sd`), `transfer` (send/receive/pair/speed over `quinn`, 4 parallel files, staging with a temporary suffix, BLAKE3 verify, resume offsets, safe-name mapping, symlink containment, final rename), `lib` (`Nearby::start(Config, listener)` owning a tokio runtime, visibility, max offers/connections).
 - App side: `Settings > Nearby Send` (on/off, visibility, paired devices with measured/estimated speed, Test speed, pair code dialog), "Send to device" context menu, accept/decline offer prompt (3-minute timeout, 4-offer cap), transfer progress in the dock pill, received files marked as downloaded on Windows, firewall note.
 - Tests: two-peer loopback suite modeled on `rf-nearby/tests/loopback.rs`; pure tests for item name sanitizing, frame limits, refusal reasons, target numbering, link containment.
@@ -804,7 +804,26 @@ These extend section 6. Apply the same rules: one feature per module in `crates/
 `apps/desktop/src/app/components`, pure logic in `crates/core` with tests, no blocking disk work
 on the UI thread.
 
-### Step 13 - Fast listing pipeline (highest impact)
+Status at a glance:
+
+| Step | Area | Status |
+| --- | --- | --- |
+| 13 | Fast listing pipeline | ⏳ planned |
+| 14 | Copy engine v2 | ⏳ planned |
+| 15 | Undo/redo history | ⏳ planned |
+| 16 | Bulk rename | ⏳ planned |
+| 17 | More views, grouping and preview pane | ✅ shipped (polish open) |
+| 18 | Tabs and panes | ✅ shipped (polish open) |
+| 19 | Tags, Shelf, remote locations | ✅ shipped (polish open) |
+| 20 | Folder sizes on demand, disk usage treemap refresh | ⏳ planned |
+| 21 | Shell integration | ⏳ planned |
+| 22 | Nearby Send | ⏳ planned |
+
+Shipped in this pass: responsive shell for narrow windows (compact toolbars, dense rows,
+clamped modals, fitting Miller columns and preview pane, compact dock/tab strip) and hover
+tooltips on icon controls.
+
+### Step 13 - Fast listing pipeline (highest impact) ⏳
 - `crates/vfs/src/local.rs`: replace `read_dir` + per-entry metadata with a Win32 `FindFirstFileExW`
   walk (`FindExInfoBasic`, `FIND_FIRST_EX_LARGE_FETCH`) returning name, kind, size, mtime,
   ctime, attributes and reparse tag in one call; keep a `std` fallback for non-Windows.
@@ -814,7 +833,7 @@ on the UI thread.
   and a resident-background option later.
 - Gate: opening a 100k-file folder feels instant; UI thread does no disk calls while navigating.
 
-### Step 14 - Copy engine v2 (`crates/vfs/src/transfer.rs` + new `fastcopy.rs`)
+### Step 14 - Copy engine v2 (`crates/vfs/src/transfer.rs` + new `fastcopy.rs`) ⏳
 - Disk-kind detection (NVMe/SATA SSD, HDD, USB stick, network) and `threads_for_kind` exactly as
   above; minimum across source and destination volumes; query each volume once.
 - `CopyFile2` per file (through the `windows` crate) with progress callback for byte progress,
@@ -825,40 +844,62 @@ on the UI thread.
 - Shell fallback for links, self-copy and failed files.
 - Fast Recycle Bin (one rename + `$R`/`$I` pair on NTFS) and parallel permanent delete.
 
-### Step 15 - Undo/redo history
+### Step 15 - Undo/redo history ⏳
 - Record inverse operations for rename, copy, move, Recycle Bin delete and bulk rename in a new
   `undo` module; `Ctrl+Z` / `Ctrl+Y`; restore from the `$R` path after our own recycle.
 
-### Step 16 - Bulk rename
+### Step 16 - Bulk rename ⏳
 - Pure computation and validation in `crates/core/src/rename.rs` (find/replace plain and regex,
   counter pattern, case, prefix/suffix, per-item errors), swap-safe two-phase plan with rollback.
 - `components/bulk_rename.rs` dialog with live preview and conflict highlighting; F2 on a
   multi-selection opens it.
 
-### Step 17 - More views, grouping and preview pane
-- `ViewMode` grows to Details, Grid, List, Columns (Miller), Photos (justified rows, month
-  headers, measured in fixed-height units); details multi-sort with Shift+click and auto column
-  widths; grouping by date/type/size/tags/property; per-folder layout memory in JSON.
-- Right-side preview pane using existing `quick_look` renderers; read content off the UI thread.
+### Step 17 - More views, grouping and preview pane ✅ shipped (polish open)
+- Done: `ViewMode` {Details, List, Grid, Columns (Miller), Photos} in `state.rs` and
+  `components/file_list.rs`; narrower panes get dense rows (Name + Size only) and Miller
+  columns sized to show about two columns; grouping by name/type/modified/size with group
+  rows; per-folder layout memory in `settings.json` (`FolderLayout`, `layout_key`).
+- Done: right-side preview pane (`components/side_preview.rs`) sharing
+  `quick_look.rs::preview_body_for`; width shrinks on narrow panes.
+- Done: responsive details/grid/photos/cards layout (cards reflow, filter chips wrap).
+- Open: details multi-sort with Shift+click and auto column widths; justified photo rows
+  with month headers; grouping by tag or property column; full off-UI-thread preview reads.
 
-### Step 18 - Tabs and panes
-- Tab drag to reorder and drag out into a new window (popup above other windows, snap bands);
-  pinned and named tabs; saved sessions and restore-last-session; dual pane per tab with
-  copy/move to other pane and folder compare (`Shift+F2`).
+### Step 18 - Tabs and panes ✅ shipped (polish open)
+- Done: drag a tab out into its own window (`components/tab_strip.rs` drag ghost +
+  `ExplorerApp::new_window`), pinned and named tabs with re-sorting, tab close-others/
+  duplicate menu.
+- Done: saved sessions (`settings.rs` `SavedSession`, `components/sessions.rs`), automatic
+  last-session save and restore on launch, named sessions.
+- Done: dual pane per window (`components/panes.rs`, `Pane` state in `state.rs`) with
+  pane compare (`compare_listings`, `components/panes.rs::compare_modal`) and reveal row in
+  pane; responsive dual pane down to ~900 px windows.
+- Done: compact tab strip (icon-only Sessions/Command, smaller tab titles, hidden brand) and
+  clamped modal sizes.
+- Open: drag-to-reorder / cross-window snap bands (drag-out is per tab, not docking);
+  copy/move to the other pane shortcut; split per tab (today panes are window-wide);
+  deep folder compare as a background job.
 
-### Step 19 - Tags, Shelf, remote locations
-- Colour tags in `<appdata>/tags.json`, Details column, sort/group, read Windows `desktop.ini`
-  tags.
-- Shelf staging list (`crates/core` pure list + pane) and context-menu add.
-- Network shares via WNet with a quick server probe; FTP via WinINet; SFTP via a Rust client
-  with agent key, `known_hosts` check and per-connection password; unified remote path layer.
+### Step 19 - Tags, Shelf, remote locations ✅ shipped (polish open)
+- Done: colour tags stored in `settings.json` (`tags`), context-menu swatches
+  (`components/tags.rs`), dots in every view and the Details row.
+- Done: Shelf staging list (`settings.rs` `shelf`, `components/shelf.rs`) with context-menu
+  add, `Ctrl Shift A`, reveal/remove/clear, kept across restarts.
+- Done: network shares via `NetServerEnum`/`NetShareEnum` (`crates/vfs/src/network.rs`) and
+  UNC browsing; FTP via own RFC 959 passive client (`crates/vfs/src/ftp.rs`); SFTP via
+  russh + russh-sftp with password and key auth, `known_hosts` check and unknown-key prompt
+  (`crates/vfs/src/sftp.rs`); unified remote layer (`crates/vfs/src/remote.rs`) and connect/
+  question modals (`components/remote.rs`).
+- Done: hover tooltips for icon-only remote/shell controls.
+- Open: sorting/grouping by tag and reading Windows `desktop.ini` tags; OpenSSH agent keys for
+  SFTP; WinINet/system proxy FTP; live validation against real FTP/SFTP/SMB hosts.
 
-### Step 20 - Folder sizes on demand, disk usage treemap refresh
+### Step 20 - Folder sizes on demand, disk usage treemap refresh ⏳
 - Port the round-robin below-normal-priority folder-size workers and persisted provisional cache.
 - Disk usage: struct-of-arrays tree, backwards-pass totals, logical + on-disk sizes, squarified
   recursive treemap, MFT path when elevated, duplicate tab.
 
-### Step 21 - Shell integration
+### Step 21 - Shell integration ⏳
 - Native `IContextMenu` on an STA thread, shown through a lazy "Show more options" submenu so the
   app's own menu opens instantly; Send to on its own thread.
 - Drag out with `CF_HDROP`/`IDataObject` and drag image; drop targets on tabs, sidebar pins and

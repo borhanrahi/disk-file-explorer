@@ -26,8 +26,8 @@ previews/playback for basically anything you throw at it.
 
 | Area | What it does | Status |
 | --- | --- | --- |
-| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here | ✅ shipped |
-| **Tabs, panes and views** | Tab drag-out into a window, pinned/named tabs, saved sessions (auto-restored plus named), dual pane + pane compare, Details/Grid/List/Columns/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf | ✅ shipped |
+| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here, hover tooltips on icon controls | ✅ shipped |
+| **Tabs, panes and views** | Tab drag-out into a window, pinned/named tabs, saved sessions (auto-restored plus named), dual pane + pane compare, responsive layout on narrow windows (compact toolbars, dense columns, fitting modals), Details/Grid/List/Columns/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf | ✅ shipped |
 | **Remote locations** | Network shares (hosts and shares discovered, UNC folders browsed), FTP and SFTP (browse, preview, open, new folder, rename, delete, upload, password and host-key prompts, remembered servers) | ✅ shipped |
 | **Files, next** (planned) | Undo/redo, bulk rename, folder sizes on demand, disk usage with a clickable treemap, full Explorer context menu with Send to, drag and drop with Explorer/desktop/browsers | ⏳ planned |
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
