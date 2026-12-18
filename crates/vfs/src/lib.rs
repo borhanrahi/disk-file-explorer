@@ -24,6 +24,7 @@ pub mod preview;
 pub mod quarantine;
 pub mod recycle;
 pub mod scan;
+pub mod settings;
 pub mod transfer;
 pub mod snapshot;
 pub mod startup;
