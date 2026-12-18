@@ -46,24 +46,28 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 
 | Feature | How the reference does it | Ours |
 | --- | --- | --- |
-| Inventory from registry | Both Uninstall keys (HKLM/HKCU, 32/64-bit views), plus per-user from every account (`programs/registry.rs`, `accounts.rs`) | ✅ both views, machine and user; other accounts ✗ |
+| Inventory from registry | Both Uninstall keys (HKLM/HKCU, 32/64-bit views), plus per-user from every account (`programs/registry.rs`, `accounts.rs`, `otherAccounts.js`) | ✅ both views, machine and user; other accounts ✗ (hive files read directly with one UAC prompt, never mounted, owner shown, removed through forced uninstall) |
 | Microsoft Store / AppX apps | PowerShell package inventory, package folders measured (`programs/store.rs`, `package_icons.rs`) | ✅ PowerShell package inventory, manifest display names, `Remove-AppxPackage` |
 | Chocolatey packages | `choco list` style inventory merged into the same model (`programs/chocolatey.rs`) | ✅ Chocolatey folder + `.nuspec` + registry scan |
-| Browser extensions | Chrome/Edge/Firefox extension manifests as removable entries (`programs/extensions.rs`) | ✗ |
+| Browser extensions | Chrome/Edge/Firefox extension manifests as removable entries (`programs/extensions.rs`, `browserExtensions.js`, `firefoxExtensions.js`) | ✗ |
 | Unregistered folders | "Program Files" folders nothing registered claims, offered as removable (`programs/unregistered.rs`) | ✅ `unregistered_apps` with executable probe |
 | Dedupe & merge | Same app from several sources merged into one row (`programs/collate.rs`) | ✅ `merge_duplicates` across registry, Store, Chocolatey and unregistered rows |
 | Measured sizes | Install folder walked and summed, cached on disk (`programs/sizes.rs`, `folder_sizes.rs`, `walk.rs`) | ✅ `measure_app_sizes` walks install folders and caches sizes on disk |
-| Versions / install dates | Normalized and displayed (`programs/versions.rs`, `dates.rs`) | ◐ version only |
-| Real icons | Extracted from exe/lnk/package (`programs/icons.rs`) | ✗ (letter badges) |
-| Running detection | Locks or processes show "running, close it first" (`programs/running.rs`) | ◐ uninstall command execution only |
+| Versions / install dates | Normalized and displayed (`programs/versions.rs`, `programs/dates.rs`, `installDates.js`) | ◐ version only; install dates ✗ |
+| Real icons | Extracted from exe/lnk/package/MSI (`programs/icons.rs`, `package_icons.rs`, `msiProductIcon.js`, `iconExtract.js`) | ✗ (letter badges) |
+| Running detection | Locks or processes show "running, close it first" (`programs/running.rs`, `runningPrograms.js`) | ◐ uninstall command execution only; locked-exe share check ✗ |
 | Protection rules | Windows components and other programs' folders are never offered (`programs/protection.rs`) | ✅ `crates/vfs/src/protection.rs` (`protected_reason`) |
 | Broken entries | Flagged, force-removable (`Broken` badge) | ✅ |
-| Uninstall execution | Vendor command, silent flags, answer the wizard, elevate when asked (740), **wait for it to finish** | ✅ runs command, waits, elevates |
-| Install monitoring | Record what an installer changed so a later uninstall removes exactly that (`InstallMonitorDialog`) | ✗ |
-| Leftover scan | Files, registry keys and scheduled tasks after uninstall, graded certain/likely/possible (`scan_leftovers`) | ◐ files + registry, confidence score; scheduled tasks ✗ |
-| Leftover review modal | Unticked by default for "possible", delete selected, quarantine | ◐ checked by default, delete through Quarantine |
-| Quarantine + undo | Batch folder with manifest; restore files and exported registry keys together (`quarantine.js`) | ✅ `crates/vfs/src/quarantine.rs`: batches with Restore and Delete, shown on the Uninstaller page; junk clean does not route through it yet |
-| Batch uninstall | Queue several, one review at the end (`BatchUninstallModal`) | ✅
+| Uninstall execution | Vendor command, silent flags, answer the wizard, elevate when asked (740), **wait for it to finish**, verify it actually removed and record history | ✅ runs command, waits, elevates; verify/record history ✗ |
+| Install monitoring | Record what an installer changed so a later uninstall removes exactly that (`InstallMonitorDialog`); traces export/import (`*.prunetraces`: header/fields validated, fresh ids, link by Add/Remove key then name, imported traces rated likely/possible) | ✗ |
+| Leftover scan | Files, registry keys and scheduled tasks after uninstall, graded certain/likely/possible (`scan_leftovers`; `registryLeftovers.js`, `scheduledTaskRemoval.js`) | ◐ files + registry, confidence score; scheduled tasks ✗, per-value registry leftovers ✗ |
+| Leftover review modal | Unticked by default for "possible", delete selected, quarantine | ◐ checked by default, delete through Quarantine; possible unticked ✗ |
+| Quarantine + undo | Batch folder with manifest; restore files and exported registry keys together (`quarantine.js`); retention and size caps (`quarantineRetention.js`, `quarantineSizeCap.js`) | ✅ `crates/vfs/src/quarantine.rs`: batches with Restore and Delete, shown on the Uninstaller page; junk clean does not route through it yet; retention/size caps ✗ |
+| Digital signatures | Each program's files checked by Windows (hash + certificate chain); unsigned badge, mismatch badge, Unsigned filter; signer shown in the uninstall dialog (`programSignatures.js`) | ✗ |
+| Hide programs from list | "Hide from list" removes a row, count and total, remembered across launches; "Show hidden (N)" restores with Hidden badge; never ticked by select-all (`programs.js`) | ✗ |
+| Uninstall history / summary | Local JSONL (`uninstall-history.jsonl`) records each uninstall and counts by kind; post-uninstall summary shows items removed, space freed, file/key/task counts and how to restore (`uninstallHistory.js`) | ✗ |
+| Windows optional features / updates | Optional features and installed updates listed, off/removed only after a restore point and a second confirmation when none can be made | ✗ |
+| Batch uninstall | Queue several, one review at the end (`BatchUninstallModal`), "Stop after this one" | ✅ |
 
 ### Disk Map / Disk Analyzer
 
@@ -72,17 +76,20 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | NTFS `$MFT` scan | Raw volume read, runlist, records, fixups (`ntfs/scanVolume.js`) | ✅ Rust `crates/vfs/src/mft.rs` |
 | Parallel / chunked IO | 4 MB sequential chunks; parsing in worker threads | ✅ 32 MB chunks, rayon parse, reader thread |
 | Logical **and** allocated size | `$DATA` real size and runlist allocation per file | ✅ real size from `$DATA`, allocated size from runlists (`ScanNode.allocated`) |
-| Alternate data streams / index allocation | Summed separately for honest totals | ✗ |
+| Alternate data streams / index allocation | Summed separately for honest totals (`$DATA` ADS + index allocation) | ✗ |
 | `$Bitmap` ground truth | Record 6 read to compare used space against the volume | ✅ `volume_used` from record 6 |
 | Extension records | `$ATTRIBUTE_LIST` split `$DATA` merged by base record | ✅ merged into the base record |
 | Hard links | Counted once per record, extra names reported | ◐ counted once (tree by record) |
-| Sparse/compressed | Flagged and reported | ✗ |
-| Exclusions | User's folders/extensions honored, omissions reported (`diskExclusions.js`) | ✗ |
-| Tree folding | Per-folder file cap + byte budget + size floor so a huge drive fits memory (`foldFiles.js`) | ◐ child cap 128 per folder |
+| Sparse/compressed | Flagged and reported (`scanVolume.js` size accounting) | ✗ |
+| Exclusions | User's folders/extensions honored, omissions reported (`diskExclusions.js`, `exclusionInput.js`) | ✗ |
+| Tree folding | Per-folder file cap + byte budget + size floor so a huge drive fits memory (`foldFiles.js`) | ◐ child cap 128 per folder; byte budget ✗ |
 | Live progress tree | Depth-limited partial tree while the walk runs (`liveTree.js`) | ✗ |
-| Saved scans / compare | Snapshot of a scan, later diffed (`HistoryView`, `compareScans.js`) | ✅ snapshot save + diff (folder sizes)
-| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view | ◐ in-card filter (`Ctrl F`), largest files, CSV export; JSON export ✗ | Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) | ✅ short-lived `--mft-helper` process hands the tree back through a JSON file; the window never restarts |
-| Treemap + sunburst | Frontend rendering | ✅ both
+| Saved scans / compare | Snapshot of a scan, later diffed (`HistoryView`, `compareScans.js`), last scan of each drive remembered, growth since last scan shown (`savedScans.js`) | ✅ manual snapshot save + diff (folder sizes); auto last-scan-per-drive growth summary ✗ |
+| Incremental index | Stored tree refreshed from the NTFS USN journal + watcher (`usn.js`, name index) | ✗ (full rescan; journal deltas not applied) |
+| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view (`topFiles.js`, `scanResults.js`) | ◐ in-card filter (`Ctrl F`), largest files, CSV export; JSON export ✗ |
+| Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) (`mftWorker.js`, `mftJob.js`) | ✅ short-lived `--mft-helper` process hands the tree back through a JSON file; the window never restarts |
+| Treemap + sunburst | Frontend rendering | ✅ both |
+| Richer visualizations | Progress animations, motion restraint, treemap drill-down | ◐ static treemap + sunburst; animated/drill-down polish open |
 
 ### Deep Clean (Junk Cleaner)
 
@@ -96,7 +103,13 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Safety guards | ~30 default protected paths, 24 h age guard, user exclusions added not replacing | ✅ 31 protected paths + user folders/roots + user exclusions; 24 h age guard omitted by request
 | Elevation | Elevated clean worker, per-job | ✅ `--clean-worker` helper per job, guards handed over in the job file
 | Progress | Job runner with per-rule progress and cancel | ✅ per-rule progress/current rule, cancel between rules
-| Recycle bin / free-space wipe | Separate actions | ✅ Recycle Bin row + `--clean-wipe` free-space wipe button
+| Recycle bin / free-space wipe | Separate actions; destination setting (Recycle Bin / Delete now) | ✅ Recycle Bin row + `--clean-wipe` free-space wipe button; delete-now mode ✗
+| Junk files scan | Pattern-list scan of leftover temp/cache/backup files by name (`junkPatterns.js`), editable patterns with refusals, 24 h age guard, grouped results, Quarantine batch, Stop mid-scan | ✗
+| Cookies to preserve | Scan real cookies and preserve named ones across cookie cleaning (`cookieDomains.js`) | ✗
+| Locked files on reboot | Schedule locked-file deletion for next restart (`MoveFileEx` delay-until-reboot) | ✗
+| Overwrite before delete (shred) | Settings-gated overwrite before deleting, with SSD caveat (`shredFile.js`, `shred.js`) | ✗
+| Scheduled clean | Windows Task Scheduler task for current user, limited, one fixed CLI command, real state read back, removed when off (`scheduledCleanTask.js`) | ✗
+| Custom clean rules UI | UI to add custom locations and import BleachBit XML | ◐ library APIs only (`add_custom_location`, `import_bleachbit_into_user_rules`)
 
 ### Startup
 
@@ -110,6 +123,8 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Store startup tasks | ✅ | ✅
 | Enable/disable | `StartupApproved` registry writes, Task Manager compatible | ✅ same writes
 | Read-only entries | Note where to switch them instead | ✅ note instead of a dead toggle
+| Icons, status and running state | Entry icons and running badge (`startupIcons.js`, `startupDetails.js`) | ✗ (text rows only)
+| Remove N invalid / disabled | One click removes invalid or disabled Run values and Startup-folder shortcuts as one Quarantine batch with Undo (`startupActions.js`) | ◐ per-entry delete; batch "remove disabled" ✗
 
 ### Drive health
 
@@ -118,17 +133,27 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Disk identity/health | `Get-PhysicalDisk` unelevated | ✅ `Get-PhysicalDisk` unelevated: model, media/bus type, size and the Windows health verdict |
 | Wear, temperature, power-on hours | `Get-StorageReliabilityCounter` elevated | ✅ `Read as administrator` runs a short-lived `--health-helper <out.json>` helper with one UAC prompt; counters stay null when a drive does not report them and the window stays on the card |
 | NVMe SMART log | Direct log page read unelevated | ✅ log page 0x02 read directly (`CreateFileW` access 0 + `DeviceIoControl` 0x002D1400): wear, temperature, power-on hours, available spare, power cycles, unsafe shutdowns, media errors and the critical-warning flag; SMART wins over Windows numbers, and life remaining comes only from a real wear reading |
+| System health score | Composite drive health score shown as a coloured ring on the Dashboard | ◐ drive-health card with fields; composite ring/score ✗ |
 
 ### Cross-cutting
 
 | Feature | Reference | Ours |
 | --- | --- | --- |
-| Snapshot cache (stale-while-revalidate) | Yes, atomic JSON snapshots | ✅ any stored index serves at once, refreshed behind the view, 10 min drive window |
-| Live tree during scan | Yes | ✗ |
-| Quarantine (undo removals) | Yes | ✅ batches with Restore and Delete |
-| Duplicates | Yes | ✅ three passes (size, 64 KB head hash, full hash up to 64 MB) + Recycle Bin delete |
-| i18n (40 languages) | Yes | ✗ English only |
-| Dashboard | Yes | ✅ default launch page: drives, junk total, biggest apps, drive health |
+| Snapshot cache (stale-while-revalidate) | Yes, atomic JSON snapshots (`staleWhileRevalidate.js`, `snapshotStore.js`) | ✅ any stored index serves at once, refreshed behind the view, 10 min drive window; atomic temp+rename writes and generic SWR helper ✗ |
+| Live tree during scan | Yes (`liveTree.js`) | ✗ |
+| Quarantine (undo removals) | Yes (`quarantine.js`, retention + size caps) | ✅ batches with Restore and Delete; junk-clean and duplicate routing + retention/size caps ✗ |
+| Duplicates | Yes (three passes, keep strategy, Quarantine) | ✅ three passes (size, 64 KB head hash, full hash up to 64 MB) + Recycle Bin delete; Quarantine-backed delete ✗ |
+| Low disk warning | Fixed drives, 5/10/15% thresholds, skip <8 GB volumes, never warn above 100 GB free, tray notification (`lowDisk.js`) | ✗ |
+| Start with Windows / tray | Start minimized to tray, tray quick clean, background low-disk watch (`startWithWindows.js`, `trayManager.js`) | ✗ |
+| Update check | Opt-in GitHub release check once a day; one-click and auto install (`updateCheck.js`) | ✗ |
+| Windows tools | Dashboard launcher for fixed list of Windows repair/settings tools, elevated repair commands (`windowsTools.js`, `routes/windowsTools.js`) | ✗ |
+| Size units | Setting for 1024 KB/MB/GB, IEC KiB/MiB/GiB, or 1000-based, applied everywhere (`sizeUnits.js`) | ✗ |
+| Restore point / backup manager | Optional restore point before remove; registry exports and removed scheduled-task definitions kept with restore (`restorePoint.js`, `backups.js`, `routes/backups.js`) | ◐ registry export inside Quarantine; restore-point and separate backup manager ✗ |
+| Hunter (window → program) | Draggable crosshair identifies the program owning a window via `WindowFromPoint`/`GetWindowThreadProcessId`, no polling/hooks (`hunter.js`, `hunterMatch.js`) | ✗ |
+| Uninstall history / lifetime total | Local history log and summary; dashboard lifetime freed total (`uninstallHistory.js`, `stats.js`) | ✗ |
+| Command line | `prune-cli programs` list and `clean --preset` (`prune-cli`, `cli.js`) | ✗ |
+| i18n (40 languages) | Yes, 40 installer/app languages (`locales/`) | ✗ English only |
+| Dashboard | Yes: drive bar, biggest apps, leftovers, health, recommended clean (`dashboard`) | ✅ default launch page: drives, junk total, biggest apps, drive health; leftover count/health score/recommended-clean card ✗ |
 
 ---
 
@@ -239,40 +264,71 @@ Each step is one commit slice, newest first only as a suggestion. Rust guideline
 borrow before cloning (`&str` over `String` in helpers), explicit error types (`thiserror` in vfs,
 `Result` over silent `false`), bounded data structures, and tests next to the logic.
 
-### Step 1 - Uninstaller inventory completeness ✅ mostly
+### Step 1 - Uninstaller inventory completeness ◐ partial
 - ✅ Store apps (PowerShell package inventory + manifest names), Chocolatey packages,
   unregistered "Program Files" folders, merge duplicates across sources.
 - ✅ `apps.rs` keeps registry, Store, Chocolatey, unregistered and merge helpers together.
-- Still open: browser extensions, per-user entries from other accounts, split into smaller files.
+- Still open: browser extensions (Chrome/Edge/Firefox extension manifests as removable entries;
+  Prune `programs/extensions.rs`, `browserExtensions.js`, `firefoxExtensions.js`).
+- Still open: per-user programs from other accounts (read each user's registry hive files
+  directly with one administrator prompt, never mount them, show the owner and remove through
+  forced uninstall; Prune `programs/accounts.rs`, `otherAccounts.js`).
+- Still open: split `apps.rs` into smaller files (`registry.rs`, `store.rs`, `chocolatey.rs`,
+  `extensions.rs`, `unregistered.rs`, `collate.rs`) following Prune's module map in 8.3.
 
-### Step 2 - Measured sizes, running detection, protection ✅ mostly
+### Step 2 - Measured sizes, running detection, protection ◐ partial
 - ✅ `crates/vfs/src/folder_cache.rs`: folder-size cache.
 - ✅ `crates/vfs/src/protection.rs`: Windows components stay protected; measurement excludes them.
 - ✅ Measured install-folder sizes cached on disk (`measure_app_sizes`), shown in rows.
-- Still open: `running.rs` locked-exe share check.
+- Still open: `running.rs` locked-exe share check and process match (`programs/running.rs`,
+  `runningPrograms.js`), so a running app shows "running, close it first" before uninstall.
 
 ### Step 3 - Icons and metadata ◐ partial
-- Versions from the registry ship.
-- Still open: real icons from exe/lnk, install dates.
+- ✅ Versions from the registry ship.
+- Still open: real icons extracted from exe/lnk/MSI/Store packages (`programs/icons.rs`,
+  `package_icons.rs`, `iconExtract.js`, `iconSource.js`, `msiProductIcon.js`).
+- Still open: install dates (`programs/dates.rs`, `installDates.js`).
+- Optional: "Properties" opens Windows' own file Properties sheet for a program executable
+  (`fileProperties.js`).
 
-### Step 4 - Install monitoring
+### Step 4 - Install monitoring ⏳ not started
 - Start a monitor before launching an installer: record file/registry changes to a journal file;
-  a later uninstall removes exactly that.
+  a later uninstall removes exactly that (Prune `installMonitor.js`, `installSnapshot.js`,
+  `installTraceFile.js`, `installTraces.js`).
+- Install traces: export one or all to a single `*.prunetraces` file (JSON with format, version,
+  date, app version), import with size cap, header and field validation, unknown fields dropped,
+  paths kept as data, fresh ids, duplicates skipped; imported traces link to programs by
+  Add/Remove key then name, and are rated likely/possible (not certain) on uninstall.
 
 ### Step 5 - Leftover scan hardening ◐ partial
-- ✅ Confidence grading ships.
-- Still open: scheduled tasks, per-value registry leftovers, unticked-by-default for "possible".
+- ✅ Confidence grading, files + registry leftovers, holder-named failed rows and elevated
+  retry ship.
+- Still open: scheduled tasks scan and removal (Prune `scheduledTaskRemoval.js`, restored from
+  the backup manager in 8.12).
+- Still open: per-value registry leftovers and shared path caches (`registryLeftovers.js`,
+  `registryLeftovers.machine.test.js`).
+- Still open: unticked-by-default for "possible" leftovers (Prune `leftoverModes.js`), and
+  user leftover exclusions (`leftoverExclusions.js`).
 
 ### Step 6 - Quarantine and undo ✅ mostly
 - ✅ `crates/vfs/src/quarantine.rs`: batch dir + manifest, rename of files, registry export
   before delete, Restore and Delete on the Uninstaller page.
-- Still open: junk clean also routing through Quarantine, retention and size caps.
+- Still open: Junk Cleaner also routing through Quarantine (Prune routes Deep Clean, Junk files
+  and Startup batch removals through it).
+- Still open: retention and size caps (`quarantineLimits.js`, `quarantineRetention.js`,
+  `quarantineSizeCap.js`) with purge and stat reporting.
 
 ### Step 7 - Disk Map completion ◐ mostly
 - ✅ Allocated sizes from runlists, `$Bitmap` used-space cross-check, extension records,
   snapshot save/diff, in-card filter, CSV export.
-- Still open: alternate streams, exclusions honored and reported, byte-budget folding,
-  live progress tree, JSON export.
+- Still open: alternate data streams and index allocation summed separately for honest totals.
+- Still open: sparse/compressed flags and reporting.
+- Still open: exclusions honored by the scanner and reported as omitted (`diskExclusions.js`,
+  `exclusionInput.js`).
+- Still open: byte-budget tree folding (`foldFiles.js`) beyond the 128-child cap.
+- Still open: live progress tree during long walks (`liveTree.js`).
+- Still open: JSON export; USN-journal refresh for the analyzer's stored tree (the reference's
+  name-index USN path is Step 23; analyzer-side delta application is not scheduled yet).
 
 ### Step 8 - Deep Clean rule engine ✅
 - `crates/vfs/src/clean/` with a serde-free rule model (or add serde - already in workspace),
@@ -281,12 +337,16 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
 - Rule data file; guards module (protected paths, age guard, user exclusions).
 - Elevated worker process for the clean job, NDJSON results.
 - Junk Cleaner page reads rules, scans, shows sizes, cleans selected.
+- Follow-ups tracked in 8.12: rule count 129/44 vs 47/6, junk-files pattern scan, cookies to
+  preserve, delete-locked-on-reboot, delete-now mode, shred, custom-rules UI, scheduled clean.
 
 ### Step 9 - Startup completion ✅
 - ✅ Policy Run key, scheduled tasks, automatic services, Store startup tasks.
 - ✅ Toggle through `StartupApproved`; read-only entries get a note.
+- Open polish (8.12): entry icons/running state, "Remove N invalid/disabled" batch through
+  Quarantine with undo.
 
-### Step 10 - Drive health
+### Step 10 - Drive health ✅
 - ✅ `Get-PhysicalDisk` identity + Windows health verdict (no elevation).
 - ✅ Elevated reliability counters (wear, temperature, hours) through a short-lived
   `--health-helper` process, with honest nulls.
@@ -294,16 +354,25 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
 - ✅ Card fields: life-remaining bar, wear/temperature/hours badges, SMART/Windows source
   label, critical Warning badge, available spare, power cycles, unsafe shutdowns and
   media errors.
+- Optional follow-up (8.12): composite drive health score ring on the Dashboard.
 
 ### Step 11 - Snapshot/SWR caching ◐ partial
 - ✅ Folder-size cache on disk (`folder_cache.rs`), scan index serve-first with refresh.
-- Still open: atomic temp+rename cache writes, generic `stale_while_revalidate` helper.
+- Still open: atomic temp+rename writes for every cache file; today the scan index is written
+  directly (Prune `snapshotStore.js`).
+- Still open: generic `stale_while_revalidate` helper (`staleWhileRevalidate.js`) shared by
+  folder sizes, snapshots, decorations and the name index instead of one-off caching.
+- Still open: persisted provisional folder-size values shown immediately and re-measured on
+  request (Prune model in **8.10** items 3-4).
 
 ### Step 12 - Duplicates and dashboard ✅
 - ✅ Duplicates: three passes (size, 64 KB head hash, full hash), grouped in Storage tools,
   extra copies to the Recycle Bin.
 - ✅ Dashboard is the default launch page: drives, junk total, biggest apps, drive health.
-- Still open: quarantine-backed duplicate delete.
+- Still open: quarantine-backed duplicate delete (keep one copy, send the rest through
+  Quarantine so they can be restored; Prune `quarantine.js`, `duplicateGroups.js`).
+- Optional dashboard extras (8.12): leftover count row, composite health ring, lifetime freed
+  total, one-click recommended clean.
 
 ### Porting rules
 - One feature per module; free helpers move with their module (`AGENTS.md`).
@@ -559,6 +628,39 @@ wastes (not what it occupies), and which copy survives (`KEEP` strategies, oldes
 - Step 11 gets 8.2 and 8.10 items 3, 4.
 - Step 12 gets 8.9 (three-pass duplicates, keep strategy).
 
+### 8.12 Second-pass Prune feature candidates (checked 2026-12-18)
+
+Open gaps found while re-checking `_ref/disk-analyzer` are tracked in the section 6 steps
+above (Steps 1-7, 11-12). The remaining features in the reference are new candidates, not yet
+represented by a numbered step; suggested slice is **Step 36** (Prune extras), priority in the
+last column.
+
+| Feature | How Prune does it (reference files) | Priority / slice |
+| --- | --- | --- |
+| Junk files pattern scan | Pattern list (`*.tmp`, `*.temp`, `~*.*`, `*.~*`, `*.chk` in `FOUND.000`, `*.old`, `*.gid`, `*.dmp`, `thumbs.db`; `*.bak`/`*.log` off) editable in Settings with Reset; refusals for catch-all/program/library/desktop.ini patterns; streamed grouped results; 24 h age + protected/program/file exclusions; Stop mid-scan; Quarantine batch with Undo (`lib/junkPatterns.js`, `lib/junkScan.js`, `lib/cleanerActions/deepscan.js`) | Medium — Step 36 |
+| Scheduled clean | One Windows Task Scheduler task `\Prune\Scheduled clean` for the current user, limited token, interactive, fixed CLI `clean --preset recommended --report`; XML escaped; state read back from Task Scheduler; removed when switched off (`services/scheduledCleanTask.js`, `routes/scheduledClean.js`, `services/scheduleRunner.js`) | Medium — Step 36 |
+| Low disk warning | Fixed drives only; 5/10/15% threshold setting; volumes under 8 GB ignored; never warn above 100 GB free; checks every few minutes via `fs.statfs` (`services/lowDisk.js`, `services/lowDiskWatch.js`, `lib/lowDiskChoices.js`) | Medium — Step 36 |
+| Start with Windows / tray | Start minimised to tray; tray quick clean; low-disk notifications (`services/startWithWindows.js`, `lib/trayManager.js`) | Medium — Step 36 |
+| Restore point | Optional System Restore point before uninstall or Windows optional-features/updates removal; if none can be made, second confirm (`services/restorePoint.js`) | Medium — Step 36 |
+| Backup manager | Registry exports made before uninstall and definitions of removed scheduled tasks stored separately with restore/delete (`services/backups.js`, `routes/backups.js`, `services/preUninstall.js`, `services/scheduledTaskRemoval.js`) | Medium — Step 36 |
+| Digital signatures | Windows signature verification per program file; Unsigned / Mismatch badge and filter; signer in the uninstall dialog (`services/programSignatures.js`, `routes/programs.signatures`) | Medium — Step 36 |
+| Hide programs from list | Persisted hidden set; hidden rows leave count and total; "Show hidden (N)" with Hidden badge + Unhide; excluded from Select all (`routes/programs.js`) | Low — Step 36 |
+| Windows optional features & installed updates | Listed as removable entries; off/remove only after restore point; second confirm when none can be created (`services/windowsComponents.js`) | Medium — Step 36 |
+| Delete locked files on reboot | Off by default; failed deletions scheduled with `MoveFileEx` delay-until-reboot (`services/leftoverModes.js`, `QuarantineOutcome` holder names) | Medium — Step 36 |
+| Delete-now / Recycle Bin / overwrite mode | Settings choice of Quarantine / Recycle Bin / delete now, plus settings-gated overwrite before delete with SSD caveat (`lib/shredFile.js`, `routes/shred.js`, `services/recycleBin.js`) | Low/Medium — Step 36 |
+| Cookies to preserve | Scan real cookies, preserve named domains across cookie cleaning (`lib/cleanerActions/cookieDomains.js`) | Low — Step 36 |
+| Uninstall history + summary | Local JSONL history (`uninstall-history.jsonl`) records each uninstall and items by kind; post-uninstall summary shows counts, freed space and restore pointer; dashboard lifetime freed total (`routes/uninstallHistory.js`, `lib/stats.js`) | Medium — Step 36 |
+| Windows tools launcher | Fixed list of Windows repair/management tools and repair commands with shields; tools only this PC has; repair commands open elevated console (`services/windowsTools.js`, `routes/windowsTools.js`) | Low — Step 36 |
+| Size units | Settings choice: 1024 KB/MB/GB (default), IEC KiB/MiB/GiB, or 1000-based; applied to every screen, tooltip and CLI (`lib/sizeUnits.js`) | Low — Step 36 |
+| Hunter (window → program) | Draggable crosshair, one `WindowFromPoint`/`GetAncestor`/`GetWindowThreadProcessId` PowerShell lookup, no polling or hooks; maps process to installed program (`services/hunter.js`, `hunterMatch.js`) | Low — Step 36 |
+| Explorer context menu (opt-in) | Per-user HKCU verbs for "Shred with Prune" and "Find in Prune (uninstall)"; strict fixed command validation (`services/explorerMenu.js`, `explorerMenuCaptions.js`) | Medium — Step 36 (with Step 21) |
+| Command line | `prune-cli programs` list and `clean --preset` report (`prune-cli`, `routes/cli.js`) | Low — Step 36 |
+| Update check | Opt-in GitHub Releases check once a day (User-Agent only); one-click/auto install (`services/updateCheck.js`) | Low — Step 36 |
+| Startup polish | Entry icons/status/running badge; "Remove N disabled" Quarantine batch with undo (`startupIcons.js`, `startupActions.js`) | Low — Steps 9, 36 |
+| System health score | Composite drive-health ring on the Dashboard (`dashboard` health ring) | Low — Step 10 |
+| Install trace export/import | `.prunetraces` JSON single/export-all/import with validation, dedupe, fresh ids, link by key/name (`services/installMonitor.js`, `installTraces.js`, `installTraceFile.js`) | Medium — Step 4 |
+| Report a bug | Local diagnostics + prefilled issue report (`services/bugReport.js`, `routes/bugReport.js`) | Low — later |
+
 ---
 
 ## 9. The file-manager reference: what it is and how it is built
@@ -786,6 +888,37 @@ Pairing: both users see the same six-digit code computed from the TLS session an
 4. Tests: loopback transfer test (`rf-nearby/tests/loopback.rs` is the model - two peers on localhost, send a file and a folder, verify bytes and BLAKE3, resume after cancel, pairing code match/mismatch, refusal reasons, sanitized names, symlink containment), plus pure proto/serialize and name-sanitizing tests in `crates/core`.
 5. Interop: if we want our app to talk to its devices, implement its protocol 1 exactly (service type, ALPN, frames, refusal strings). Otherwise keep our own service type and version.
 
+### 11.4 Second-pass feature inventory (file-manager reference, checked 2026-12-18)
+
+Features in `_ref/file-manager` not yet in our slice plan (§11.2 covered the first pass). Paths
+are relative to `_ref/file-manager`. Priority tags: **High** = big parity or speed win,
+**Medium** = clear feature value, **Later** = experimental / ecosystem / out of core scope.
+Each maps to a new step in §14.
+
+| Area | What the reference has | Reference files | Priority / step |
+| --- | --- | --- | --- |
+| Search | **Name index + quick search**: per-volume struct-of-arrays index (parent id, name id, attrs; names stored once UTF-8), built in parallel below-normal priority or from one sequential NTFS `$MFT` read when elevated; persisted; USN journal refresh at start + recursive watcher; search on background priority matching each distinct name once; Quick Search window (`Alt+Space`) over apps/files/folders, browser bookmarks, Windows settings pages; recency + learned picks; calculator answers; Enter open / Ctrl+Enter reveal / Shift+Enter preview; global hotkey works while resident | `rf-win/src/nameindex.rs`, `indexer.rs`, `mft.rs`, `usn.rs`; `rf-app/src/quick_search.rs`, `calc.rs`, `search_kinds.rs`, `quick_search.rs` (`--quick-search`), `picker.rs` | **High** — Step 23 |
+| Preview / media | **Extended preview viewers + DirectLook helper process**: separate process for Space preview so heavy video never weighs on the file manager; viewers for archive, CSV/table, email, hex, info card, markdown/pdf/video/font/RTL markdown/text selection/zoom/compare/document/image; layout rules in `previewpane.rs`; thumbnail disk cache and LRU memory cache | `rf-app/src/look/` (`app.rs`, `viewer.rs`, `viewers/*`, `window.rs`), `preview.rs`, `preview_dock.rs`, `preview_wide.rs`, `rf-core/src/previewpane.rs`, `rf-win/src/thumb_disk.rs`, `rf-app/src/image_cache.rs` | **High** — Step 26 |
+| Archives | **Archive editing + creation**: add/delete/rename inside ZIP, 7z and tar; create ZIP, 7z and tar.zst; password-protected ZIP/7z/RAR read; ISO read-only; own `rarchive` engine; archive dialog and view | `rf-archive/src/` (`lib.rs`, `edit.rs`, `zipwrite.rs`, `own.rs`, `rar.rs`, `iso.rs`, `volume.rs`, `convert.rs`); `rf-app/src/archive_dialog.rs`, `archive_view.rs` | **High** — Step 27 |
+| Properties | **Properties window + Windows property columns**: own sheet with General (name/type/opens with/size/size on disk/contents/times/attributes incl. advanced, Unblock, drive usage), Shortcut, Compatibility, Security (ACL/owner), Details (version/media), Digital signatures, Sharing, Customize, Hashes; details header menu + "More columns" chooser (search, common + all viewable system properties, localized names), up to 8 property columns, sort/group by property with background reads and cancel | `rf-app/src/properties_view.rs`, `prop_chooser.rs`, `rf-core/src/propcols.rs`, `rf-win/src/propcols.rs`, `props.rs` | **High** — Step 28 |
+| Background / startup | **Resident background mode + tray + fast start + launch prefetch**: keep running after last window closes (tray icon, quit from tray), `--background` at sign-in, hotkey works while no window is open, single-instance handover, keep-running setting, launch read-ahead for a folder handed to the running app, CPU-drawn first window while GPU device creation finishes, remember device creation time per machine, update splash | `rf-app/src/background.rs`, `fast_start.rs`, `launch_prefetch.rs`, `settings.rs` (background), `tray` host in `rf-win`; `docs/design/tray-host.md` | **High** — Step 33 |
+| Navigation | **Folder tree + bookmarks bar + address commands + quick commands/aliases**: lazy folder-only sidebar tree with expanded-node disk following, follow-open-folder, error rows, off by default; bookmarks bar with folders and Netscape HTML import/export; address bar commands (`cmd`, `powershell`, `wt`, `code .` after path lookup fails, opt-out); quick commands, aliases, quick jump, suggestions; folder history | `rf-core/src/navtree.rs`, `rf-app/src/sidebar_tree.rs`, `docs/design/folder-tree.md`; `bookmarks.rs`, `bookmarks_bar.rs`; `address_cmd.rs`, `aliases.rs`, `quick_commands.rs`, `quick_jump.rs`, `suggest.rs`, `folder_history.rs`, `hd_history.rs` | **High/Medium** — Step 31 |
+| Organizer | **Rules-based organizer**: conditions on name, extension, kind, size, age; actions move, move into a folder built from template variables (`name`, `ext`, `kind`, `year`, `month`, `day`), rename template, or Recycle Bin; preview every step before Apply; undoable; no permanent delete or overwrite; auto-run off by default | `rf-core/src/organize/` (`rule.rs`, `plan.rs`, `safety.rs`, `store.rs`, `summary.rs`); `rf-app/src/organizer/` (`editor.rs`, `preview.rs`, `page.rs`, `auto.rs`) | **Medium** — Step 24 |
+| Convert | **Convert menu**: pictures (JPEG, PNG, WebP, AVIF, GIF, ICO, JPEG XL, SVG, RAW in), sound (MP3, AAC, FLAC, WAV, AIFF, OGG, Opus in), video (MP4, audio-only, animated GIF, frame as picture), documents (Markdown/HTML/TXT→PDF/DOCX, pictures→PDF, PDF pages→pictures), tables (CSV, TSV, XLSX, ODS, JSON, HTML, Markdown), archives (→ZIP/7z/tar.zst); writes next to original and never overwrites; middle-click format ring; Shift+click options/defaults; per-file helper processes with timeout/cancel/cleanup; CLI | `rf-convert/src/` (`lib.rs`, `audio.rs`, `video.rs`, `doc.rs`, `table.rs`, `pdf.rs`, `text.rs`, `mp3.rs`, `picture_more.rs`); `rf-app/src/convert_*.rs`, `convert_ring.rs`, `convert_defaults.rs`, `convert_cli.rs` | **Medium** — Step 25 |
+| Inspectors | **Hash panel, file diff, log viewer, Git status column + built-in Git**: hash panel with progress/copy/compare; text/hex file compare; log viewer; Git branch/ahead-behind in status bar with Pull/Push/Sync/Fetch and branch switch/create running in Status Center; file age and selection duration | `rf-app/src/hash_panel.rs`, `logfile.rs`; `rf-core/src/filediff.rs`, `look/viewers/compare.rs`; `git_ui.rs`, `rf-win/src/git.rs`; `folder_view/file_age.rs`, `folder_view/sel_duration.rs` | **Medium** — Step 29 |
+| Rename | **In-place multi-rename with tokens**: F2 on several items edits the leading name and mirrors every edit live; right-click inserts number (view position), today's date, created/modified date tokens at the cursor; swap-safe plan, undoable | `rf-app/src/multi_rename.rs`, `rf-core/src/rename.rs` (`apply_edit`, tokens) | **Medium** — Step 30 |
+| Appearance / workspace | **Theme folders + icon themes + theme market + toolbar layout + keymap editor + benchmark**: `theme.toml` dark/light palette keys and folder/file icon overrides, Freedesktop icon packs, verified theme market downloads, theme folders; drag-arranged toolbar buttons/separators and name/icon/both modes; record-a-shortcut keymap editor with reset, applied without restart; built-in speed test/benchmark page; HyperGlass blurred glass backdrop | `rf-app/src/themes.rs`, `themes_market.rs`, `icon_theme.rs`, `theme.rs`, `docs/themes.md`, `docs/design/icon-themes.md`; `toolbar_layout.rs`; `keymap_editor.rs`; `bench.rs`, `bench_view.rs`; `glass.rs`, `glass_watch.rs`, `design.rs` | **Medium** — Step 32 |
+| Views polish | **Details multi-column sort, auto column widths, justified Photos rows with month headers, grouping by tag/property** (extends Steps 17/28) | `folder_view/auto_cols.rs`, `folder_view/photos.rs`, `folder_view/prop_cols.rs`, `folder_view/sort_ext.rs`, `rf-core/src/propcols.rs` | **Medium** — Steps 17, 28 |
+| Open-with rules | Per-extension program groups; first program opens on double-click, all listed first under "Open with"; order editable; app-only defaults (does not change Windows defaults) | `rf-app/src/open_rules_page.rs`, `rf-core/src/openrules.rs`, `rf-win/src/openwith.rs` | **Medium** — Step 31 |
+| Default file manager | Optional default file manager: folders, `Win+E`, This PC and Recycle Bin open in app; Open/Save/Select folder dialog replacement with per-app pinned start folder; `/select,` and `shell:` paths; restore on uninstall | `rf-win/src/default_fm.rs`, `dialog_reg.rs`, `dialogs.rs`, `shell.rs`, `shellfolder.rs`, `handover.rs` | **Medium** — Step 21 / 35 |
+| i18n | **49 locales** following system display language or explicit choice; Turkish/English source, JSON locale files; RTL name/text rendering | `rf-app/src/i18n.rs`, `i18n_en.rs`, `locales/`, `rtl.rs`, `tr.rs` | **Low** — Step 34 |
+| Ecosystem (experimental) | **Window switcher** (`Alt+Tab` cards with live thumbnails, chord/grid layout, shell keyboard hook), **screen snip** (`Win+Shift+S`, notice with OCR text), **Dock/Start/taskbar/desktop shell** (three glass islands, Start panel, HyperSearch, control centre, tray strip, notifications, wallpaper/icons desktop, taskbar hide, guard), **jump lists**, **HyperIsland** (volume/brightness/song/USB/tray updates) and Dock widgets (calendar/weather), **add-ons store** (HyperDownload download manager, HyperTask, inalterm), control centre Wi-Fi/Bluetooth/power/media/brightness per monitor, HyperMouse, update splash, taskbar progress | `rf-app/src/dock/`, `shell/`, `snip/`, `addons*.rs`, `downloads_view.rs`, `update_splash.rs`, `hyperdownload` (external); `rf-win/src/dock/`, `switcher/`, `winkey/`, `trayhost/`, `taskbar_*.rs`, `jumplists/`, `weather.rs`, `ocr.rs`; `docs/design/*.md`, `docs/jumplists.md`, `docs/switcher.md` | **Later** — Step 35 |
+
+Reference docs not yet mined for a slice: `docs/design/desktop.md`, `dock.md`, `shell-host.md`,
+`shell-keys.md`, `shell-gaps.md`, `taskbar-hide.md`, `tray-host.md`, `switcher.md`, `snip.md`,
+`recycle-bin.md`, `tab-terminal-button.md`, `windows-file-explorer-theme.md`, plus
+`docs/jumplists.md`, `docs/shell-startup.md` and `docs/themes.md`.
+
 ---
 
 ## 13. Rust upgrade plan: Nearby Send slice (Step 22)
@@ -818,6 +951,7 @@ Status at a glance:
 | 20 | Folder sizes on demand, disk usage treemap refresh | ⏳ planned |
 | 21 | Shell integration | ⏳ planned |
 | 22 | Nearby Send | ✅ shipped |
+| 23-36 | Second-pass reference slices (name index, organizer, convert, viewers, archive editing, properties, inspectors, navigation, theming, background, i18n, Prune extras, ecosystem) | see §14 |
 
 Shipped in this pass: responsive shell for narrow windows (compact toolbars, dense rows,
 clamped modals, fitting Miller columns and preview pane, compact dock/tab strip) and hover
@@ -904,6 +1038,9 @@ tooltips on icon controls.
   app's own menu opens instantly; Send to on its own thread.
 - Drag out with `CF_HDROP`/`IDataObject` and drag image; drop targets on tabs, sidebar pins and
   folder rows; `IDropTarget` for files coming in from Explorer and other apps.
+- Default file manager handoff: optional registration for folders, `Win+E`, This PC and Recycle
+  Bin (Prune/file-manager `default_fm.rs`), `/select,` and `shell:` path parsing, and restore on
+  uninstall.
 
 ### Porting rules for the file-manager reference
 - Pure logic goes in `crates/core` with unit tests (rename plan, treemap, sort keys, preview
@@ -915,3 +1052,176 @@ delegates compile.
   and errors named per item.
 - Keep `_ref/file-manager` only for reading; do not copy code verbatim - MIT permits it, but port
   the idea to our types and tests.
+
+---
+
+## 14. Rust upgrade plan: second-pass reference slices (Steps 23-36)
+
+The slices below follow §11.4 (file-manager reference, second pass) and §8.12 (Prune extras).
+They use the same rules and gates as §12: pure logic in `crates/core` with tests, Win32 work in
+`crates/vfs` behind traits, no disk work on the UI thread, small modules registered in
+`components/mod.rs`.
+
+### Step 23 - Name index and quick search ⏳ (High)
+- `crates/vfs/src/nameindex.rs`: per-volume struct-of-arrays index (parent id, name id,
+  attributes; ~9 bytes/entry plus UTF-8 names stored once); build on worker threads below normal
+  priority or from one sequential NTFS `$MFT` read when elevated (reuse `mft.rs`); persist to the
+  cache dir with atomic writes; refresh from the USN journal at start (no admin) and a recursive
+  watcher while running.
+- `crates/core/src/nameindex.rs`: pure query matching each distinct name once, recency and
+  learned-pick ordering, `calc`-style arithmetic answers, search kinds (apps, files/folders,
+  bookmarks, Windows settings pages).
+- `components/quick_search.rs`: floating quick-search window (default `Alt+Space`) over other
+  apps; web search fallback; Enter open, Ctrl+Enter reveal, Shift+Enter preview; global hotkey
+  works while background resident (Step 33).
+- Gate: 3.6M entries searchable under ~0.5 s off the UI thread; index survives restarts; USN
+  refresh reflects additions/deletions; keyboard only.
+
+### Step 24 - Rules-based file organizer ⏳ (Medium)
+- Pure model `crates/core/src/organize/`: conditions on name, extension, kind
+  (image/video/audio/document/archive/program/other), size and age; actions move, move into a
+  folder built from a template (`name`, `ext`, `kind`, `year`, `month`, `day`), rename by
+  template, or Recycle Bin; safety checks (no permanent delete, no overwrite, path containment,
+  reserved names, invalid templates); dry-run plan + summary.
+- `crates/vfs/src/organize.rs`: execute the plan and record the inverse in the Step 15 undo
+  history; collision handling; optional watcher auto-run is off by default.
+- `components/organizer.rs`: rule editor and preview showing every step before Apply; rules
+  persisted in settings; tests for plan/safety and undo.
+- Gate: preview matches applied changes; undo restores all moves/renames; conflicts refused;
+  auto-run off by default.
+
+### Step 25 - Convert menu ⏳ (Medium)
+- New platform-free crate `crates/convert` (or `crates/vfs/src/convert/`): target detection per
+  selection; families from §11.4 - pictures (JPEG, PNG, WebP, AVIF, GIF, ICO, JPEG XL, SVG, RAW
+  in), audio (MP3, AAC, FLAC, WAV, AIFF, OGG, Opus in), video (MP4, audio-only, animated GIF,
+  frame as picture), documents (Markdown/HTML/TXT→PDF/DOCX, pictures→PDF, PDF pages→pictures),
+  tables (CSV/TSV/XLSX/ODS/JSON/HTML/Markdown), archives (→ZIP/7z/tar.zst); always write a new
+  numbered file next to the original and never overwrite.
+- Worker: one helper process per file (`--convert-helper <kind> ...`) with timeout, cancel kills
+  the helper and removes the partial file; progress lines on stdout; crash-safe.
+- UI: right-click Convert submenu, middle-click format ring, Shift+click options remembered as
+  defaults, Status Center/dock progress; CLI `--convert <files> --to <fmt>`.
+- Gate: per-family fixtures convert round-trip; no overwrite; cancel/timeout removes partial
+  output; UI never blocks.
+
+### Step 26 - Extended preview viewers and media engine ⏳ (High)
+- Extend `quick_look.rs` / `preview.rs` viewers: archive contents, CSV/table, email (.eml), hex,
+  info card, RTL Markdown, text selection/zoom, image zoom/pan, compare two files, documents;
+  PDF page control already ships; font already ships.
+- DirectLook-style helper process (`--look-helper`) for heavy previews and media playback so a
+  video never stalls the file manager: hardware-decoded audio/video playback, waveform scrubber,
+  PiP, first frame for videos, cover art, lyrics; helper failure/timeout shows a note.
+- Preview pane: bottom dock position with splitter rules (pure layout in
+  `crates/core/src/previewpane.rs`), content loads fully off the UI thread; LRU memory cache +
+  on-disk thumbnail cache (JPEG/QOI) for repeat opens; cancelled loads on navigation.
+- Gate: Space preview content ready in the reference range; helper isolated; bottom/right pane
+  position persisted; navigating cancels in-flight loads.
+
+### Step 27 - Archive editing and creation ⏳ (High)
+- Extend `crates/vfs/src/archive.rs`: create ZIP/7z/tar.zst; add, delete and rename entries
+  inside ZIP/7z/tar; read password-protected ZIP/7z/RAR where the libraries support it; ISO
+  stays read-only; write to a temporary archive then swap so a failure leaves the original
+  intact; sanitised entry names and path-traversal rejection; background jobs with progress and
+  cancel.
+- UI: context menu Add to archive / New archive / Extract here (exists), drop-to-add, archive
+  dialog for creation options.
+- Gate: round-trip tests for zip/7z/tar.zst create/edit; traversal rejected; failed write leaves
+  original untouched; password archive fixture.
+
+### Step 28 - Properties window and Windows property columns ⏳ (High)
+- `components/properties.rs` window with tabs like the reference: General (name, type,
+  opens-with, location, size, size on disk, contents, times, attributes incl. archive/indexing/
+  compression/encryption, Unblock, drive file system/usage), Shortcut (.lnk target/args/icon),
+  Compatibility, Security (ACL/owner), Details (version resource, media properties), Digital
+  signatures, Sharing, Customize; background reads per tab.
+- `crates/vfs/src/propcols.rs` + Windows property reader: Details header context menu to toggle
+  fixed/property columns; "More columns" chooser with search over common + all viewable Windows
+  system properties (localized display names); up to 8 property columns; persisted widths; sort
+  and group by property with background read + cancel, numeric/date/natural comparison, missing
+  values last.
+- Gate: 5,000-file property read stays off the UI thread and cancels on navigation; columns
+  persist; sort/group tables covered by pure tests.
+
+### Step 29 - Hash panel, file diff, log viewer, Git column ⏳ (Medium)
+- `crates/vfs/src/hash.rs`: MD5/SHA-1/SHA-256/BLAKE3 with byte progress and cancel, compare two
+  files/hashes; `components/hash_panel.rs`.
+- Diff: text line diff + hex diff (`crates/core/src/diff.rs`), compare two selected files in the
+  preview pane; log viewer with tail/follow/wrap (`components/log_view.rs`).
+- Git: `crates/vfs/src/git.rs` (CLI off the UI thread preferred): branch/ahead/behind in the
+  status bar, Pull/Push/Sync/Fetch, branch switch/create shown in dock/status progress; Git
+  status column in details; file age and selection duration.
+- Gate: hashing cancels cleanly; diff fixtures; git operations reported in background with clear
+  errors when git is absent.
+
+### Step 30 - Multi-rename tokens ⏳ (Medium)
+- Extend Step 16: F2 on multi-selection opens an in-place rename editor that mirrors every edit
+  across the selection from start/end (`crates/core/src/rename.rs::apply_edit`); right-click
+  inserts tokens at the cursor (view-position number, today's date, created/modified date);
+  swap-safe two-phase plan and undo; setting keeps the bulk-rename dialog path.
+- Gate: token/edit unit tests; collision/swap rollback; undo restores every name.
+
+### Step 31 - Folder tree, bookmarks bar, quick commands, aliases, address commands ⏳ (Medium)
+- `crates/core/src/navtree.rs`: lazy folder-only tree model with expanded-state disk following,
+  follow-open-folder, hidden/system filtering, spinner/error rows; `components/sidebar_tree.rs`
+  off by default, toggled from sidebar right-click/settings.
+- Bookmarks bar (bookmarks JSON) with folders and Netscape HTML import/export; quick commands,
+  aliases, quick jump/suggestions, folder history; address bar commands (`cmd`, `powershell`,
+  `wt`, `code .`) after path lookup fails, opt-out setting, never elevates.
+- Open-with rules page: per-extension program groups with reorder; first program opens on
+  double-click and all stand first in "Open with" (app-only defaults; Windows defaults untouched).
+- Gate: lazy listing off the UI thread; tree state persists; command parsing tests; no arbitrary
+  execution from completions.
+
+### Step 32 - Theming, icon themes, toolbar layout, keymap editor, speed test ⏳ (Medium)
+- Theme folders: `theme.toml` light/dark palette keys + folder/file icon overrides, Freedesktop
+  icon pack resolution; verified theme-market download; optional Explorer-like look and
+  HyperGlass blurred backdrop.
+- Toolbar layout editor: reorder buttons/separators/gap, per-button name/icon/both, persisted.
+- Keymap editor: capture chord, rebind command, reset defaults, applied live without restart.
+- Built-in speed-test page: 100k-folder open, copy throughput, search latency measured in-app.
+- Gate: unknown theme keys ignored; capture never triggers old action; shortcuts rebind live.
+
+### Step 33 - Background resident mode, tray, fast start, update check ⏳ (High)
+- Keep running in background after the last window closes (tray icon, Quit from tray),
+  start-with-Windows minimized, settings toggle default on like the reference; quick search and
+  hotkey work with no window open.
+- Single-instance handover with launch read-ahead for a folder handed to the running app
+  (`--background`, folder line prefetch) and fast start (CPU first frame while the GPU device
+  finishes when measured device setup >= 60 ms, remembered per machine).
+- Opt-in update check (User-Agent only, once a day), one-click/auto install, "What's new"
+  splash/notice; no network without opt-in.
+- Gate: closing last window keeps the process only when enabled; second launch focuses/hands
+  the folder fast; clean quit; update flow opt-in.
+
+### Step 34 - Localization (i18n) ⏳ (Low)
+- Rust message catalog + locale JSON files, system language detection or explicit setting,
+  plural handling, RTL text rendering; English source first, community locales added
+  progressively; compile-time/static check for missing keys.
+- Gate: new components have no hard-coded strings; missing key falls back to English; locale
+  switch applies without restart.
+
+### Step 35 - Optional ecosystem / shell experiments ⏳ (Later)
+- Research bucket, off unless explicitly enabled: window switcher (`Alt+Tab` cards with live
+  thumbnails), screen snip + OCR notice, taskbar/Dock/desktop shell mode with guard and restore,
+  tray host, jump lists, HyperIsland and Dock widgets (volume/brightness/media/USB, calendar,
+  weather), add-ons store (download manager, task manager, terminal), control centre toggles
+  (Wi-Fi, Bluetooth, power, media, per-monitor brightness via DDC/CI), taskbar progress,
+  HyperMouse/cursor blur.
+- Each item is standalone and experimental; reference docs are listed in §11.4; keep out of
+  default build paths and restore Windows' shell on uninstall.
+
+### Step 36 - Prune second-pass extras ⏳ (Medium)
+- From §8.12, prioritize practical parity:
+  - Digital signature verification + Unsigned/Mismatch badge/filter + signer in the uninstall
+    dialog.
+  - Hidden programs (`Hidden` badge, show hidden, excluded from count/total/select-all).
+  - Uninstall history JSONL + post-uninstall summary + dashboard lifetime freed total.
+  - Windows optional features + installed updates (restore point + second confirm when none).
+  - Junk-files pattern scan, cookies to preserve, delete locked files on reboot, delete-now /
+    overwrite/shred mode and Recycle Bin settings.
+  - Scheduled clean Task Scheduler task + tray quick clean + start with Windows + low-disk
+    warning + update check + CLI (`programs`, `clean --preset`) + Windows tools launcher + size
+    units + Hunter + backup manager (registry/task backups with restore) + restore point +
+    opt-in Explorer context menu + startup icons/status/"Remove disabled" + system health score.
+- Gate: opt-in where the reference is opt-in (delete mode, overwrite, scheduled task, shell
+  menu, update check), guard/validation tests, Quarantine undo where applicable.

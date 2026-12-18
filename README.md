@@ -13,7 +13,7 @@
   <em>100% Rust. GPU-rendered with GPUI-CE. Coming for Windows Explorer's whole job.</em>
 </p>
 
----
+***
 
 ## Why
 
@@ -24,26 +24,34 @@ previews/playback for basically anything you throw at it.
 
 ## What's in the box
 
-| Area | What it does | Status |
-| --- | --- | --- |
-| **Explorer shell** | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here, hover tooltips on icon controls | ✅ shipped |
-| **Tabs, panes and views** | Tab drag-out into a window, pinned/named tabs, saved sessions (auto-restored plus named), dual pane + pane compare, responsive layout on narrow windows (compact toolbars, dense columns, fitting modals), Details/Grid/List/Columns/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf | ✅ shipped |
-| **Remote locations** | Network shares (hosts and shares discovered, UNC folders browsed), FTP and SFTP (browse, preview, open, new folder, rename, delete, upload, password and host-key prompts, remembered servers) | ✅ shipped |
-| **Files, next** (planned) | Undo/redo, bulk rename, folder sizes on demand, disk usage with a clickable treemap, full Explorer context menu with Send to, drag and drop with Explorer/desktop/browsers | ⏳ planned |
-| **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
-| **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
-| **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters) | ✅ shipping |
-| **Deep uninstaller** | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager with On/Off, game libraries (Steam/Epic/GOG), leftover scanner with confidence scoring, and Quarantine with Restore/Delete | ✅ shipping |
-| **Quick look** | Spacebar previews for images, Markdown, text or code (first 64 KB with syntax colours), PDF pages (arrow keys turn pages), fonts, and audio/video cover art or first frame, plus type, size, modified time and path; playback comes with the media engine | ✅ shipping |
-| **Archive VFS** | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.iso` like folders | ✅ shipped |
-| **Media engine** | Universal audio/video playback with hardware decoding, waveform scrubber, PiP | ⏳ planned |
-| **Windows shell integration** | Native context menus, drag & drop, `IFileOperation`, undo history, properties | ⏳ planned |
-| **Nearby Send** | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux) | ✅ shipped |
+| Area                                  | What it does                                                                                                                                                                                                                                                                                                                         | Status                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| **Explorer shell**                    | Tabs, breadcrumbs, history, sortable virtualized list, grid with image thumbnails, search, command palette, details inspector, drives with live capacity, rename, new folder/file, multi-select, Recycle Bin, copy/cut/paste with background progress, quick look, right-click menu, terminal here, hover tooltips on icon controls  | ✅ shipped                                     |
+| **Tabs, panes and views**             | Tab drag-out into a window, pinned/named tabs, saved sessions (auto-restored plus named), dual pane + pane compare, responsive layout on narrow windows (compact toolbars, dense columns, fitting modals), Details/Grid/List/Columns/Photos views, grouping, per-folder layout memory, right-side preview pane, colour tags, Shelf   | ✅ shipped                                     |
+| **Remote locations**                  | Network shares (hosts and shares discovered, UNC folders browsed), FTP and SFTP (browse, preview, open, new folder, rename, delete, upload, password and host-key prompts, remembered servers)                                                                                                                                       | ✅ shipped                                     |
+| **Files, next** (planned)             | Fast Win32 folder listing and streamed batches, disk-aware `CopyFile2` engine with resume/verify and fast Recycle Bin, undo/redo, bulk rename (with in-place tokens), folder sizes on demand, disk usage treemap, full Explorer context menu with Send to, drag and drop with Explorer/desktop/browsers, set as default file manager | ⏳ planned                                     |
+| **Junk Cleaner**                      | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection                                                                                                                 | ✅ shipping                                    |
+| **Disk analyzer**                     | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index                                                                                                                                                                                                    | 🚧 in progress                                |
+| **Storage tools**                     | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART unelevated, admin helper for counters)                                                                                                                                                                              | ✅ shipping                                    |
+| **Deep uninstaller**                  | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager with On/Off, game libraries (Steam/Epic/GOG), leftover scanner with confidence scoring, and Quarantine with Restore/Delete               | ✅ shipping                                    |
+| **Quick look**                        | Spacebar previews for images, Markdown, text or code (first 64 KB with syntax colours), PDF pages (arrow keys turn pages), fonts, and audio/video cover art or first frame, plus type, size, modified time and path; playback and extended viewers come with the media engine                                                        | ✅ shipping                                    |
+| **Archive VFS**                       | Browse and extract `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`, `.iso` like folders; create ZIP/7z/tar.zst and edit inside archives planned                                                                                                                                                                                      | ✅ browse/extract shipped; create/edit planned |
+| **Media engine**                      | Universal audio/video playback with hardware decoding, waveform scrubber, PiP, DirectLook-style helper process, extended preview viewers (archive, CSV, email, hex, info, RTL Markdown, zoom/compare, documents), bottom preview position, thumbnail cache                                                                           | ⏳ planned                                     |
+| **Search** (planned)                  | Name index over drives (MFT build when elevated, USN journal + watcher refresh) and `Alt+Space` quick search across apps, files, folders, bookmarks and Windows settings                                                                                                                                                             | ⏳ planned                                     |
+| **Organizer and Convert** (planned)   | Rules-based organizer (conditions on name/extension/kind/size/age; move, template, rename, Recycle Bin; preview + undo) and right-click Convert for pictures, audio, video, documents, tables and archives                                                                                                                           | ⏳ planned                                     |
+| **Properties and columns** (planned)  | Own tabbed Properties sheet (General, Shortcut, Compatibility, Security, Details, Digital signatures, Sharing, Customize, Hashes) and Windows property columns with sort/group                                                                                                                                                       | ⏳ planned                                     |
+| **Themes and workspace** (planned)    | Theme folders + icon themes, toolbar layout editor, keymap editor, speed test, folder tree and bookmarks bar, quick commands/aliases/address commands, open-with rules, background/tray resident mode and fast start, update check                                                                                                   | ⏳ planned                                     |
+| **Uninstaller second pass** (planned) | Browser extensions, other-account apps, real icons, install dates, running detection, install monitoring and trace export/import, scheduled-task leftovers, digital signatures, hidden programs, uninstall history, Windows optional features/updates                                                                                | ⏳ planned                                     |
+| **Extras and localization** (planned) | Junk-files pattern scan, cookies to preserve, delete locked files on reboot, delete-now/shred modes, scheduled clean, tray quick clean, start with Windows, low-disk warning, CLI, Windows tools, size units, Hunter, backup manager/restore point, opt-in Explorer menu, startup polish, system health score, localization          | ⏳ planned                                     |
+| **Windows shell integration**         | Native context menus, drag & drop, `IFileOperation`, undo history, properties                                                                                                                                                                                                                                                        | ⏳ planned                                     |
+| **Nearby Send**                       | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux)                                                                                         | ✅ shipped                                     |
+| **Optional ecosystem** (later)        | Window switcher, screen snip + OCR, Dock/Start/taskbar/desktop shell experiments with guard, jump lists, HyperIsland/widgets, add-ons store/download manager, control centre toggles                                                                                                                                                 | 🔬 research                                   |
 
-Speed work in progress: a batched Win32 folder listing and a disk-aware copy engine (parallel
+Speed work planned: a batched Win32 folder listing and a disk-aware copy engine (parallel
 `CopyFile2` tuned per disk kind, rename-on-move, crash-safe journal, fast Recycle Bin). The design
 notes and slice plan come from an MIT-licensed reference file manager; see
-[UPGRADE_PLAN.md](UPGRADE_PLAN.md) sections 9-12 for how its fast open and fast copy work.
+[UPGRADE\_PLAN.md](UPGRADE_PLAN.md) sections 9-14 for how its fast open and fast copy work and the
+second-pass feature inventory.
 
 ## Stack
 
@@ -87,24 +95,24 @@ cargo build --release -p disk-file-explorer
 
 ## Keyboard
 
-| Keys | Action |
-| --- | --- |
-| `Ctrl K` | Command palette |
-| `Ctrl T` / `Ctrl W` / `Ctrl Tab` / `Ctrl 1-9` | New / close / cycle / jump to tab |
-| `Ctrl L` | Edit the path |
-| `Ctrl F` | Search the current folder |
-| `Ctrl A` | Select all |
-| `F2` / `F5` | Rename / refresh |
-| `Space` | Quick look |
-| `Enter` | Open |
-| `Alt Left` / `Alt Right` / `Alt Up` | Back / forward / up |
-| `Ctrl C` / `Ctrl X` / `Ctrl V` | Copy / cut / paste |
-| `Ctrl Shift N` / `Ctrl Shift T` | New folder / terminal here |
-| `Ctrl Shift J` / `Ctrl Shift U` / `Ctrl Shift D` | Junk Cleaner / Uninstaller / Disk Analyzer |
-| `Ctrl Shift B` / `Ctrl Shift E` | Dual pane / preview pane |
-| `Ctrl Shift S` / `Ctrl Shift O` | Saved sessions / open folder in a new window |
-| `Ctrl Shift A` | Add selection to the Shelf |
-| `Delete` | Move to the Recycle Bin |
+| Keys                                             | Action                                       |
+| ------------------------------------------------ | -------------------------------------------- |
+| `Ctrl K`                                         | Command palette                              |
+| `Ctrl T` / `Ctrl W` / `Ctrl Tab` / `Ctrl 1-9`    | New / close / cycle / jump to tab            |
+| `Ctrl L`                                         | Edit the path                                |
+| `Ctrl F`                                         | Search the current folder                    |
+| `Ctrl A`                                         | Select all                                   |
+| `F2` / `F5`                                      | Rename / refresh                             |
+| `Space`                                          | Quick look                                   |
+| `Enter`                                          | Open                                         |
+| `Alt Left` / `Alt Right` / `Alt Up`              | Back / forward / up                          |
+| `Ctrl C` / `Ctrl X` / `Ctrl V`                   | Copy / cut / paste                           |
+| `Ctrl Shift N` / `Ctrl Shift T`                  | New folder / terminal here                   |
+| `Ctrl Shift J` / `Ctrl Shift U` / `Ctrl Shift D` | Junk Cleaner / Uninstaller / Disk Analyzer   |
+| `Ctrl Shift B` / `Ctrl Shift E`                  | Dual pane / preview pane                     |
+| `Ctrl Shift S` / `Ctrl Shift O`                  | Saved sessions / open folder in a new window |
+| `Ctrl Shift A`                                   | Add selection to the Shelf                   |
+| `Delete`                                         | Move to the Recycle Bin                      |
 
 ## Checks
 
@@ -118,16 +126,19 @@ cargo test --workspace
 ## Roadmap
 
 1. **Explorer shell, Junk Cleaner, Kestrel design** - shipping.
-2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, storage tools (in progress).
-3. **Fast listing and copy engine** - batched Win32 listing, disk-aware parallel `CopyFile2`, fast Recycle Bin, crash-safe resume.
-4. **Tabs and panes** - drag-out windows, saved sessions, dual pane, folder compare (shipping).
-5. **Views and preview** - Details/Grid/List/Columns/Photos, grouping, per-folder layouts, right-side preview pane, colour tags, Shelf (shipping).
-6. **Files and shell** - undo/redo, bulk rename, folder sizes on demand, disk usage treemap, native Explorer context menu, drag & drop with other apps, default file manager.
-7. **Remote locations** - network shares, FTP and SFTP (shipping).
-8. **Archive VFS** - browsing and extraction for zip, rar, 7z, tar, tar.gz and iso (shipping).
-9. **Nearby Send** - cross-platform nearby-device transfer (mDNS, QUIC/TLS 1.3, pairing, resumable verified sends).
-10. **Media engine & quick look** - embedded playback, waveform scrubber, PDF/font previews.
-11. **Uninstaller depth** - browser extensions, real icons, install monitor.
+2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, storage tools (in progress); remaining: alternate data streams, sparse/compressed flags, exclusions honored/reported, byte-budget folding, live progress tree, JSON export, incremental USN index, atomic SWR cache (Steps 7, 11).
+3. **Fast listing and copy engine** - batched Win32 listing, disk-aware parallel `CopyFile2`, fast Recycle Bin, crash-safe resume, conflict UI, verification (Steps 13-14).
+4. **Tabs, panes, views and preview** - drag-out windows, saved sessions, dual pane, folder compare, Details/Grid/List/Columns/Photos, grouping, layouts, preview pane, colour tags, Shelf (shipping); polish: multi-column sort, auto columns, justified Photos, per-tab splits, off-UI preview loads, bottom preview, extended viewers (Steps 17-19, 26).
+5. **Files and shell** - undo/redo, bulk rename with in-place tokens, folder sizes on demand, disk usage treemap, native Explorer context menu, drag & drop with other apps, default file manager, properties window and Windows property columns, hash/diff/log/Git column (Steps 14-16, 20-21, 28-30).
+6. **Remote locations** - network shares, FTP and SFTP (shipping); polish: tag sorting/`desktop.ini` tags, OpenSSH agent SFTP, WinINet FTP proxy, live host validation (Step 19).
+7. **Archive VFS** - browse and extract zip, rar, 7z, tar, tar.gz and iso (shipping); create ZIP/7z/tar.zst, edit inside archives, password-protected reads (Step 27).
+8. **Nearby Send** - cross-platform nearby-device transfer (mDNS, QUIC/TLS 1.3, pairing, resumable verified sends) (shipping, Step 22).
+9. **Search, organizer and convert** - name index + quick search, rules-based organizer, Convert menu (Steps 23-25).
+10. **Media engine & quick look** - embedded playback, waveform scrubber, PiP, DirectLook-style preview helper, extended viewers, thumbnail cache (Step 26).
+11. **Themes, workspace and background** - theme folders/icon themes, toolbar layout and keymap editors, speed test, folder tree, bookmarks bar, quick commands/aliases/address commands, open-with rules, background/tray resident mode, fast start, update check (Steps 31-33).
+12. **Uninstaller depth** - browser extensions, other-account apps, real icons, install dates, running detection, install monitoring/traces, scheduled-task leftovers, digital signatures, hidden programs, uninstall history, Windows optional features/updates (Steps 1-5, 36).
+13. **Prune extras and localization** - junk-files pattern scan, cookies to preserve, delete on reboot, delete-now/shred modes, scheduled clean, tray quick clean, start with Windows, low-disk warning, CLI, Windows tools, size units, Hunter, backups/restore point, opt-in Explorer menu, startup polish, system health score, i18n (Steps 34, 36).
+14. **Optional ecosystem** - window switcher, screen snip + OCR, Dock/desktop shell experiments, jump lists, HyperIsland/widgets, add-ons store/download manager (Step 35, later).
 
 ## License
 

@@ -227,82 +227,120 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   thumbnail provider (`IShellItemImageFactory`); files without a picture get a note card.
   Folders get a folder note; binary files get a note instead of a preview. The panel shows type,
   size, modified time and full path.
-- Remaining: audio/video playback (needs the media engine).
+- Remaining: audio/video playback and the extended viewers (media engine — `UPGRADE_PLAN.md` Step 26).
 
 ### Uninstaller remaining
 
-- Nothing on the remaining list: Store/AppX/MSIX inventory, the game libraries, the
+- Nothing on the v1 remaining list: Store/AppX/MSIX inventory, the game libraries, the
   holder-named leftover rows and the elevated retry all ship.
+- Deeper uninstaller gaps (browser extensions, other-account apps, real icons, install dates,
+  running detection, install monitoring, scheduled-task leftovers, digital signatures) are
+  tracked under Not started — `UPGRADE_PLAN.md` section 6 Steps 1-5 and section 8.12 Step 36.
 - Still worth testing: quarantine Restore/Delete on a real locked file.
 
 ## Not started
 
-- **Media engine** - hardware-decoded playback, waveform scrubber, PiP.
-- **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning.
-  Today the analyzer shows the old tree and refreshes on its window or on `Rescan`; it never
-  reports which files were added or removed between scans.
-- **Byte-budget tree folding** - fold beyond the 128-child cap so a huge drive fits a byte
-  budget, with a per-extension breakdown on the folded block.
-- **Analyzer exclusions** - user-picked folders/extensions honored by the scanner and reported
-  as omitted.
-- **Richer visualizations** - treemap drill-down and an animated sunburst.
-- **Windows shell integration** - native context menus, drag & drop, `CF_HDROP` clipboard
-  (copy files between this app and Explorer), `IFileOperation`, undo history, properties dialog.
-- **Bulk rename**.
-- **Set as default file manager**.
+Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 
-## Planned - file-manager reference research (2026-12-17)
+### Prune reference gaps (section 6, section 8.12)
+- **Uninstaller depth** - browser extensions (Chrome/Edge/Firefox manifests), per-user apps from
+  other accounts, real icons from exe/lnk/MSI/Store packages, install dates - Steps 1, 3.
+- **Running-app detection** - locked-exe share check and process match so a running app shows
+  "running, close it first" - Step 2.
+- **Install monitoring** - start before an installer, journal file/registry changes, remove
+  exactly that later; export/import `.prunetraces` traces - Step 4.
+- **Leftover scan hardening** - scheduled tasks scan/removal, per-value registry leftovers,
+  unticked-by-default "possible" leftovers, user exclusions - Step 5.
+- **Quarantine routing and limits** - route Junk Cleaner and duplicate delete through Quarantine,
+  retention and size caps - Steps 6, 12.
+- **Disk Map completion** - alternate data streams/index allocation, sparse/compressed flags,
+  analyzer exclusions honored and reported, byte-budget tree folding, live progress tree, JSON
+  export - Step 7.
+- **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning;
+  report which files were added or removed between scans (the reference's USN name-index path is
+  Step 23; analyzer-side delta application is not scheduled yet).
+- **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
+  helper, persisted provisional sizes - Step 11.
+- **Prune second-pass extras** - junk-files pattern scan, cookies to preserve, delete locked
+  files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, start
+  with Windows, low-disk warning, update check, CLI, Windows tools, size units, Hunter, backup
+  manager/restore point, opt-in Explorer context menu, startup icons/status/"Remove disabled",
+  system health score, digital signatures, hidden programs, uninstall history/summary, Windows
+  optional features/updates, i18n (40 languages) - section 8.12, Step 36.
 
-From `_ref/file-manager` (see `UPGRADE_PLAN.md` sections 9-12 for the line-by-line notes):
+### File-manager reference gaps (sections 11, 12, 14)
+- **Fast listing pipeline** - Win32 `FindFirstFileExW` (basic info + large fetch), ~512-entry
+  batches from a worker thread, cancel on navigate, read-ahead handover - Step 13.
+- **Copy engine v2** - `CopyFile2` parallel with `threads_for_kind` (NVMe 4-16, SATA SSD 4-8,
+  network 2, HDD/USB 1), largest first, per-folder write locks, rename-on-same-volume moves,
+  temp-and-swap replace, conflict list UI, synced job journal + resume, Quick/Full verify, shell
+  fallback, fast Recycle Bin (`$R`/`$I`), parallel permanent delete - Step 14.
+- **Undo/redo history** - inverse of rename, copy, move, Recycle Bin delete and bulk rename;
+  `Ctrl+Z` / `Ctrl+Y` - Step 15.
+- **Bulk rename** - pure plan/validation in core, swap-safe two-phase rename with rollback,
+  dialog with live preview - Step 16.
+- **Views polish** - multi-column sort (Shift+click), automatic column widths, justified Photos
+  rows with month headers, grouping by tag/property, property columns, full off-UI-thread
+  preview reads - Steps 17, 28.
+- **Tabs and panes polish** - drag reorder/cross-window snap bands, per-tab split panes,
+  copy/move to the other pane shortcut, deep folder compare background job - Step 18.
+- **Remote polish** - sorting/grouping by tag and Windows `desktop.ini` tags, OpenSSH agent keys
+  for SFTP, WinINet/system proxy FTP, live validation against real FTP/SFTP/SMB hosts - Step 19.
+- **Folder sizes on demand and disk usage refresh** - round-robin below-normal-priority workers,
+  persisted provisional cache, struct-of-arrays tree, backwards-pass totals, logical + on-disk
+  sizes, recursive squarified treemap, MFT path when elevated, duplicate tab - Step 20.
+- **Shell integration and default file manager** - native `IContextMenu` on an STA thread behind
+  a lazy "Show more options" submenu, Send to on its own thread, `CF_HDROP` drag out/in with drag
+  image, drop targets, `IDropTarget`, `IFileOperation`, properties dialog, set as default file
+  manager (`Win+E`, This PC, `/select,`, `shell:`), restore on uninstall - Steps 21, 35.
+- **Name index and quick search** - per-volume struct-of-arrays index, MFT build when elevated,
+  USN journal + watcher refresh, persisted, `Alt+Space` quick search over apps/files/folders/
+  bookmarks/settings, recency and learned picks, calculator, global hotkey - Step 23.
+- **Rules-based organizer** - conditions on name/extension/kind/size/age, move/template/rename/
+  Recycle actions, preview every step before Apply, undoable, auto-run off by default - Step 24.
+- **Convert menu** - pictures, audio, video, documents, tables and archives converted next to
+  the original, never overwritten; per-file helper processes with timeout/cancel/cleanup;
+  middle-click format ring, Shift+click options, CLI - Step 25.
+- **Media engine and extended preview viewers** - hardware-decoded audio/video playback,
+  waveform scrubber, PiP, DirectLook-style helper process for heavy previews/media; viewers for
+  archive, CSV, email, hex, info card, RTL Markdown, zoom/compare, documents; bottom preview
+  position; LRU + on-disk thumbnail cache - Step 26.
+- **Archive editing and creation** - create ZIP/7z/tar.zst, add/delete/rename inside ZIP/7z/tar,
+  password-protected archive reading, atomic swap, traversal guards - Step 27.
+- **Properties window and Windows property columns** - tabbed Properties sheet
+  (General/Shortcut/Compatibility/Security/Details/Digital signatures/Sharing/Customize/Hashes)
+  and header "More columns" chooser with sort/group by property - Step 28.
+- **Hash panel, diff, log viewer, Git column** - MD5/SHA-1/SHA-256/BLAKE3 hashing with
+  progress/cancel, text/hex diff, log tail/follow view, Git status column and Pull/Push/Sync/
+  Fetch/branch switch - Step 29.
+- **Multi-rename tokens** - in-place F2 multi-selection live mirroring, number/date/created/
+  modified tokens, swap-safe plan + undo - Step 30.
+- **Folder tree, bookmarks bar, quick commands, aliases, address commands, open-with rules** -
+  lazy folder-only sidebar tree, bookmarks with Netscape HTML import/export, quick commands/
+  aliases/quick jump/history, address bar commands, per-extension Open-with rules - Step 31.
+- **Theming and customization** - theme folders (`theme.toml` + icon overrides), Freedesktop
+  icon themes/theme market, toolbar layout editor, keymap editor, speed test/benchmark,
+  HyperGlass backdrop - Step 32.
+- **Background resident mode and fast start** - keep running after the last window closes
+  (tray), start with Windows minimized, launch read-ahead/handover, CPU first frame while the
+  GPU device creates, opt-in update check and "What's new" splash - Step 33.
+- **Localization (i18n)** - locale catalog, system language detection, plural/RTL handling
+  (49 languages in the reference) - Step 34.
+- **Optional ecosystem / shell experiments** - window switcher, screen snip + OCR, Dock/Start/
+  taskbar/desktop shell mode with guard, tray host, jump lists, HyperIsland/Dock widgets,
+  add-ons store/download manager, control centre toggles, taskbar progress - Step 35.
+- **Richer visualizations** - treemap drill-down, animated sunburst and motion polish - no step
+  yet (candidate beyond Step 35).
 
-- **Fast listing pipeline** - Win32 `FindFirstFileExW` (basic info + large fetch) instead of
-  `read_dir` + per-entry `metadata`, streamed in ~512-entry batches from a worker thread, cancel
-  on navigate; read-ahead when a folder is handed to the running app. Today `local.rs` lists
-  with `std::fs`, stats every entry and sorts synchronously in `Tab::load()`.
-- **Copy engine v2** - `CopyFile2` in parallel with `threads_for_kind` (NVMe 4-16, SATA SSD 4-8,
-  network 2, HDD/USB stick 1), largest files first, per-folder write locks, rename-on-same-volume
-  moves, temp-and-swap replace, conflict list UI, synced job journal + resume, Quick/Full verify,
-  shell fallback. Fast Recycle Bin (one rename + `$R`/`$I` record per item on NTFS) and parallel
-  permanent delete. Today `transfer.rs` uses rayon + `std::fs::copy` with none of the tuning,
-  journal, conflict or verify logic.
-- **Undo/redo** - record inverse of rename, copy, move, Recycle Bin delete and bulk rename.
-- **Bulk rename** - pure compute/validate/swap-safe plan in core + dialog with live preview.
-- **Views** - shipped in this pass: Details, Grid, List, Columns (Miller), Photos; grouping by
-  name/type/date/size; per-folder layout memory. Still open: multi-column sort, auto column
-  widths, justified photo rows with month headers, grouping by tag.
-- **Tabs and panes** - shipped in this pass: drag tab out into a window, pin/name tabs, saved
-  sessions, dual pane + folder compare. Still open: copy/move to the other pane shortcut.
-- **Preview pane** - shipped: right-side pane reusing the `quick_look` renderers; Space stays the
-  separate preview path. Still open: move preview loads fully off the UI thread.
-- **Colour tags** - shipped: `settings.json` tags per path, colour dots in every view, Details row,
-  context-menu swatches. Still open: sorting/grouping by tag, Windows `desktop.ini` tags.
-- **Shelf** - shipped: staging list from several folders, floating panel, context menu +
-  `Ctrl Shift A`, kept across restarts.
-- **Responsive shell and tooltips** - shipped: window-width breakpoints shrink the sidebar,
-  command bar, address bar, tab strip, dock and modals; dual-pane works down to ~900 px wide;
-  icon-only controls carry hover tooltips with their names and shortcuts.
-- **Network shares, FTP, SFTP** - shipped: `NetServerEnum`/`NetShareEnum` hosts and shares with
-  UNC browsing; own FTP client over TCP; SFTP over russh with key + password sign-in,
-  `known_hosts` check and per-connection password prompts.
-- **Folder sizes on demand** - round-robin below-normal-priority workers, persisted provisional
-  cache (fresh result replaces the guess when asked).
-- **Disk usage refresh** - struct-of-arrays tree with backwards-pass totals, logical + on-disk
-  sizes, recursive squarified treemap, MFT path when elevated, duplicate tab.
-- **Explorer context menu and drag & drop** - native `IContextMenu` on an STA thread shown behind
-  a lazy "Show more options" submenu (app menu opens instantly), Send to on its own thread,
-  `CF_HDROP` drag out/in with drag image, drop targets on tabs, sidebar pins and folder rows.
-- **Nearby Send (cross-platform nearby transfer) - shipped** - send files and folders to the same app on other
-  computers in the same local network, AirDrop-style and off by default. New platform-free
-  crate modeled on `rf-nearby`: mDNS/DNS-SD discovery (`mdns-sd`), self-signed cert identity with
-  fingerprint-derived device id, mutual TLS 1.3 over QUIC (`quinn` + `rustls`/`ring`, ALPN
-  versioned), six-digit pairing code derived from the TLS session, `trusted.json` trust store,
-  framing (4-byte length + JSON) on a control stream, one unidirectional stream per file (4 at
-  once), staging paths + BLAKE3 verify + rename, resume offsets after a broken transfer,
-  safe name mapping and symlink containment, speed test, visibility off/trusted/everyone,
-  accept/decline prompt with 3-minute timeout. App side: Settings > Nearby Send page, "Send to
-  device" context menu, pairing dialog, offer prompt, transfer progress in the dock pill,
-  received files marked as downloaded on Windows. Plan: `UPGRADE_PLAN.md` section 11.3 and
-  Step 22.
+## Reference research (2026-12-18)
+
+Both reference trees were re-checked on 2026-12-18: `_ref/disk-analyzer` (Prune) and
+`_ref/file-manager` (rustyfiles). Shipped slices stay listed under Shipping above (tabs, panes,
+views, preview pane, tags, Shelf, responsive shell and tooltips, remote locations, Nearby Send,
+archive VFS, storage tools, uninstaller v1, junk cleaner). Open Prune gaps are tracked in
+`UPGRADE_PLAN.md` section 6 (Steps 1-7, 11-12) and section 8.12 (Step 36); the file-manager
+second pass is in section 11.4 and section 14 (Steps 23-36). First-pass internals remain in
+sections 9-12.
 
 ## Needs testing
 
