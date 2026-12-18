@@ -9,7 +9,8 @@ use std::sync::Arc;
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, ParentElement, RenderImage,
-    Stateful, Styled, StyledText, Window, div, img, prelude::*, px, relative, rgb, rgba,
+    ScrollDelta, ScrollWheelEvent, Stateful, Styled, StyledText, Window, div, img, prelude::*, px,
+    relative, rgb, rgba,
 };
 
 use crate::app::{ExplorerApp, ImageState, QuickLook, QuickLookBody};
@@ -182,6 +183,7 @@ impl ExplorerApp {
         let view_w = (panel_w - 2.).max(1.);
         let view_h = (panel_h - PANEL_HEADER - PANEL_FOOTER - PANEL_PATH - 2.).max(1.);
         let zoom = look.zoom;
+        let is_pdf = matches!(look.body, QuickLookBody::Pdf { .. });
         let body: AnyElement = match &look.body {
             QuickLookBody::Text(text) => {
                 let is_code = entry
@@ -260,6 +262,22 @@ impl ExplorerApp {
                     .flex()
                     .flex_col()
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .when(is_pdf, |panel| {
+                        panel.on_scroll_wheel(cx.listener(
+                            |this, event: &ScrollWheelEvent, _window, cx| {
+                                let delta = match event.delta {
+                                    ScrollDelta::Pixels(point) => f32::from(point.y),
+                                    ScrollDelta::Lines(point) => point.y,
+                                };
+                                if delta < -0.01 {
+                                    this.quick_look_turn_page(1, cx);
+                                } else if delta > 0.01 {
+                                    this.quick_look_turn_page(-1, cx);
+                                }
+                                cx.stop_propagation();
+                            },
+                        ))
+                    })
                     .child(
                         div()
                             .h(px(PANEL_HEADER))
@@ -326,7 +344,7 @@ impl ExplorerApp {
                             .when_some(pdf_label(&look.body), |row, label| {
                                 row.child(div().w(px(10.)))
                                     .child(label)
-                                    .child(" · ← → pages")
+                                    .child(" · ← → or wheel pages")
                             })
                             .child(div().flex_1())
                             .when(quick_look_zoomed(&look.body), |row| {
