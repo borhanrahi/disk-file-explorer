@@ -190,20 +190,20 @@ impl ExplorerApp {
             return;
         }
 
-        if self.path_editing {
+        if self.pane().path_editing {
             match key {
-                "escape" => self.path_editing = false,
+                "escape" => self.pane_mut().path_editing = false,
                 "enter" => {
                     self.commit_path(cx);
                     return;
                 }
                 "backspace" => {
-                    self.path_draft.pop();
+                    self.pane_mut().path_draft.pop();
                 }
                 _ => {
                     if !mod_key {
                         if let Some(ch) = typed {
-                            self.path_draft.push_str(&ch);
+                            self.pane_mut().path_draft.push_str(&ch);
                         }
                     }
                 }
@@ -212,25 +212,25 @@ impl ExplorerApp {
             return;
         }
 
-        if self.filter_editing {
+        if self.pane().filter_editing {
             match key {
                 "escape" => {
-                    if self.filter.is_empty() {
-                        self.filter_editing = false;
+                    if self.pane_mut().filter.is_empty() {
+                        self.pane_mut().filter_editing = false;
                     } else {
-                        self.filter.clear();
+                        self.pane_mut().filter.clear();
                         self.refresh_visible();
                     }
                 }
-                "enter" => self.filter_editing = false,
+                "enter" => self.pane_mut().filter_editing = false,
                 "backspace" => {
-                    self.filter.pop();
+                    self.pane_mut().filter.pop();
                     self.refresh_visible();
                 }
                 _ => {
                     if !mod_key {
                         if let Some(ch) = typed {
-                            self.filter.push_str(&ch);
+                            self.pane_mut().filter.push_str(&ch);
                             self.refresh_visible();
                         }
                     }
@@ -260,18 +260,18 @@ impl ExplorerApp {
                 "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
                     if let Ok(number) = key.parse::<usize>() {
                         let index = if number == 9 {
-                            self.tabs.len().saturating_sub(1)
+                            self.pane().tabs.len().saturating_sub(1)
                         } else {
                             number - 1
                         };
                         self.activate_tab(index, cx);
                     }
                 }
-                "w" => self.close_tab(self.active, cx),
+                "w" => self.close_tab(self.pane().active, cx),
                 "a" => self.select_all(cx),
                 "l" => self.begin_path_edit(cx),
                 "f" => {
-                    self.filter_editing = true;
+                    self.pane_mut().filter_editing = true;
                     cx.notify();
                 }
                 _ => {}

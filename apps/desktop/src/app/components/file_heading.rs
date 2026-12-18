@@ -5,7 +5,8 @@ use gpui::{
     ClickEvent, Context, Div, FontWeight, ParentElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 
-use crate::app::{ExplorerApp, QuickFilter};
+use crate::app::ExplorerApp;
+use crate::state::QuickFilter;
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -79,7 +80,7 @@ impl ExplorerApp {
         .into_iter()
         .enumerate()
         {
-            let active = self.quick_filter == chip;
+            let active = self.pane().quick_filter == chip;
             row = row.child(
                 div()
                     .id(("filter-chip", index))
@@ -106,7 +107,7 @@ impl ExplorerApp {
                         chip.hover(|style| style.bg(rgba(theme::HOVER)))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.quick_filter = chip;
+                        this.pane_mut().quick_filter = chip;
                         this.refresh_visible();
                         cx.notify();
                     }))

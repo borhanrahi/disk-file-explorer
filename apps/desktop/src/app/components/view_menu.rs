@@ -1,4 +1,4 @@
-//! The View popover: layout, hidden files, details pane and refresh.
+//! The View popover: layout, grouping, hidden files, panes and refresh.
 
 use gpui::{
     ClickEvent, Context, Div, ParentElement, Stateful, StatefulInteractiveElement, Styled,
@@ -7,15 +7,19 @@ use gpui::{
 
 use crate::app::ExplorerApp;
 use crate::icons;
-use crate::state::ViewMode;
+use crate::state::{GroupBy, ViewMode};
 use crate::theme;
 
 #[derive(Clone, Copy)]
 enum ViewAction {
-    Grid,
-    List,
+    View(ViewMode),
+    Group(GroupBy),
     Hidden,
     Details,
+    Split,
+    Compare,
+    Preview,
+    Shelf,
     Refresh,
 }
 
@@ -31,7 +35,6 @@ impl ExplorerApp {
             .cursor_pointer()
             .hover(|style| style.bg(rgba(theme::HOVER)))
             .active(|style| style.opacity(0.8))
-            
             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                 let position = event.position();
                 this.view_menu_pos = (f32::from(position.x), f32::from(position.y));
@@ -43,14 +46,16 @@ impl ExplorerApp {
 
     fn view_menu_item(
         &mut self,
-        label: &'static str,
+        label: impl Into<String>,
         icon: &'static [u8],
         checked: bool,
         action: ViewAction,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let label = label.into();
+        let id = format!("view-item-{label}");
         div()
-            .id(("view-item", action as usize))
+            .id(id)
             .h(px(32.))
             .px_2()
             .rounded(px(theme::RADIUS_SM))
@@ -74,21 +79,39 @@ impl ExplorerApp {
     fn run_view_action(&mut self, action: ViewAction, cx: &mut Context<Self>) {
         self.view_menu_open = false;
         match action {
-            ViewAction::Grid => self.view = ViewMode::Grid,
-            ViewAction::List => self.view = ViewMode::List,
+            ViewAction::View(view) => self.set_view(view),
+            ViewAction::Group(group) => {
+                self.set_group(group);
+                cx.notify();
+            }
             ViewAction::Hidden => {
-                self.show_hidden = !self.show_hidden;
+                let hidden = self.pane().show_hidden;
+                self.pane_mut().show_hidden = !hidden;
                 self.refresh_visible();
+                self.remember_layout();
+                cx.notify();
             }
             ViewAction::Details => self.details_open = !self.details_open,
+            ViewAction::Split => self.toggle_split(cx),
+            ViewAction::Compare => self.open_pane_compare(cx),
+            ViewAction::Preview => {
+                self.toggle_preview(cx);
+            }
+            ViewAction::Shelf => self.toggle_shelf(cx),
             ViewAction::Refresh => self.refresh(cx),
         }
         cx.notify();
     }
 
     pub(crate) fn view_menu(&mut self, cx: &mut Context<Self>) -> Div {
-        div()
-            .w(px(210.))
+        let view = self.pane().view;
+        let group = self.pane().group_by;
+        let hidden = self.pane().show_hidden;
+        let split = self.panes.len() > 1;
+        let preview = self.preview_open;
+        let shelf = self.shelf_open;
+        let mut menu = div()
+            .w(px(232.))
             .p_1()
             .rounded(px(theme::RADIUS_LG))
             .border_1()
@@ -97,26 +120,32 @@ impl ExplorerApp {
             .shadow_lg()
             .flex()
             .flex_col()
-            .gap_0p5()
-            .child(self.view_menu_item(
-                "Grid",
+            .gap_0p5();
+        for mode in ViewMode::ALL {
+            menu = menu.child(self.view_menu_item(
+                mode.label(),
+                crate::ui::view_icon(mode),
+                view == mode,
+                ViewAction::View(mode),
+                cx,
+            ));
+        }
+        menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)));
+        for option in GroupBy::ALL {
+            menu = menu.child(self.view_menu_item(
+                format!("Group by {}", option.label()),
                 icons::LAYOUT_GRID,
-                self.view == ViewMode::Grid,
-                ViewAction::Grid,
+                group == option,
+                ViewAction::Group(option),
                 cx,
-            ))
-            .child(self.view_menu_item(
-                "List",
-                icons::LIST,
-                self.view == ViewMode::List,
-                ViewAction::List,
-                cx,
-            ))
+            ));
+        }
+        menu = menu
             .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
             .child(self.view_menu_item(
                 "Show hidden",
                 icons::EYE,
-                self.show_hidden,
+                hidden,
                 ViewAction::Hidden,
                 cx,
             ))
@@ -127,6 +156,34 @@ impl ExplorerApp {
                 ViewAction::Details,
                 cx,
             ))
+            .child(self.view_menu_item(
+                "Preview pane",
+                icons::EYE,
+                preview,
+                ViewAction::Preview,
+                cx,
+            ))
+            .child(self.view_menu_item(
+                "Dual pane",
+                icons::PANEL_RIGHT,
+                split,
+                ViewAction::Split,
+                cx,
+            ))
+            .child(self.view_menu_item(
+                "Compare panes",
+                icons::LIST,
+                false,
+                ViewAction::Compare,
+                cx,
+            ))
+            .child(self.view_menu_item(
+                "Shelf",
+                icons::ARCHIVE,
+                shelf,
+                ViewAction::Shelf,
+                cx,
+            ))
             .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
             .child(self.view_menu_item(
                 "Refresh",
@@ -134,7 +191,8 @@ impl ExplorerApp {
                 false,
                 ViewAction::Refresh,
                 cx,
-            ))
+            ));
+        menu
     }
 
     pub(crate) fn view_overlay(&mut self, cx: &mut Context<Self>) -> Div {

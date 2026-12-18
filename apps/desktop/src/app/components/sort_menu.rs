@@ -17,9 +17,9 @@ impl ExplorerApp {
         label: &'static str,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let active = self.sort_key == key;
+        let active = self.pane().sort_key == key;
         let arrow = if active {
-            if self.sort_dir > 0 {
+            if self.pane().sort_dir > 0 {
                 icons::CHEVRON_UP
             } else {
                 icons::CHEVRON_DOWN
@@ -63,12 +63,12 @@ impl ExplorerApp {
     }
 
     pub(crate) fn sort_menu(&mut self, cx: &mut Context<Self>) -> Div {
-        let direction_icon = if self.sort_dir > 0 {
+        let direction_icon = if self.pane().sort_dir > 0 {
             icons::CHEVRON_UP
         } else {
             icons::CHEVRON_DOWN
         };
-        let direction_label = if self.sort_dir > 0 {
+        let direction_label = if self.pane().sort_dir > 0 {
             "Ascending"
         } else {
             "Descending"
@@ -108,7 +108,8 @@ impl ExplorerApp {
                     .hover(|style| style.bg(rgba(theme::HOVER)))
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.sort_dir = -this.sort_dir;
+                        let dir = this.pane().sort_dir;
+                        this.pane_mut().sort_dir = -dir;
                         this.sort_menu_open = false;
                         this.refresh_visible();
                         cx.notify();
@@ -148,15 +149,15 @@ impl ExplorerApp {
     }
 
     pub(crate) fn begin_path_edit(&mut self, cx: &mut Context<Self>) {
-        self.path_editing = true;
-        self.path_draft = self.current_path();
-        self.filter_editing = false;
+        self.pane_mut().path_editing = true;
+        let path = self.current_path(); self.pane_mut().path_draft = path;
+        self.pane_mut().filter_editing = false;
         cx.notify();
     }
 
     pub(crate) fn commit_path(&mut self, cx: &mut Context<Self>) {
-        let value = self.path_draft.trim().to_string();
-        self.path_editing = false;
+        let value = self.pane().path_draft.trim().to_string();
+        self.pane_mut().path_editing = false;
         if value.is_empty() {
             cx.notify();
         } else {

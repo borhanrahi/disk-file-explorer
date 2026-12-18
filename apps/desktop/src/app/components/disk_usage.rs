@@ -454,8 +454,8 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                                     .map(|parent| parent.to_string_lossy().to_string())
                                     .unwrap_or_else(|| path.clone());
                                 this.navigate(parent, cx);
-                                this.selection = vec![path.clone()];
-                                this.anchor = None;
+                                this.pane_mut().selection = vec![path.clone()];
+                                this.pane_mut().anchor = None;
                             }
                             cx.notify();
                         }))

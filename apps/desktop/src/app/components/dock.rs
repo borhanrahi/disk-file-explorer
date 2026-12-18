@@ -15,14 +15,13 @@ use crate::{theme, ui};
 
 impl ExplorerApp {
     pub(crate) fn dock(&mut self, cx: &mut Context<Self>) -> Div {
-        let folders = self
-            .visible
+        let visible = self.pane().visible.clone();
+        let folders = visible
             .iter()
             .filter(|entry| entry.kind == EntryKind::Directory)
             .count();
-        let files = self.visible.len().saturating_sub(folders);
-        let size: u64 = self
-            .visible
+        let files = visible.len().saturating_sub(folders);
+        let size: u64 = visible
             .iter()
             .filter(|entry| entry.kind == EntryKind::File)
             .map(|entry| entry.size)

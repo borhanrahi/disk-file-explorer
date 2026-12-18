@@ -18,7 +18,7 @@ impl ExplorerApp {
 
     /// Put every selected recycled item back where it came from.
     pub(crate) fn restore_selection(&mut self, cx: &mut Context<Self>) {
-        let paths = self.selection.clone();
+        let paths = self.pane().selection.clone();
         if paths.is_empty() {
             return;
         }
@@ -44,7 +44,7 @@ impl ExplorerApp {
 
     /// Ask before deleting the selected items for good.
     pub(crate) fn request_purge_selection(&mut self, cx: &mut Context<Self>) {
-        if self.selection.is_empty() {
+        if self.pane().selection.is_empty() {
             return;
         }
         self.recycle_confirm = Some(RecycleConfirm::Purge);
@@ -77,7 +77,7 @@ impl ExplorerApp {
         };
         let (title, body, action) = match kind {
             RecycleConfirm::Purge => {
-                let count = self.selection.len();
+                let count = self.pane().selection.len();
                 (
                     if count == 1 {
                         "Delete this item permanently?".to_string()
@@ -215,7 +215,7 @@ impl ExplorerApp {
 
     /// Delete the selected recycled items for good.
     fn purge_selection(&mut self, cx: &mut Context<Self>) {
-        let paths = self.selection.clone();
+        let paths = self.pane().selection.clone();
         if paths.is_empty() {
             return;
         }
@@ -275,8 +275,8 @@ impl ExplorerApp {
     fn reload_recycle(&mut self, cx: &mut Context<Self>) {
         self.scan_cache.clear();
         let _ = self.tab_mut().load();
-        self.selection.clear();
-        self.anchor = None;
+        self.clear_selection();
+
         self.refresh_visible();
         cx.notify();
     }

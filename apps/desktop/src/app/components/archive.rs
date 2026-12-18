@@ -31,8 +31,8 @@ impl ExplorerApp {
                 }
             }
         } else {
-            for entry in self.visible.iter() {
-                if self.selection.contains(&entry.path)
+            for entry in self.pane().visible.iter() {
+                if self.pane().selection.contains(&entry.path)
                     && dfe_vfs::archive::is_archive_file(&entry.path)
                 {
                     if let Some(parent) = Path::new(&entry.path).parent() {

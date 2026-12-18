@@ -1232,8 +1232,8 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         .map(|parent| parent.to_string_lossy().to_string())
                         .unwrap_or_else(|| path.clone());
                     this.navigate(parent, cx);
-                    this.selection = vec![path.clone()];
-                    this.anchor = None;
+                    this.pane_mut().selection = vec![path.clone()];
+                    this.pane_mut().anchor = None;
                     this.set_page(AppPage::Explorer, cx);
                 }))
                 .child(icons::icon(icons::FILE, 13., theme::SLATE))
@@ -1311,8 +1311,8 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         .map(|parent| parent.to_string_lossy().to_string())
                         .unwrap_or_else(|| path.clone());
                     this.navigate(parent, cx);
-                    this.selection = vec![path.clone()];
-                    this.anchor = None;
+                    this.pane_mut().selection = vec![path.clone()];
+                    this.pane_mut().anchor = None;
                     this.set_page(AppPage::Explorer, cx);
                 }))
                 .child(icons::icon(icons::FILE, 13., theme::SLATE))

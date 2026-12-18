@@ -1631,8 +1631,8 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                             .map(|parent| parent.to_string_lossy().to_string())
                             .unwrap_or_else(|| path.clone());
                         this.navigate(parent, cx);
-                        this.selection = vec![path.clone()];
-                        this.anchor = None;
+                        this.pane_mut().selection = vec![path.clone()];
+                        this.pane_mut().anchor = None;
                         this.set_page(AppPage::Explorer, cx);
                         cx.notify();
                     }),

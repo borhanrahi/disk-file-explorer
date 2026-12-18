@@ -21,7 +21,7 @@ impl ExplorerApp {
             .as_ref()
             .and_then(|listing| listing.parent.as_ref())
             .is_some();
-        let match_count = self.visible.len();
+        let match_count = self.pane().visible.len();
 
         let mut bar = div()
             .h(px(theme::ADDRESS_BAR_H))
@@ -43,7 +43,7 @@ impl ExplorerApp {
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.up(cx))),
             );
 
-        if self.path_editing {
+        if self.pane().path_editing {
             bar = bar.child(
                 div()
                     .flex_1()
@@ -63,7 +63,7 @@ impl ExplorerApp {
                             .truncate()
                             .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::TEXT))
-                            .child(self.path_draft.clone()),
+                            .child(self.pane().path_draft.clone()),
                     )
                     .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
                     .child(div().flex_1())
@@ -162,18 +162,18 @@ impl ExplorerApp {
             bar = bar.child(crumbs);
         }
 
-        let search_color = if self.filter.is_empty() {
+        let search_color = if self.pane().filter.is_empty() {
             rgb(theme::FAINT)
         } else {
             rgb(theme::TEXT)
         };
-        let search_text = if self.filter.is_empty() {
+        let search_text = if self.pane().filter.is_empty() {
             format!("Search in {}", self.tab().title)
         } else {
-            self.filter.clone()
+            self.pane().filter.clone()
         };
-        let filter_editing = self.filter_editing;
-        let filter_empty = self.filter.is_empty();
+        let filter_editing = self.pane().filter_editing;
+        let filter_empty = self.pane().filter.is_empty();
         bar = bar.child(
             div()
                 .id("search-box")
@@ -198,7 +198,7 @@ impl ExplorerApp {
                 })
                 .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.filter_editing = true;
+                    this.pane_mut().filter_editing = true;
                     cx.notify();
                 }))
                 .child(icons::icon(
@@ -245,7 +245,7 @@ impl ExplorerApp {
                                 .active(|style| style.opacity(0.7))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     cx.stop_propagation();
-                                    this.filter.clear();
+                                    this.pane_mut().filter.clear();
                                     this.refresh_visible();
                                     cx.notify();
                                 }))

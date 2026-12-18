@@ -132,22 +132,22 @@ impl ExplorerApp {
             | ContextAction::JunkCleaner => {}
             ContextAction::Properties => {
                 self.navigate(parent, cx);
-                self.selection = vec![target];
-                self.anchor = None;
+                self.pane_mut().selection = vec![target];
+                self.pane_mut().anchor = None;
                 self.set_page(AppPage::Explorer, cx);
                 self.details_open = true;
             }
             ContextAction::QuickLook => {
                 self.navigate(parent, cx);
-                self.selection = vec![target];
-                self.anchor = None;
+                self.pane_mut().selection = vec![target];
+                self.pane_mut().anchor = None;
                 self.set_page(AppPage::Explorer, cx);
                 self.open_quick_look(cx);
             }
             ContextAction::Rename => {
                 self.navigate(parent, cx);
-                self.selection = vec![target];
-                self.anchor = None;
+                self.pane_mut().selection = vec![target];
+                self.pane_mut().anchor = None;
                 self.set_page(AppPage::Explorer, cx);
                 self.begin_rename(cx);
             }
@@ -206,8 +206,8 @@ impl ExplorerApp {
             .unwrap_or_else(|| self.current_path());
         self.new_tab(cx);
         self.navigate(parent, cx);
-        self.selection = vec![path];
-        self.anchor = None;
+        self.pane_mut().selection = vec![path];
+        self.pane_mut().anchor = None;
         self.set_page(AppPage::Explorer, cx);
         cx.notify();
     }

@@ -1,4 +1,7 @@
-//! The file table and the card grid, plus their empty states.
+//! The five folder views (Details, List, Grid, Columns, Photos), grouping
+//! headings, the card grids and their empty states.
+
+use std::collections::HashMap;
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
@@ -9,7 +12,7 @@ use gpui::{
 
 use crate::app::{COL_MODIFIED, COL_SIZE, COL_TYPE, ContextMenuState, ExplorerApp};
 use crate::icons;
-use crate::state::{SortKey, ViewMode, format_bytes, format_date};
+use crate::state::{Row, SortKey, ViewMode, format_bytes, format_date};
 use crate::{theme, ui};
 
 impl ExplorerApp {
@@ -41,9 +44,10 @@ impl ExplorerApp {
         grow: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let active = self.sort_key == key;
+        let active = self.pane().sort_key == key;
+        let asc = self.pane().sort_dir > 0;
         let arrow = if active {
-            if self.sort_dir > 0 {
+            if asc {
                 icons::CHEVRON_UP
             } else {
                 icons::CHEVRON_DOWN
@@ -91,7 +95,7 @@ impl ExplorerApp {
                         x: f32::from(event.position.x),
                         y: f32::from(event.position.y),
                         has_target: false,
-                                                target: None,
+                        target: None,
                     });
                     cx.notify();
                 }),
@@ -111,185 +115,76 @@ impl ExplorerApp {
         pane = pane.child(self.folder_heading());
         pane = pane.child(self.filter_chips(cx));
 
-        match self.view {
-            ViewMode::List => {
+        let view = self.pane().view;
+        let tags: HashMap<String, String> = self
+            .pane()
+            .visible
+            .iter()
+            .filter_map(|entry| {
+                self.settings
+                    .tag_for(&entry.path)
+                    .map(|tag| (entry.path.clone(), tag.to_string()))
+            })
+            .collect();
+
+        match view {
+            ViewMode::Details => {
                 pane = pane.child(self.file_header(cx));
-                let entries = self.visible.clone();
-                if entries.is_empty() {
-                    let title = if self.filter.is_empty() {
-                        "This folder is empty"
-                    } else {
-                        "No matches"
-                    };
-                    let hint = if self.filter.is_empty() {
-                        "Drop something in here and it will show up."
-                    } else {
-                        "Try a different name, or clear the search."
-                    };
-                    let action = self.empty_action(cx);
-                    return pane.child(empty_state_with(icons::FOLDER_OPEN, title, hint, action));
-                }
-                let selection = self.selection.clone();
-                let weak = cx.weak_entity();
-                let rows = uniform_list("file-rows", entries.len(), move |range, _window, _cx| {
-                    range
-                        .map(|index| {
-                            let entry = entries[index].clone();
-                            let is_selected = selection.iter().any(|path| path == &entry.path);
-                            let weak = weak.clone();
-                            let menu_weak = weak.clone();
-                            let clicked_path = entry.path.clone();
-                            let opened = entry.clone();
-                            file_row(&entry, index, is_selected)
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    move |event: &MouseDownEvent, _window, cx| {
-                                        weak.update(cx, |this, cx| {
-                                            this.select_click(
-                                                index,
-                                                clicked_path.clone(),
-                                                event.modifiers,
-                                            );
-                                            if event.click_count == 2 {
-                                                this.open_entry(opened.clone(), cx);
-                                            }
-                                            cx.notify();
-                                        })
-                                        .ok();
-                                    },
-                                )
-                                .on_mouse_down(
-                                    MouseButton::Right,
-                                    move |event: &MouseDownEvent, _window, cx| {
-                                        let x = f32::from(event.position.x);
-                                        let y = f32::from(event.position.y);
-                                        menu_weak
-                                            .update(cx, |this, cx| {
-                                                this.select_only(index);
-                                                this.context_menu = Some(ContextMenuState {
-                                                    x,
-                                                    y,
-                                                    has_target: true,
-                                                target: None,
-                                                });
-                                                cx.notify();
-                                            })
-                                            .ok();
-                                        cx.stop_propagation();
-                                    },
-                                )
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .track_scroll(&self.scroll)
-                .flex_1()
-                .min_h_0();
-                pane = pane.child(rows);
+                pane = pane.child(self.rows_list(tags, true, cx));
+            }
+            ViewMode::List => {
+                pane = pane.child(self.rows_list(tags, false, cx));
             }
             ViewMode::Grid => {
-                let entries = self.visible.clone();
-                if entries.is_empty() {
-                    let action = self.empty_action(cx);
-                    return pane.child(empty_state_with(
-                        icons::FOLDER_OPEN,
-                        "This folder is empty",
-                        "Nothing to show.",
-                        action,
-                    ));
-                }
-                let selection = self.selection.clone();
-                let weak = cx.weak_entity();
-                let mut grid = div()
-                    .id("grid-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll().scrollbar_width(px(8.))
-                    .p_4()
-                    .flex()
-                    .flex_wrap()
-                    .gap_3();
-                for (index, entry) in entries.iter().enumerate() {
-                    let entry = entry.clone();
-                    let is_selected = selection.iter().any(|path| path == &entry.path);
-                    let weak = weak.clone();
-                    let menu_weak = weak.clone();
-                    let path = entry.path.clone();
-                    let opened = entry.clone();
-                    let color = ui::entry_color(&entry);
-                    let is_dir = entry.kind == EntryKind::Directory;
-                    let is_image = !is_dir
-                        && matches!(
-                            entry.extension.as_deref(),
-                            Some(
-                                "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "ico"
-                            )
-                        );
-                    let (folder_bg, ink) = if is_dir {
-                        const PASTELS: [(u32, u32); 4] = [
-                            (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
-                            (theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE),
-                            (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE),
-                            (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
-                        ];
-                        let slot =
-                            entry.name.bytes().map(usize::from).sum::<usize>() % PASTELS.len();
-                        PASTELS[slot]
-                    } else {
-                        (0, color)
-                    };
-                    let meta = if entry.kind == EntryKind::Directory {
-                        "Folder".to_string()
-                    } else {
-                        match &entry.extension {
-                            Some(ext) => {
-                                format!("{} · {}", ext.to_uppercase(), format_bytes(entry.size))
-                            }
-                            None => format_bytes(entry.size),
-                        }
-                    };
-                    grid = grid.child(
-                        div()
-                            .id(("tile", index))
-                            .w(px(176.))
-                            .h(px(136.))
-                            .p_3()
-                            .rounded(px(theme::RADIUS_LG))
-                            .border_1()
-                            .border_color(if is_selected {
-                                rgba(theme::accent_alpha(0x66))
-                            } else {
-                                rgba((ink << 8) | 0x24)
-                            })
-                            .bg(if is_dir {
-                                rgb(folder_bg)
-                            } else {
-                                rgba((color << 8) | 0x10)
-                            })
-                            .when(is_selected && !is_dir, |tile| {
-                                tile.bg(rgba(theme::SELECTED))
-                            })
-                            .when(!is_selected, |tile| {
-                                tile.hover(move |style| {
-                                    style
-                                        .bg(if is_dir {
-                                            rgb(folder_bg)
-                                        } else {
-                                            rgba((color << 8) | 0x1c)
-                                        })
-                                        .border_color(rgba((ink << 8) | 0x40))
-                                })
-                            })
-                            .cursor_pointer()
-                            .active(|style| style.opacity(0.85))
-                            .flex()
-                            .flex_col()
-                            .justify_between()
-                            .gap_2()
+                pane = pane.child(self.card_grid(tags, 176., 136., false, cx));
+            }
+            ViewMode::Photos => {
+                pane = pane.child(self.card_grid(tags, 220., 190., true, cx));
+            }
+            ViewMode::Columns => {
+                pane = pane.child(self.columns_view(cx));
+            }
+        }
+        pane
+    }
+
+    /// Virtualized rows for Details and List, including group headings.
+    fn rows_list(
+        &mut self,
+        tags: HashMap<String, String>,
+        details: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let entries = self.pane().visible.clone();
+        if entries.is_empty() {
+            return self.empty_list_state(cx);
+        }
+        let rows = self.pane().rows.clone();
+        let selection = self.pane().selection.clone();
+        let weak = cx.weak_entity();
+        let list = uniform_list("file-rows", rows.len(), move |range, _window, _cx| {
+            range
+                .map(|row_index| match &rows[row_index] {
+                    Row::Group { label, count } => group_row(label, *count, row_index),
+                    Row::Entry { index } => {
+                        let entry = entries[*index].clone();
+                        let is_selected = selection.iter().any(|path| path == &entry.path);
+                        let tag = tags.get(&entry.path).cloned();
+                        let weak = weak.clone();
+                        let menu_weak = weak.clone();
+                        let clicked_path = entry.path.clone();
+                        let opened = entry.clone();
+                        let index = *index;
+                        file_row(&entry, row_index, is_selected, details, tag)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 move |event: &MouseDownEvent, _window, cx| {
                                     weak.update(cx, |this, cx| {
-                                        this.select_click(index, path.clone(), event.modifiers);
+                                        this.select_click(
+                                            index,
+                                            clicked_path.clone(),
+                                            event.modifiers,
+                                        );
                                         if event.click_count == 2 {
                                             this.open_entry(opened.clone(), cx);
                                         }
@@ -318,98 +213,443 @@ impl ExplorerApp {
                                     cx.stop_propagation();
                                 },
                             )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .size(px(40.))
-                                            .rounded(px(if is_image {
-                                                theme::RADIUS_SM
-                                            } else {
-                                                999.
-                                            }))
-                                            .overflow_hidden()
-                                            .flex_none()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .bg(rgba((ink << 8) | 0x24))
-                                            .when(is_image, |tile| {
-                                                tile.child(
-                                                    img(entry.path.clone())
-                                                        .size_full()
-                                                        .object_fit(ObjectFit::Cover),
-                                                )
-                                            })
-                                            .when(!is_image, |tile| {
-                                                tile.child(icons::icon(
-                                                    ui::entry_icon(&entry),
-                                                    18.,
-                                                    ink,
-                                                ))
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .size(px(24.))
-                                            .rounded_full()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .opacity(0.6)
-                                            .child(icons::icon(
-                                                icons::CHEVRON_RIGHT,
-                                                13.,
-                                                if is_dir { ink } else { theme::FAINT },
-                                            )),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_0p5()
-                                    .min_w_0()
-                                    .child(
-                                        div()
-                                            .text_size(px(theme::FONT_BODY))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(if is_dir {
-                                                rgb(ink)
-                                            } else {
-                                                rgb(theme::TEXT)
-                                            })
-                                            .truncate()
-                                            .child(entry.name.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(px(theme::FONT_TINY))
-                                            .text_color(if is_dir {
-                                                rgb(ink)
-                                            } else {
-                                                rgb(theme::FAINT)
-                                            })
-                                            .when(is_dir, |text| text.opacity(0.8))
-                                            .child(meta),
-                                    ),
-                            ),
-                    );
-                }
-                pane = pane.child(div().flex_1().min_h_0().flex().child(grid));
-            }
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .track_scroll(&self.pane().scroll)
+        .flex_1()
+        .min_h_0();
+        div().flex_1().min_h_0().flex().child(list)
+    }
+
+    /// Card layouts: the plain Grid and the bigger Photos wall.
+    fn card_grid(
+        &mut self,
+        tags: HashMap<String, String>,
+        tile_w: f32,
+        tile_h: f32,
+        photos: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let entries = self.pane().visible.clone();
+        if entries.is_empty() {
+            return self.empty_list_state(cx);
         }
-        pane
+        let selection = self.pane().selection.clone();
+        let weak = cx.weak_entity();
+        let mut grid = div()
+            .id("grid-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
+            .p_4()
+            .flex()
+            .flex_wrap()
+            .gap_3();
+        for (index, entry) in entries.iter().enumerate() {
+            let entry = entry.clone();
+            let is_selected = selection.iter().any(|path| path == &entry.path);
+            let weak = weak.clone();
+            let menu_weak = weak.clone();
+            let path = entry.path.clone();
+            let opened = entry.clone();
+            let color = ui::entry_color(&entry);
+            let is_dir = entry.kind == EntryKind::Directory;
+            let is_image = !is_dir
+                && matches!(
+                    entry.extension.as_deref(),
+                    Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" | "bmp" | "ico")
+                );
+            let tag = tags.get(&entry.path).cloned();
+            let (folder_bg, ink) = if is_dir {
+                const PASTELS: [(u32, u32); 4] = [
+                    (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
+                    (theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE),
+                    (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE),
+                    (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
+                ];
+                let slot = entry.name.bytes().map(usize::from).sum::<usize>() % PASTELS.len();
+                PASTELS[slot]
+            } else {
+                (0, color)
+            };
+            let meta = if entry.kind == EntryKind::Directory {
+                "Folder".to_string()
+            } else {
+                match &entry.extension {
+                    Some(ext) => format!("{} · {}", ext.to_uppercase(), format_bytes(entry.size)),
+                    None => format_bytes(entry.size),
+                }
+            };
+            let preview = if is_image {
+                img(entry.path.clone())
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element()
+            } else {
+                icons::icon(ui::entry_icon(&entry), 30., ink).into_any_element()
+            };
+            let card = div()
+                .id(("tile", index))
+                .w(px(tile_w))
+                .h(px(tile_h))
+                .p_3()
+                .rounded(px(theme::RADIUS_LG))
+                .border_1()
+                .border_color(if is_selected {
+                    rgba(theme::accent_alpha(0x66))
+                } else {
+                    rgba((ink << 8) | 0x24)
+                })
+                .bg(if is_dir {
+                    rgb(folder_bg)
+                } else {
+                    rgba((color << 8) | 0x10)
+                })
+                .when(is_selected && !is_dir, |tile| {
+                    tile.bg(rgba(theme::SELECTED))
+                })
+                .when(!is_selected, |tile| {
+                    tile.hover(move |style| {
+                        style
+                            .bg(if is_dir {
+                                rgb(folder_bg)
+                            } else {
+                                rgba((color << 8) | 0x1c)
+                            })
+                            .border_color(rgba((ink << 8) | 0x40))
+                    })
+                })
+                .cursor_pointer()
+                .active(|style| style.opacity(0.85))
+                .flex()
+                .flex_col()
+                .justify_between()
+                .gap_2()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    move |event: &MouseDownEvent, _window, cx| {
+                        weak.update(cx, |this, cx| {
+                            this.select_click(index, path.clone(), event.modifiers);
+                            if event.click_count == 2 {
+                                this.open_entry(opened.clone(), cx);
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    },
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    move |event: &MouseDownEvent, _window, cx| {
+                        let x = f32::from(event.position.x);
+                        let y = f32::from(event.position.y);
+                        menu_weak
+                            .update(cx, |this, cx| {
+                                this.select_only(index);
+                                this.context_menu = Some(ContextMenuState {
+                                    x,
+                                    y,
+                                    has_target: true,
+                                    target: None,
+                                });
+                                cx.notify();
+                            })
+                            .ok();
+                        cx.stop_propagation();
+                    },
+                );
+
+            let card = if photos {
+                card.child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .rounded(px(theme::RADIUS_MD))
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(rgba((ink << 8) | 0x18))
+                        .when(is_dir, |thumb| thumb.bg(rgba((ink << 8) | 0x2c)))
+                        .child(preview),
+                )
+            } else {
+                card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .size(px(40.))
+                                .rounded(px(if is_image { theme::RADIUS_SM } else { 999. }))
+                                .overflow_hidden()
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .bg(rgba((ink << 8) | 0x24))
+                                .when(is_image, |tile| {
+                                    tile.child(
+                                        img(entry.path.clone())
+                                            .size_full()
+                                            .object_fit(ObjectFit::Cover),
+                                    )
+                                })
+                                .when(!is_image, |tile| {
+                                    tile.child(icons::icon(ui::entry_icon(&entry), 18., ink))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .size(px(24.))
+                                .rounded_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .opacity(0.6)
+                                .child(icons::icon(
+                                    icons::CHEVRON_RIGHT,
+                                    13.,
+                                    if is_dir { ink } else { theme::FAINT },
+                                )),
+                        ),
+                )
+            };
+
+            let card = card.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .when_some(tag.clone(), |name, tag| {
+                                name.child(
+                                    div()
+                                        .size(px(7.))
+                                        .rounded_full()
+                                        .flex_none()
+                                        .bg(rgb(ui::tag_color(&tag))),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_BODY))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(if is_dir {
+                                        rgb(ink)
+                                    } else {
+                                        rgb(theme::TEXT)
+                                    })
+                                    .child(entry.name.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(if is_dir {
+                                rgb(ink)
+                            } else {
+                                rgb(theme::FAINT)
+                            })
+                            .when(is_dir, |text| text.opacity(0.8))
+                            .child(meta),
+                    ),
+            );
+            grid = grid.child(card);
+        }
+        div().flex_1().min_h_0().flex().child(grid)
+    }
+
+    /// Finder-style columns: every ancestor beside its child, ending at the
+    /// open folder. Clicking a folder walks into it.
+    fn columns_view(&mut self, cx: &mut Context<Self>) -> Div {
+        let columns = self.pane().columns.clone();
+        if columns.is_empty() {
+            return self.empty_list_state(cx);
+        }
+        let weak = cx.weak_entity();
+        let mut strip = div()
+            .id("columns-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_x_scroll()
+            .scrollbar_width(px(8.))
+            .flex()
+            .flex_row();
+        let mut entry_ids = 0usize;
+        for (column_index, column) in columns.into_iter().enumerate() {
+            let mut track = div()
+                .id(("column", column_index))
+                .w(px(240.))
+                .h_full()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .border_r_1()
+                .border_color(rgba(theme::BORDER_SOFT));
+            if column.entries.is_empty() {
+                track = track.child(
+                    div()
+                        .p_3()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child("Empty"),
+                );
+            }
+            for entry in column.entries.clone() {
+                entry_ids += 1;
+                let is_selected = column.selected.as_deref() == Some(entry.path.as_str());
+                let is_dir = entry.kind == EntryKind::Directory;
+                let weak = weak.clone();
+                let menu_weak = weak.clone();
+                let path = entry.path.clone();
+                let menu_path = entry.path.clone();
+                let opened = entry.clone();
+                let ink = if is_dir {
+                    theme::AMBER
+                } else {
+                    ui::entry_color(&entry)
+                };
+                let has_child = is_dir;
+                let item = div()
+                    .id(("col-entry", entry_ids))
+                    .h(px(30.))
+                    .mx_1()
+                    .px_2()
+                    .rounded(px(theme::RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .when(is_selected, |row| row.bg(rgba(theme::SELECTED)))
+                    .when(!is_selected, |row| {
+                        row.hover(|style| style.bg(rgba(theme::HOVER)))
+                    })
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        move |event: &MouseDownEvent, _window, cx| {
+                            weak.update(cx, |this, cx| {
+                                if is_dir {
+                                    this.navigate(path.clone(), cx);
+                                } else {
+                                    let pane = this.pane_mut();
+                                    pane.selection = vec![path.clone()];
+                                    pane.anchor = None;
+                                    this.refresh_visible();
+                                    if event.click_count == 2 {
+                                        this.open_entry(opened.clone(), cx);
+                                    }
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        },
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        move |event: &MouseDownEvent, _window, cx| {
+                            let x = f32::from(event.position.x);
+                            let y = f32::from(event.position.y);
+                            menu_weak
+                                .update(cx, |this, cx| {
+                                    this.pane_mut().selection = vec![menu_path.clone()];
+                                    this.pane_mut().anchor = None;
+                                    this.context_menu = Some(ContextMenuState {
+                                        x,
+                                        y,
+                                        has_target: true,
+                                        target: None,
+                                    });
+                                    cx.notify();
+                                })
+                                .ok();
+                            cx.stop_propagation();
+                        },
+                    )
+                    .child(icons::icon(ui::entry_icon(&entry), 14., ink))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::TEXT_SOFT))
+                            .child(entry.name.clone()),
+                    )
+                    .when(has_child, |row| {
+                        row.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT))
+                    });
+                track = track.child(item);
+            }
+            strip = strip.child(track);
+        }
+        div().flex_1().min_h_0().flex().child(strip)
+    }
+
+    fn empty_list_state(&mut self, cx: &mut Context<Self>) -> Div {
+        let filter_empty = self.pane().filter.is_empty();
+        let title = if filter_empty {
+            "This folder is empty"
+        } else {
+            "No matches"
+        };
+        let hint = if filter_empty {
+            "Drop something in here and it will show up."
+        } else {
+            "Try a different name, or clear the search."
+        };
+        let action = self.empty_action(cx);
+        empty_state_with(icons::FOLDER_OPEN, title, hint, action)
     }
 }
 
-fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
+fn group_row(label: &str, count: usize, row_index: usize) -> Stateful<Div> {
     div()
-        .id(("row", index))
+        .id(("group", row_index))
+        .w_full()
+        .h(px(theme::ROW_H))
+        .px_4()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .text_size(px(theme::FONT_LABEL))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::ACCENT_SOFT))
+                .child(label.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child(count.to_string()),
+        )
+}
+
+fn file_row(
+    entry: &EntryInfo,
+    row_index: usize,
+    selected: bool,
+    details: bool,
+    tag: Option<String>,
+) -> Stateful<Div> {
+    let mut row = div()
+        .id(("row", row_index))
         .w_full()
         .h(px(theme::ROW_H))
         .px_4()
@@ -437,49 +677,82 @@ fn file_row(entry: &EntryInfo, index: usize, selected: bool) -> Stateful<Div> {
             div()
                 .flex_1()
                 .min_w_0()
-                .truncate()
-                .text_size(px(theme::FONT_BODY))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(if entry.hidden {
-                    rgb(theme::DIM)
-                } else {
-                    rgb(theme::TEXT)
-                })
-                .child(entry.name.clone()),
-        )
-        .child(
-            div()
-                .w(px(COL_MODIFIED))
-                .flex_none()
-                .text_size(px(theme::FONT_META))
-                .font_features(ui::tnum())
-                .text_color(rgb(theme::MUTED))
-                .child(format_date(entry.modified_ms)),
-        )
-        .child(
-            div()
-                .w(px(COL_TYPE))
-                .flex_none()
-                .truncate()
-                .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::MUTED))
-                .child(ui::type_label(entry)),
-        )
-        .child(
-            div()
-                .w(px(COL_SIZE))
-                .flex_none()
                 .flex()
-                .justify_end()
+                .items_center()
+                .gap_1p5()
+                .when_some(tag, |name, tag| {
+                    name.child(
+                        div()
+                            .size(px(7.))
+                            .rounded_full()
+                            .flex_none()
+                            .bg(rgb(ui::tag_color(&tag))),
+                    )
+                })
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_BODY))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if entry.hidden {
+                            rgb(theme::DIM)
+                        } else {
+                            rgb(theme::TEXT)
+                        })
+                        .child(entry.name.clone()),
+                ),
+        );
+    if details {
+        row = row
+            .child(
+                div()
+                    .w(px(COL_MODIFIED))
+                    .flex_none()
+                    .text_size(px(theme::FONT_META))
+                    .font_features(ui::tnum())
+                    .text_color(rgb(theme::MUTED))
+                    .child(format_date(entry.modified_ms)),
+            )
+            .child(
+                div()
+                    .w(px(COL_TYPE))
+                    .flex_none()
+                    .truncate()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child(ui::type_label(entry)),
+            )
+            .child(
+                div()
+                    .w(px(COL_SIZE))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .text_size(px(theme::FONT_META))
+                    .font_features(ui::tnum())
+                    .text_color(rgb(theme::MUTED))
+                    .child(if entry.kind == EntryKind::Directory {
+                        "—".to_string()
+                    } else {
+                        format_bytes(entry.size)
+                    }),
+            );
+    } else {
+        row = row.child(
+            div()
+                .flex_none()
                 .text_size(px(theme::FONT_META))
                 .font_features(ui::tnum())
                 .text_color(rgb(theme::MUTED))
                 .child(if entry.kind == EntryKind::Directory {
-                    "—".to_string()
+                    "Folder".to_string()
                 } else {
                     format_bytes(entry.size)
                 }),
-        )
+        );
+    }
+    row
 }
 
 fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {

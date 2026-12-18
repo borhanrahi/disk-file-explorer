@@ -134,13 +134,13 @@ impl ExplorerApp {
             command: PaletteCommand::Uninstaller,
         });
         items.push(PaletteItem {
-            label: if self.show_hidden {
+            label: if self.pane().show_hidden {
                 "Hide hidden files".into()
             } else {
                 "Show hidden files".into()
             },
             hint: String::new(),
-            icon: if self.show_hidden {
+            icon: if self.pane().show_hidden {
                 icons::EYE
             } else {
                 icons::EYE_OFF
@@ -148,17 +148,9 @@ impl ExplorerApp {
             command: PaletteCommand::ToggleHidden,
         });
         items.push(PaletteItem {
-            label: if self.view == ViewMode::List {
-                "Switch to grid view".into()
-            } else {
-                "Switch to list view".into()
-            },
-            hint: String::new(),
-            icon: if self.view == ViewMode::List {
-                icons::LAYOUT_GRID
-            } else {
-                icons::LIST
-            },
+            label: format!("Switch view (now {})", self.pane().view.label()).into(),
+            hint: "Details, List, Grid, Columns, Photos".into(),
+            icon: ui::view_icon(self.pane().view),
             command: PaletteCommand::ToggleView,
         });
         items.push(PaletteItem {
@@ -208,17 +200,24 @@ impl ExplorerApp {
                     self.navigate(path, cx);
                 }
                 PaletteCommand::NewTab => self.new_tab(cx),
-                PaletteCommand::CloseTab => self.close_tab(self.active, cx),
+                PaletteCommand::CloseTab => self.close_tab(self.pane().active, cx),
                 PaletteCommand::Refresh => self.refresh(cx),
                 PaletteCommand::ToggleHidden => {
-                    self.show_hidden = !self.show_hidden;
+                    let hidden = self.pane().show_hidden;
+                    self.pane_mut().show_hidden = !hidden;
                     self.refresh_visible();
+                    self.remember_layout();
                 }
                 PaletteCommand::ToggleView => {
-                    self.view = match self.view {
-                        ViewMode::List => ViewMode::Grid,
-                        ViewMode::Grid => ViewMode::List,
-                    };
+                    let current = self.pane().view;
+                    let next = ViewMode::ALL
+                        .iter()
+                        .cycle()
+                        .skip_while(|view| **view != current)
+                        .nth(1)
+                        .copied()
+                        .unwrap_or(ViewMode::Details);
+                    self.set_view(next);
                 }
                 PaletteCommand::ToggleDetails => self.details_open = !self.details_open,
                 PaletteCommand::EditPath => self.begin_path_edit(cx),

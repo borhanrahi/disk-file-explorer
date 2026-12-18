@@ -22,7 +22,7 @@ use dfe_vfs::{
 
 use crate::icons;
 use crate::state::{
-    SortKey, Tab, ViewMode, initial_state, visible_entries,
+    CompareRow, GroupBy, Pane, QuickFilter, SortKey, Tab, ViewMode, initial_state,
 };
 use crate::{theme, ui};
 
@@ -73,15 +73,6 @@ struct NameEdit {
 pub(crate) enum RecycleConfirm {
     Purge,
     Empty,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum QuickFilter {
-    All,
-    Folders,
-    Files,
-    Archives,
-    Media,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -136,41 +127,6 @@ enum NavAction {
     JunkCleaner,
     Media,
     Uninstaller,
-}
-
-impl QuickFilter {
-    fn label(self) -> &'static str {
-        match self {
-            QuickFilter::All => "All",
-            QuickFilter::Folders => "Folders",
-            QuickFilter::Files => "Files",
-            QuickFilter::Archives => "Archives",
-            QuickFilter::Media => "Media",
-        }
-    }
-
-    fn matches(self, entry: &EntryInfo) -> bool {
-        const ARCHIVES: [&str; 8] = ["zip", "rar", "7z", "tar", "gz", "xz", "zst", "iso"];
-        const MEDIA: [&str; 23] = [
-            "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico", "mp4", "mkv", "mov",
-            "webm", "avi", "wmv", "mp3", "flac", "wav", "ogg", "opus", "m4a", "aac", "webp",
-        ];
-        match self {
-            QuickFilter::All => true,
-            QuickFilter::Folders => entry.kind == EntryKind::Directory,
-            QuickFilter::Files => entry.kind == EntryKind::File,
-            QuickFilter::Archives => entry
-                .extension
-                .as_deref()
-                .map(|extension| ARCHIVES.contains(&extension))
-                .unwrap_or(false),
-            QuickFilter::Media => entry
-                .extension
-                .as_deref()
-                .map(|extension| MEDIA.contains(&extension))
-                .unwrap_or(false),
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -307,8 +263,9 @@ pub(crate) struct UninstallWizard {
 
 pub struct ExplorerApp {
     focus: FocusHandle,
-    tabs: Vec<Tab>,
-    active: usize,
+    /// One pane normally, two when the window is split.
+    panes: Vec<Pane>,
+    active_pane: usize,
     drives: Vec<DriveInfo>,
     locations: Vec<Location>,
     junk_stats: Vec<(String, String, u64)>,
@@ -329,15 +286,6 @@ pub struct ExplorerApp {
     wipe_task: Option<Task<()>>,
     recycle_task: Option<Task<()>>,
     recycle_confirm: Option<RecycleConfirm>,
-    sort_key: SortKey,
-    sort_dir: i8,
-    view: ViewMode,
-    show_hidden: bool,
-    filter: String,
-    filter_editing: bool,
-    quick_filter: QuickFilter,
-    selection: Vec<String>,
-    anchor: Option<usize>,
     details_open: bool,
     palette_open: bool,
     palette_query: String,
@@ -419,12 +367,16 @@ pub struct ExplorerApp {
     snapshot: Option<Snapshot>,
     /// Analyzer delta against the last saved snapshot, computed once per scan.
     scan_changes: Option<(String, i64, Vec<dfe_vfs::snapshot::FolderDelta>)>,
-    path_editing: bool,
-    path_draft: String,
-    visible: Arc<Vec<EntryInfo>>,
-    scroll: UniformListScrollHandle,
     notice: Option<String>,
     notice_task: Option<Task<()>>,
+    /// Persisted workspace state: layouts, colour tags, shelf, sessions.
+    settings: dfe_vfs::settings::Settings,
+    /// The right-hand live preview of the selected file.
+    preview_open: bool,
+    /// The Shelf: a holding tray of paths the user collected.
+    shelf_open: bool,
+    /// The pane-compare report, when the user asked for one.
+    compare: Option<Vec<CompareRow>>,
 }
 
 impl ExplorerApp {
@@ -441,17 +393,11 @@ impl ExplorerApp {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let (drives, locations, _start, tab) = initial_state();
-        let visible = Arc::new(visible_entries(
-            tab.listing.as_ref(),
-            false,
-            "",
-            SortKey::Name,
-            1,
-        ));
+        let settings = dfe_vfs::settings::load();
         let mut app = Self {
             focus,
-            tabs: vec![tab],
-            active: 0,
+            panes: vec![Pane::new(tab)],
+            active_pane: 0,
             drives,
             locations,
             junk_stats: Vec::new(),
@@ -472,15 +418,6 @@ impl ExplorerApp {
             wipe_task: None,
             recycle_task: None,
             recycle_confirm: None,
-            sort_key: SortKey::Name,
-            sort_dir: 1,
-            view: ViewMode::Grid,
-            show_hidden: false,
-            filter: String::new(),
-            filter_editing: false,
-            quick_filter: QuickFilter::All,
-            selection: Vec::new(),
-            anchor: None,
             details_open: false,
             palette_open: false,
             palette_query: String::new(),
@@ -555,13 +492,14 @@ impl ExplorerApp {
             watch_task: None,
             snapshot: None,
             scan_changes: None,
-            path_editing: false,
-            path_draft: String::new(),
-            visible,
-            scroll: UniformListScrollHandle::new(),
             notice: None,
             notice_task: None,
+            settings,
+            preview_open: false,
+            shelf_open: false,
+            compare: None,
         };
+        app.apply_folder_layout();
         app.start_watcher(cx);
         app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
             if window.is_window_active() {
@@ -640,8 +578,11 @@ impl ExplorerApp {
                     })
                     .unwrap_or(false);
                 this.update(cx, |this, cx| {
-                    if let Some(tab) = this.tabs.get_mut(this.active) {
-                        let _ = tab.load();
+                    let active = this.active_pane;
+                    if let Some(pane) = this.panes.get_mut(active) {
+                        if let Some(tab) = pane.tabs.get_mut(pane.active) {
+                            let _ = tab.load();
+                        }
                     }
                     this.refresh_visible();
                     let prefix = path.to_ascii_lowercase();
@@ -659,77 +600,82 @@ impl ExplorerApp {
         }));
     }
 
+    /// The pane every control and shortcut acts on.
+    fn pane(&self) -> &Pane {
+        &self.panes[self.active_pane.min(self.panes.len() - 1)]
+    }
+
+    fn pane_mut(&mut self) -> &mut Pane {
+        let index = self.active_pane.min(self.panes.len() - 1);
+        &mut self.panes[index]
+    }
+
+    fn pane_at(&self, index: usize) -> &Pane {
+        &self.panes[index.min(self.panes.len() - 1)]
+    }
+
     fn tab(&self) -> &Tab {
-        &self.tabs[self.active]
+        self.pane().tab()
     }
 
     fn tab_mut(&mut self) -> &mut Tab {
-        &mut self.tabs[self.active]
+        self.pane_mut().tab_mut()
     }
 
     fn current_path(&self) -> String {
-        self.tab().current_path().to_string()
+        self.pane().current_path()
     }
 
     fn refresh_visible(&mut self) {
-        let mut entries = visible_entries(
-            self.tab().listing.as_ref(),
-            self.show_hidden,
-            &self.filter,
-            self.sort_key,
-            self.sort_dir,
-        );
-        entries.retain(|entry| self.quick_filter.matches(entry));
-        if !self.selection.is_empty()
-            && !self
-                .selection
-                .iter()
-                .any(|path| entries.iter().any(|entry| &entry.path == path))
-        {
-            self.selection.clear();
-            self.anchor = None;
-        }
-        self.visible = Arc::new(entries);
+        self.pane_mut().rebuild();
     }
 
     fn selected_entry(&self) -> Option<&EntryInfo> {
-        let selected = self.selection.last()?;
-        self.visible.iter().find(|entry| &entry.path == selected)
+        self.pane().selected_entry()
     }
 
     fn selected_index(&self) -> Option<usize> {
-        let selected = self.selection.last()?;
-        self.visible.iter().position(|entry| &entry.path == selected)
+        self.pane().selected_index()
     }
 
     fn clear_selection(&mut self) {
-        self.selection.clear();
-        self.anchor = None;
+        let pane = self.pane_mut();
+        pane.selection.clear();
+        pane.anchor = None;
     }
 
     fn select_only(&mut self, index: usize) {
-        self.selection = vec![self.visible[index].path.clone()];
-        self.anchor = Some(index);
+        let pane = self.pane_mut();
+        if let Some(entry) = pane.visible.get(index) {
+            pane.selection = vec![entry.path.clone()];
+            pane.anchor = Some(index);
+        }
     }
 
     fn select_all(&mut self, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        let pane = self.pane_mut();
+        if pane.visible.is_empty() {
             return;
         }
-        self.selection = self.visible.iter().map(|entry| entry.path.clone()).collect();
-        self.anchor = Some(0);
+        pane.selection = pane.visible.iter().map(|entry| entry.path.clone()).collect();
+        pane.anchor = Some(0);
         cx.notify();
     }
 
     fn select_click(&mut self, index: usize, path: String, modifiers: gpui::Modifiers) {
+        let pane = self.pane_mut();
         if modifiers.shift {
-            let anchor = self.anchor.unwrap_or(index);
+            let anchor = pane.anchor.unwrap_or(index);
             let (start, end) = if anchor <= index {
                 (anchor, index)
             } else {
                 (index, anchor)
             };
-            let mut paths: Vec<String> = self.visible[start..=end]
+            let end = end.min(pane.visible.len().saturating_sub(1));
+            if start > end {
+                return;
+            }
+            let mut paths: Vec<String> = pane.visible[start..=end]
                 .iter()
                 .map(|entry| entry.path.clone())
                 .collect();
@@ -737,37 +683,90 @@ impl ExplorerApp {
                 let clicked = paths.remove(position);
                 paths.push(clicked);
             }
-            self.selection = paths;
+            pane.selection = paths;
         } else if modifiers.control || modifiers.platform {
-            if let Some(position) = self.selection.iter().position(|selected| selected == &path) {
-                self.selection.remove(position);
+            if let Some(position) = pane.selection.iter().position(|selected| selected == &path) {
+                pane.selection.remove(position);
             } else {
-                self.selection.push(path);
+                pane.selection.push(path);
             }
-            self.anchor = Some(index);
+            pane.anchor = Some(index);
         } else {
-            self.selection = vec![path];
-            self.anchor = Some(index);
+            pane.selection = vec![path];
+            pane.anchor = Some(index);
         }
     }
 
     fn navigate(&mut self, path: String, cx: &mut Context<Self>) {
+        self.focus_pane();
         self.tab_mut().navigate(path);
         self.after_navigation(cx);
     }
 
+    /// Make sure the focused pane belongs to the explorer page before it acts.
+    fn focus_pane(&mut self) {
+        if self.page != AppPage::Explorer {
+            self.page = AppPage::Explorer;
+        }
+    }
+
+    /// Restore the view, sort, grouping and hidden setting last used in this
+    /// folder, so every folder remembers how it was laid out.
+    fn apply_folder_layout(&mut self) {
+        let path = self.current_path();
+        let Some(layout) = self.settings.layout_for(&path).cloned() else {
+            return;
+        };
+        let pane = self.pane_mut();
+        if let Some(view) = layout.view.as_deref().and_then(ViewMode::from_key) {
+            pane.view = view;
+        }
+        if let Some(key) = layout.sort_key.as_deref().and_then(SortKey::from_key) {
+            pane.sort_key = key;
+        }
+        if let Some(dir) = layout.sort_dir.filter(|dir| *dir != 0) {
+            pane.sort_dir = dir;
+        }
+        if let Some(group) = layout.group_by.as_deref() {
+            pane.group_by = GroupBy::from_key(group);
+        }
+        if let Some(hidden) = layout.show_hidden {
+            pane.show_hidden = hidden;
+        }
+    }
+
+    /// Save the focused folder's layout after any view, sort or grouping change.
+    fn remember_layout(&mut self) {
+        let path = self.current_path();
+        let pane = self.pane();
+        let layout = dfe_vfs::settings::FolderLayout {
+            view: Some(pane.view.key().to_string()),
+            sort_key: Some(pane.sort_key.key().to_string()),
+            sort_dir: Some(pane.sort_dir),
+            group_by: Some(pane.group_by.key().to_string()),
+            show_hidden: Some(pane.show_hidden),
+        };
+        self.settings.set_layout(&path, layout);
+        dfe_vfs::settings::save(&self.settings);
+    }
+
     fn after_navigation(&mut self, cx: &mut Context<Self>) {
-        self.clear_selection();
-        self.filter.clear();
-        self.filter_editing = false;
-        self.quick_filter = QuickFilter::All;
-        self.path_editing = false;
+        self.apply_folder_layout();
+        {
+            let pane = self.pane_mut();
+            pane.selection.clear();
+            pane.anchor = None;
+            pane.filter.clear();
+            pane.filter_editing = false;
+            pane.quick_filter = QuickFilter::All;
+            pane.path_editing = false;
+            // A new folder starts at the top; keeping the old offset can leave a
+            // shorter listing scrolled past its end and looking empty.
+            pane.scroll = UniformListScrollHandle::new();
+        }
         self.sort_menu_open = false;
         self.view_menu_open = false;
         self.notice = None;
-        // A new folder starts at the top; keeping the old offset can leave a
-        // shorter listing scrolled past its end and looking empty.
-        self.scroll = UniformListScrollHandle::new();
         self.refresh_visible();
         cx.notify();
     }
@@ -797,99 +796,117 @@ impl ExplorerApp {
         let path = self.current_path();
         let mut tab = Tab::new(path);
         let _ = tab.load();
-        self.tabs.push(tab);
-        self.active = self.tabs.len() - 1;
-        self.scroll = UniformListScrollHandle::new();
-        self.clear_selection();
+        let pane = self.pane_mut();
+        pane.tabs.push(tab);
+        pane.active = pane.tabs.len() - 1;
+        pane.scroll = UniformListScrollHandle::new();
+        pane.selection.clear();
+        pane.anchor = None;
         self.refresh_visible();
         cx.notify();
     }
 
     fn close_tab(&mut self, index: usize, cx: &mut Context<Self>) {
-        if self.tabs.len() <= 1 || index >= self.tabs.len() {
+        let pane = self.pane_mut();
+        if pane.tabs.len() <= 1 || index >= pane.tabs.len() {
             return;
         }
-        self.tabs.remove(index);
-        if index < self.active {
-            self.active -= 1;
-        } else if self.active >= self.tabs.len() {
-            self.active = self.tabs.len() - 1;
+        pane.tabs.remove(index);
+        if index < pane.active {
+            pane.active -= 1;
+        } else if pane.active >= pane.tabs.len() {
+            pane.active = pane.tabs.len() - 1;
         }
-        self.scroll = UniformListScrollHandle::new();
-        self.clear_selection();
+        pane.scroll = UniformListScrollHandle::new();
+        pane.selection.clear();
+        pane.anchor = None;
         self.refresh_visible();
         cx.notify();
     }
 
     fn activate_tab(&mut self, index: usize, cx: &mut Context<Self>) {
-        if index < self.tabs.len() {
-            self.active = index;
-            // A tab is an explorer session: leave the analyzer or storage page.
-            self.page = AppPage::Explorer;
-            self.scan_open = false;
-            self.scroll = UniformListScrollHandle::new();
-            self.clear_selection();
-            self.refresh_visible();
-            cx.notify();
+        if index >= self.pane().tabs.len() {
+            return;
         }
+        // A tab is an explorer session: leave the analyzer or storage page.
+        self.page = AppPage::Explorer;
+        self.scan_open = false;
+        {
+            let pane = self.pane_mut();
+            pane.active = index;
+            pane.scroll = UniformListScrollHandle::new();
+            pane.selection.clear();
+            pane.anchor = None;
+        }
+        self.refresh_visible();
+        cx.notify();
     }
 
     fn cycle_tab(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.tabs.len() <= 1 {
+        let pane = self.pane();
+        if pane.tabs.len() <= 1 {
             return;
         }
-        let len = self.tabs.len() as isize;
-        let next = (self.active as isize + delta).rem_euclid(len) as usize;
+        let len = pane.tabs.len() as isize;
+        let next = (pane.active as isize + delta).rem_euclid(len) as usize;
         self.activate_tab(next, cx);
     }
 
+    /// Nearest display row for an entry, so keyboard moves keep the selected
+    /// row in view even when group headings sit above it.
+    fn scroll_to_entry(&mut self, entry_index: usize) {
+        let pane = self.pane_mut();
+        let row = crate::state::row_of_entry(&pane.rows, entry_index).unwrap_or(entry_index);
+        pane.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+    }
+
     fn move_selection(&mut self, delta: isize, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        let len = self.pane().visible.len();
+        if len == 0 {
             return;
         }
         let next = match self.selected_index() {
-            Some(index) => {
-                (index as isize + delta).clamp(0, self.visible.len() as isize - 1) as usize
-            }
+            Some(index) => (index as isize + delta).clamp(0, len as isize - 1) as usize,
             None => {
                 if delta >= 0 {
                     0
                 } else {
-                    self.visible.len() - 1
+                    len - 1
                 }
             }
         };
         self.select_only(next);
-        self.scroll.scroll_to_item(next, ScrollStrategy::Nearest);
+        self.scroll_to_entry(next);
         cx.notify();
     }
 
     fn select_edge(&mut self, first: bool, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        let len = self.pane().visible.len();
+        if len == 0 {
             return;
         }
-        let index = if first { 0 } else { self.visible.len() - 1 };
+        let index = if first { 0 } else { len - 1 };
         self.select_only(index);
-        self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        self.scroll_to_entry(index);
         cx.notify();
     }
 
     fn jump_to_letter(&mut self, needle: &str, cx: &mut Context<Self>) {
-        if self.visible.is_empty() {
+        let len = self.pane().visible.len();
+        if len == 0 {
             return;
         }
         let needle = needle.to_lowercase();
-        let start = self
-            .selected_index()
-            .map(|index| index + 1)
-            .unwrap_or(0);
-        let len = self.visible.len();
-        let found = (0..len)
-            .map(|offset| (start + offset) % len)
-            .find(|&index| self.visible[index].name.to_lowercase().starts_with(&needle));
+        let start = self.selected_index().map(|index| index + 1).unwrap_or(0);
+        let found = {
+            let pane = self.pane();
+            (0..len)
+                .map(|offset| (start + offset) % len)
+                .find(|&index| pane.visible[index].name.to_lowercase().starts_with(&needle))
+        };
         if let Some(index) = found {
             self.select_only(index);
-            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+            self.scroll_to_entry(index);
             cx.notify();
         }
     }
@@ -928,36 +945,55 @@ impl ExplorerApp {
 
     fn open_selected(&mut self, cx: &mut Context<Self>) {
         if let Some(index) = self.selected_index() {
-            let entry = self.visible[index].clone();
+            let entry = self.pane().visible[index].clone();
             self.open_entry(entry, cx);
         }
     }
 
+    /// Switch the focused pane's view and remember it for this folder.
+    fn set_view(&mut self, view: ViewMode) {
+        self.pane_mut().view = view;
+        self.refresh_visible();
+        self.remember_layout();
+    }
+
+    fn set_group(&mut self, group: GroupBy) {
+        self.pane_mut().group_by = group;
+        self.refresh_visible();
+        self.remember_layout();
+    }
+
     fn toggle_sort(&mut self, key: SortKey) {
-        if self.sort_key == key {
-            self.sort_dir = -self.sort_dir;
+        let pane = self.pane_mut();
+        if pane.sort_key == key {
+            pane.sort_dir = -pane.sort_dir;
         } else {
-            self.sort_key = key;
-            self.sort_dir = 1;
+            pane.sort_key = key;
+            pane.sort_dir = 1;
         }
         self.refresh_visible();
+        self.remember_layout();
     }
 
     fn choose_sort(&mut self, key: SortKey, cx: &mut Context<Self>) {
-        if self.sort_key == key {
-            self.sort_dir = -self.sort_dir;
-        } else {
-            self.sort_key = key;
-            self.sort_dir = 1;
+        {
+            let pane = self.pane_mut();
+            if pane.sort_key == key {
+                pane.sort_dir = -pane.sort_dir;
+            } else {
+                pane.sort_key = key;
+                pane.sort_dir = 1;
+            }
         }
         self.sort_menu_open = false;
         self.view_menu_open = false;
         self.refresh_visible();
+        self.remember_layout();
         cx.notify();
     }
 
     fn sort_label(&self) -> &'static str {
-        match self.sort_key {
+        match self.pane().sort_key {
             SortKey::Name => "Name",
             SortKey::Modified => "Modified",
             SortKey::Type => "Type",
@@ -987,8 +1023,9 @@ impl ExplorerApp {
         });
         self.sort_menu_open = false;
         self.view_menu_open = false;
-        self.path_editing = false;
-        self.filter_editing = false;
+        let pane = self.pane_mut();
+        pane.path_editing = false;
+        pane.filter_editing = false;
         cx.notify();
     }
 
@@ -1011,8 +1048,9 @@ impl ExplorerApp {
         if target != old {
             match std::fs::rename(old, &target) {
                 Ok(()) => {
-                    self.selection = vec![target.to_string_lossy().to_string()];
-                    self.anchor = None;
+                    let pane = self.pane_mut();
+                    pane.selection = vec![target.to_string_lossy().to_string()];
+                    pane.anchor = None;
                     self.scan_cache.clear();
                     self.notice = Some(format!("Renamed to {draft}"));
                 }
@@ -1045,8 +1083,9 @@ impl ExplorerApp {
                 self.refresh_visible();
                 self.scan_cache.clear();
                 let path = path.to_string_lossy().to_string();
-                self.selection = vec![path.clone()];
-                self.anchor = None;
+                let pane = self.pane_mut();
+                pane.selection = vec![path.clone()];
+                pane.anchor = None;
                 self.name_edit = Some(NameEdit { path, draft: name });
                 self.notice = Some("Folder created".to_string());
             }
@@ -1086,8 +1125,9 @@ impl ExplorerApp {
                 self.refresh_visible();
                 self.scan_cache.clear();
                 let path = path.to_string_lossy().to_string();
-                self.selection = vec![path.clone()];
-                self.anchor = None;
+                let pane = self.pane_mut();
+                pane.selection = vec![path.clone()];
+                pane.anchor = None;
                 self.name_edit = Some(NameEdit { path, draft: name });
                 self.notice = Some("File created".to_string());
             }
@@ -1106,11 +1146,11 @@ impl ExplorerApp {
         if self.read_only_here(cx) {
             return;
         }
-        if self.selection.is_empty() {
+        if self.pane().selection.is_empty() {
             return;
         }
         let index = self.selected_index().unwrap_or(0);
-        let paths = self.selection.clone();
+        let paths = self.pane().selection.clone();
         let mut deleted = 0;
         let mut failed = 0;
         for path in &paths {
@@ -1122,10 +1162,11 @@ impl ExplorerApp {
         self.scan_cache.clear();
         let _ = self.tab_mut().load();
         self.refresh_visible();
-        if self.visible.is_empty() {
+        let left = self.pane().visible.len();
+        if left == 0 {
             self.clear_selection();
         } else {
-            let next = index.min(self.visible.len() - 1);
+            let next = index.min(left - 1);
             self.select_only(next);
         }
         self.notice = Some(if failed == 0 {
@@ -1137,10 +1178,10 @@ impl ExplorerApp {
     }
 
     fn empty_action(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.filter.is_empty() {
+        if !self.pane().filter.is_empty() {
             ui::pill_button("empty-clear-search", "Clear search", icons::X)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.filter.clear();
+                    this.pane_mut().filter.clear();
                     this.refresh_visible();
                     cx.notify();
                 }))
@@ -1159,10 +1200,10 @@ impl ExplorerApp {
         if self.read_only_here(cx) {
             return;
         }
-        if self.selection.is_empty() {
+        if self.pane().selection.is_empty() {
             return;
         }
-        let paths = self.selection.clone();
+        let paths = self.pane().selection.clone();
         let mode = if cut {
             FileClipboardMode::Cut
         } else {
@@ -1273,8 +1314,10 @@ impl ExplorerApp {
                     this.file_clipboard = None;
                 }
                 this.scan_cache.clear();
-                for tab in &mut this.tabs {
-                    let _ = tab.load();
+                for pane in &mut this.panes {
+                    for tab in &mut pane.tabs {
+                        let _ = tab.load();
+                    }
                 }
                 this.refresh_visible();
                 cx.notify();
@@ -1352,8 +1395,10 @@ impl ExplorerApp {
     fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
         self.page = page;
         self.apps_filter_editing = false;
-        self.filter_editing = false;
-        self.path_editing = false;
+        for pane in &mut self.panes {
+            pane.filter_editing = false;
+            pane.path_editing = false;
+        }
         self.palette_open = false;
         self.sort_menu_open = false;
         self.view_menu_open = false;
@@ -1562,24 +1607,7 @@ impl Render for ExplorerApp {
             }));
         }
         let canvas: AnyElement = match self.page {
-            AppPage::Explorer => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .child(self.address_bar(cx))
-                .child(self.command_bar(cx))
-                .when_some(self.archive_banner(), |pane, banner| pane.child(banner))
-                .child(
-                    div()
-                        .relative()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .child(self.file_pane(cx))
-                        .child(self.details_panel(cx)),
-                )
-                .into_any_element(),
+            AppPage::Explorer => self.explorer_workspace(cx).into_any_element(),
             AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
             AppPage::Dashboard => self.dashboard_view(cx).into_any_element(),
             AppPage::Storage => self.storage_view(cx).into_any_element(),
@@ -1721,6 +1749,9 @@ impl Render for ExplorerApp {
             )
             .when(self.recycle_confirm.is_some(), |root| {
                 root.child(deferred(self.recycle_confirm_modal(cx)))
+            })
+            .when(self.compare.is_some(), |root| {
+                root.child(deferred(self.compare_modal(cx)))
             })
     }
 }

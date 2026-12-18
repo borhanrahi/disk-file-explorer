@@ -1,10 +1,14 @@
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use dfe_core::{DirListing, DriveInfo, EntryInfo, EntryKind, Location};
 use dfe_vfs::{
     ArchiveVfs, LocalVfs, RecycleVfs, VfsProvider, home_path, is_archive_path, is_recycle_path,
     known_locations, list_drives,
 };
+use gpui::UniformListScrollHandle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
@@ -17,18 +21,241 @@ pub enum SortKey {
     Path,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ViewMode {
-    List,
-    Grid,
+impl SortKey {
+    pub fn key(self) -> &'static str {
+        match self {
+            SortKey::Name => "name",
+            SortKey::Modified => "modified",
+            SortKey::Type => "type",
+            SortKey::Size => "size",
+            SortKey::Created => "created",
+            SortKey::Extension => "extension",
+            SortKey::Path => "path",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "name" => SortKey::Name,
+            "modified" => SortKey::Modified,
+            "type" => SortKey::Type,
+            "size" => SortKey::Size,
+            "created" => SortKey::Created,
+            "extension" => SortKey::Extension,
+            "path" => SortKey::Path,
+            _ => return None,
+        })
+    }
 }
 
+/// The five ways a folder can be laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ViewMode {
+    /// The classic table: name, modified, type, size.
+    Details,
+    /// Compact rows without the metadata columns.
+    List,
+    /// Cards with thumbnails.
+    Grid,
+    /// Finder-style columns, one per path segment.
+    Columns,
+    /// Large thumbnail wall.
+    Photos,
+}
+
+impl ViewMode {
+    pub fn key(self) -> &'static str {
+        match self {
+            ViewMode::Details => "details",
+            ViewMode::List => "list",
+            ViewMode::Grid => "grid",
+            ViewMode::Columns => "columns",
+            ViewMode::Photos => "photos",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "details" => ViewMode::Details,
+            "list" => ViewMode::List,
+            "grid" => ViewMode::Grid,
+            "columns" => ViewMode::Columns,
+            "photos" => ViewMode::Photos,
+            _ => return None,
+        })
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ViewMode::Details => "Details",
+            ViewMode::List => "List",
+            ViewMode::Grid => "Grid",
+            ViewMode::Columns => "Columns",
+            ViewMode::Photos => "Photos",
+        }
+    }
+
+    pub const ALL: [ViewMode; 5] = [
+        ViewMode::Details,
+        ViewMode::List,
+        ViewMode::Grid,
+        ViewMode::Columns,
+        ViewMode::Photos,
+    ];
+}
+
+/// How the current listing is split into headed groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupBy {
+    None,
+    Name,
+    Type,
+    Modified,
+    Size,
+}
+
+impl GroupBy {
+    pub fn key(self) -> &'static str {
+        match self {
+            GroupBy::None => "none",
+            GroupBy::Name => "name",
+            GroupBy::Type => "type",
+            GroupBy::Modified => "modified",
+            GroupBy::Size => "size",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        match key {
+            "name" => GroupBy::Name,
+            "type" => GroupBy::Type,
+            "modified" => GroupBy::Modified,
+            "size" => GroupBy::Size,
+            _ => GroupBy::None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            GroupBy::None => "None",
+            GroupBy::Name => "Name",
+            GroupBy::Type => "Type",
+            GroupBy::Modified => "Date modified",
+            GroupBy::Size => "Size",
+        }
+    }
+
+    pub const ALL: [GroupBy; 5] = [
+        GroupBy::None,
+        GroupBy::Name,
+        GroupBy::Type,
+        GroupBy::Modified,
+        GroupBy::Size,
+    ];
+}
+
+/// One display line of the file list: a group heading or an entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Row {
+    Group { label: String, count: usize },
+    Entry { index: usize },
+}
+
+/// A Miller-column track: one folder's listing beside its siblings.
+#[derive(Debug, Clone)]
+pub struct ColumnView {
+    pub path: String,
+    pub entries: Vec<EntryInfo>,
+    /// Path of the entry selected in this column (the child column's folder).
+    pub selected: Option<String>,
+}
+
+/// How one name differs between two compared folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompareKind {
+    LeftOnly,
+    RightOnly,
+    /// Present on both sides, with the fields that differ.
+    Different(String),
+    Same,
+}
+
+#[derive(Debug, Clone)]
+pub struct CompareRow {
+    pub name: String,
+    pub kind: CompareKind,
+    pub left: Option<EntryInfo>,
+    pub right: Option<EntryInfo>,
+}
+
+/// Match two folder listings by name and report what differs.
+pub fn compare_listings(left: &[EntryInfo], right: &[EntryInfo]) -> Vec<CompareRow> {
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for left_entry in left {
+        let key = left_entry.name.to_lowercase();
+        seen.insert(key.clone());
+        match right
+            .iter()
+            .find(|entry| entry.name.to_lowercase() == key)
+        {
+            None => rows.push(CompareRow {
+                name: left_entry.name.clone(),
+                kind: CompareKind::LeftOnly,
+                left: Some(left_entry.clone()),
+                right: None,
+            }),
+            Some(right_entry) => {
+                let mut reasons = Vec::new();
+                if left_entry.kind != right_entry.kind {
+                    reasons.push("kind");
+                } else if left_entry.size != right_entry.size {
+                    reasons.push("size");
+                }
+                if left_entry.modified_ms != right_entry.modified_ms {
+                    reasons.push("date");
+                }
+                rows.push(CompareRow {
+                    name: left_entry.name.clone(),
+                    kind: if reasons.is_empty() {
+                        CompareKind::Same
+                    } else {
+                        CompareKind::Different(reasons.join(", "))
+                    },
+                    left: Some(left_entry.clone()),
+                    right: Some(right_entry.clone()),
+                });
+            }
+        }
+    }
+    for right_entry in right {
+        let key = right_entry.name.to_lowercase();
+        if seen.contains(&key) {
+            continue;
+        }
+        rows.push(CompareRow {
+            name: right_entry.name.clone(),
+            kind: CompareKind::RightOnly,
+            left: None,
+            right: Some(right_entry.clone()),
+        });
+    }
+    rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    rows
+}
+
+/// A tab: one folder history and its listing.
+#[derive(Debug, Clone)]
 pub struct Tab {
     pub title: String,
     pub history: Vec<String>,
     pub index: usize,
     pub listing: Option<DirListing>,
     pub error: Option<String>,
+    /// Pinned tabs stay first and need a deliberate click to close.
+    pub pinned: bool,
+    /// A name the user gave the tab instead of the folder's.
+    pub name: Option<String>,
 }
 
 impl Tab {
@@ -40,6 +267,8 @@ impl Tab {
             index: 0,
             listing: None,
             error: None,
+            pinned: false,
+            name: None,
         }
     }
 
@@ -47,16 +276,14 @@ impl Tab {
         self.history.get(self.index).map(String::as_str).unwrap_or("C:\\")
     }
 
+    /// What the tab strip shows: the user's name, else the folder's.
+    pub fn display_title(&self) -> String {
+        self.name.clone().unwrap_or_else(|| self.title.clone())
+    }
+
     pub fn load(&mut self) -> Result<(), String> {
         let path = self.current_path().to_string();
-        let result = if is_recycle_path(&path) {
-            RecycleVfs.list(&path)
-        } else if is_archive_path(&path) {
-            ArchiveVfs.list(&path)
-        } else {
-            LocalVfs.list(&path)
-        };
-        match result {
+        match load_listing(&path) {
             Ok(listing) => {
                 self.title = title_for(&listing.path);
                 self.listing = Some(listing);
@@ -64,8 +291,8 @@ impl Tab {
                 Ok(())
             }
             Err(error) => {
-                self.error = Some(error.to_string());
-                Err(error.to_string())
+                self.error = Some(error.clone());
+                Err(error)
             }
         }
     }
@@ -100,7 +327,224 @@ impl Tab {
     }
 }
 
+/// Read any supported location: the disk, the Recycle Bin or an archive.
+pub fn load_listing(path: &str) -> Result<DirListing, String> {
+    let result = if is_recycle_path(path) {
+        RecycleVfs.list(path)
+    } else if is_archive_path(path) {
+        ArchiveVfs.list(path)
+    } else {
+        LocalVfs.list(path)
+    };
+    result.map_err(|error| error.to_string())
+}
+
+/// Quick filter chips above the listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickFilter {
+    All,
+    Folders,
+    Files,
+    Archives,
+    Media,
+}
+
+impl QuickFilter {
+    pub fn label(self) -> &'static str {
+        match self {
+            QuickFilter::All => "All",
+            QuickFilter::Folders => "Folders",
+            QuickFilter::Files => "Files",
+            QuickFilter::Archives => "Archives",
+            QuickFilter::Media => "Media",
+        }
+    }
+
+    pub fn matches(self, entry: &EntryInfo) -> bool {
+        const ARCHIVES: [&str; 8] = ["zip", "rar", "7z", "tar", "gz", "xz", "zst", "iso"];
+        const MEDIA: [&str; 23] = [
+            "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico", "mp4", "mkv", "mov",
+            "webm", "avi", "wmv", "mp3", "flac", "wav", "ogg", "opus", "m4a", "aac", "webp",
+        ];
+        match self {
+            QuickFilter::All => true,
+            QuickFilter::Folders => entry.kind == EntryKind::Directory,
+            QuickFilter::Files => entry.kind == EntryKind::File,
+            QuickFilter::Archives => entry
+                .extension
+                .as_deref()
+                .map(|extension| ARCHIVES.contains(&extension))
+                .unwrap_or(false),
+            QuickFilter::Media => entry
+                .extension
+                .as_deref()
+                .map(|extension| MEDIA.contains(&extension))
+                .unwrap_or(false),
+        }
+    }
+}
+
+/// Everything one explorer pane owns. The window keeps two of these when it
+/// is split, and every control works on whichever pane has focus.
+pub struct Pane {
+    pub tabs: Vec<Tab>,
+    pub active: usize,
+    pub sort_key: SortKey,
+    pub sort_dir: i8,
+    pub view: ViewMode,
+    pub group_by: GroupBy,
+    pub show_hidden: bool,
+    pub filter: String,
+    pub filter_editing: bool,
+    pub quick_filter: QuickFilter,
+    pub selection: Vec<String>,
+    pub anchor: Option<usize>,
+    pub path_editing: bool,
+    pub path_draft: String,
+    pub visible: Arc<Vec<EntryInfo>>,
+    /// Display rows: entries plus group headings when grouping is on.
+    pub rows: Arc<Vec<Row>>,
+    /// Miller columns for the Columns view, rebuilt on every refresh.
+    pub columns: Vec<ColumnView>,
+    pub scroll: UniformListScrollHandle,
+}
+
+impl Pane {
+    pub fn new(tab: Tab) -> Self {
+        let mut pane = Self {
+            tabs: vec![tab],
+            active: 0,
+            sort_key: SortKey::Name,
+            sort_dir: 1,
+            view: ViewMode::Grid,
+            group_by: GroupBy::None,
+            show_hidden: false,
+            filter: String::new(),
+            filter_editing: false,
+            quick_filter: QuickFilter::All,
+            selection: Vec::new(),
+            anchor: None,
+            path_editing: false,
+            path_draft: String::new(),
+            visible: Arc::new(Vec::new()),
+            rows: Arc::new(Vec::new()),
+            columns: Vec::new(),
+            scroll: UniformListScrollHandle::new(),
+        };
+        pane.rebuild();
+        pane
+    }
+
+    pub fn tab(&self) -> &Tab {
+        &self.tabs[self.active.min(self.tabs.len().saturating_sub(1))]
+    }
+
+    pub fn tab_mut(&mut self) -> &mut Tab {
+        let index = self.active.min(self.tabs.len().saturating_sub(1));
+        &mut self.tabs[index]
+    }
+
+    pub fn current_path(&self) -> String {
+        self.tab().current_path().to_string()
+    }
+
+    /// Apply the pane's filters, sort, grouping and columns to the listing.
+    pub fn rebuild(&mut self) {
+        let mut entries = visible_entries(
+            self.tab().listing.as_ref(),
+            self.show_hidden,
+            &self.filter,
+            self.sort_key,
+            self.sort_dir,
+        );
+        entries.retain(|entry| self.quick_filter.matches(entry));
+        if !self.selection.is_empty()
+            && !self
+                .selection
+                .iter()
+                .any(|path| entries.iter().any(|entry| &entry.path == path))
+        {
+            self.selection.clear();
+            self.anchor = None;
+        }
+        self.rows = Arc::new(grouped_rows(&entries, self.group_by));
+        self.visible = Arc::new(entries);
+        self.columns = if self.view == ViewMode::Columns {
+            build_columns(
+                &self.current_path(),
+                self.show_hidden,
+                self.selection.last().cloned(),
+            )
+        } else {
+            Vec::new()
+        };
+    }
+
+    /// Index of the selected entry inside the visible list.
+    pub fn selected_index(&self) -> Option<usize> {
+        let selected = self.selection.last()?;
+        self.visible.iter().position(|entry| &entry.path == selected)
+    }
+
+    pub fn selected_entry(&self) -> Option<&EntryInfo> {
+        let selected = self.selection.last()?;
+        self.visible.iter().find(|entry| &entry.path == selected)
+    }
+}
+
+/// Miller columns: every ancestor's listing from the drive root down to the
+/// current folder, each marking the child folder it leads into.
+pub fn build_columns(
+    current_path: &str,
+    show_hidden: bool,
+    selected: Option<String>,
+) -> Vec<ColumnView> {
+    let mut chain: Vec<String> = split_path(current_path)
+        .into_iter()
+        .map(|(_, full)| full)
+        .collect();
+    if chain.is_empty() {
+        return Vec::new();
+    }
+    // Eight columns is plenty to see where a file sits without loading a whole
+    // deep tree.
+    if chain.len() > 8 {
+        chain.drain(..chain.len() - 8);
+    }
+    let mut columns = Vec::with_capacity(chain.len());
+    for (index, path) in chain.iter().enumerate() {
+        let Ok(listing) = load_listing(path) else {
+            break;
+        };
+        let next = chain.get(index + 1).cloned();
+        let entries: Vec<EntryInfo> = listing
+            .entries
+            .into_iter()
+            .filter(|entry| show_hidden || !entry.hidden)
+            .collect();
+        let selected = if next.is_some() {
+            next
+        } else {
+            selected.clone()
+        };
+        columns.push(ColumnView {
+            path: path.clone(),
+            entries,
+            selected,
+        });
+    }
+    columns
+}
+
 pub fn title_for(path: &str) -> String {
+    if let Some(rest) = path.split_once("://").map(|(_, rest)| rest) {
+        let authority = rest.split('/').next().unwrap_or(rest);
+        let tail = rest.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+        if tail.is_empty() || tail == authority {
+            return authority.to_string();
+        }
+        return format!("{tail} · {authority}");
+    }
     let clean = path.trim_end_matches(['\\', '/']);
     if clean.len() == 2 && clean.ends_with(':') {
         return clean.to_uppercase();
@@ -172,6 +616,107 @@ fn dir_rank(entry: &EntryInfo) -> u8 {
     if entry.kind == EntryKind::Directory { 0 } else { 1 }
 }
 
+/// Display row index of an entry inside the grouped row list.
+pub fn row_of_entry(rows: &[Row], entry_index: usize) -> Option<usize> {
+    rows.iter()
+        .position(|row| matches!(row, Row::Entry { index } if *index == entry_index))
+}
+
+/// Turn a sorted entry list into display rows, inserting a heading before
+/// every group. The entry indices stay in the same order as the sorted list.
+pub fn grouped_rows(entries: &[EntryInfo], group_by: GroupBy) -> Vec<Row> {
+    if group_by == GroupBy::None || entries.is_empty() {
+        return (0..entries.len()).map(|index| Row::Entry { index }).collect();
+    }
+    let now = now_ms();
+    let mut buckets: BTreeMap<(i32, String), Vec<usize>> = BTreeMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let (rank, label) = group_bucket(entry, group_by, now);
+        buckets.entry((rank, label)).or_default().push(index);
+    }
+    let mut rows = Vec::with_capacity(entries.len() + buckets.len());
+    for ((_, label), indices) in buckets {
+        rows.push(Row::Group {
+            label,
+            count: indices.len(),
+        });
+        for index in indices {
+            rows.push(Row::Entry { index });
+        }
+    }
+    rows
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn group_bucket(entry: &EntryInfo, group_by: GroupBy, now: u64) -> (i32, String) {
+    match group_by {
+        GroupBy::None => (0, String::new()),
+        GroupBy::Name => {
+            let first = entry
+                .name
+                .chars()
+                .next()
+                .map(|c| c.to_uppercase().next().unwrap_or(c))
+                .unwrap_or('#');
+            if first.is_alphabetic() {
+                (first as i32, first.to_string())
+            } else {
+                (0, "#".to_string())
+            }
+        }
+        GroupBy::Type => {
+            if entry.kind == EntryKind::Directory {
+                (0, "Folders".to_string())
+            } else {
+                match &entry.extension {
+                    Some(extension) => (
+                        1,
+                        format!("{} files", extension.to_uppercase()),
+                    ),
+                    None => (2, "Files without extension".to_string()),
+                }
+            }
+        }
+        GroupBy::Modified => {
+            let Some(modified) = entry.modified_ms else {
+                return (9, "Unknown date".to_string());
+            };
+            let age_days = now.saturating_sub(modified) / 86_400_000;
+            match age_days {
+                0 => (0, "Today".to_string()),
+                1 => (1, "Yesterday".to_string()),
+                2..=7 => (2, "Earlier this week".to_string()),
+                8..=30 => (3, "Earlier this month".to_string()),
+                31..=365 => (4, "Earlier this year".to_string()),
+                _ => (5, "Older".to_string()),
+            }
+        }
+        GroupBy::Size => {
+            if entry.kind == EntryKind::Directory {
+                return (0, "Folders".to_string());
+            }
+            let size = entry.size;
+            if size == 0 {
+                (1, "Empty".to_string())
+            } else if size < 1024 * 1024 {
+                (2, "Small (under 1 MB)".to_string())
+            } else if size < 16 * 1024 * 1024 {
+                (3, "Medium (1-16 MB)".to_string())
+            } else if size < 256 * 1024 * 1024 {
+                (4, "Large (16-256 MB)".to_string())
+            } else {
+                (5, "Huge (over 256 MB)".to_string())
+            }
+        }
+    }
+}
+
 pub fn format_bytes(bytes: u64) -> String {
     const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
     if bytes == 0 {
@@ -222,8 +767,39 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 pub fn split_path(path: &str) -> Vec<(String, String)> {
+    if let Some((scheme, rest)) = path.split_once("://") {
+        // Remote paths keep their scheme and slash separators.
+        let mut segments = vec![(format!("{scheme}://"), format!("{scheme}://"))];
+        let trimmed = rest.trim_end_matches('/');
+        let mut acc = format!("{scheme}://");
+        for part in trimmed.split('/') {
+            if part.is_empty() {
+                continue;
+            }
+            acc.push_str(part);
+            acc.push('/');
+            let full = acc.trim_end_matches('/').to_string();
+            segments.push((part.to_string(), full));
+        }
+        return segments;
+    }
     let mut segments = Vec::new();
     let normalized = path.replace('/', "\\");
+    if normalized.starts_with(r"\\") {
+        // A UNC path `\\server\share` starts at the server.
+        let trimmed = normalized.trim_end_matches('\\');
+        let mut parts = trimmed.trim_start_matches('\\').split('\\');
+        if let Some(server) = parts.next() {
+            segments.push((format!("\\\\{server}"), format!("\\\\{server}")));
+            let mut acc = format!("\\\\{server}");
+            for part in parts {
+                acc.push('\\');
+                acc.push_str(part);
+                segments.push((part.to_string(), acc.clone()));
+            }
+        }
+        return segments;
+    }
     let trimmed = normalized.trim_end_matches('\\');
     let mut acc = String::new();
     for part in trimmed.split('\\') {
@@ -293,10 +869,33 @@ mod tests {
     }
 
     #[test]
+    fn unc_and_remote_paths_split_from_their_root() {
+        assert_eq!(
+            split_path("\\\\server\\share\\docs"),
+            vec![
+                ("\\\\server".to_string(), "\\\\server".to_string()),
+                ("share".to_string(), "\\\\server\\share".to_string()),
+                ("docs".to_string(), "\\\\server\\share\\docs".to_string()),
+            ]
+        );
+        assert_eq!(
+            split_path("sftp://me@host/home/me"),
+            vec![
+                ("sftp://".to_string(), "sftp://".to_string()),
+                ("me@host".to_string(), "sftp://me@host".to_string()),
+                ("home".to_string(), "sftp://me@host/home".to_string()),
+                ("me".to_string(), "sftp://me@host/home/me".to_string()),
+            ]
+        );
+    }
+
+    #[test]
     fn titles_come_from_the_last_segment() {
         assert_eq!(title_for("C:\\Users\\Triangle"), "Triangle");
         assert_eq!(title_for("C:\\"), "C:");
         assert_eq!(title_for("D:"), "D:");
+        assert_eq!(title_for("ftp://me@host/pub"), "pub · me@host");
+        assert_eq!(title_for("sftp://host"), "host");
     }
 
     #[test]
@@ -329,6 +928,82 @@ mod tests {
                 .map(|entry| entry.name.as_str())
                 .collect::<Vec<_>>(),
             vec!["gamma.rs"]
+        );
+    }
+
+    #[test]
+    fn grouping_inserts_headings_and_keeps_every_entry() {
+        let entries = vec![
+            entry("Alpha", EntryKind::Directory, 0),
+            entry("beta.txt", EntryKind::File, 2),
+            entry("gamma.rs", EntryKind::File, 3),
+        ];
+        let rows = grouped_rows(&entries, GroupBy::Type);
+        assert_eq!(rows[0], Row::Group { label: "Folders".into(), count: 1 });
+        assert_eq!(rows[1], Row::Entry { index: 0 });
+        let labels: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Group { label, .. } => Some(label.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, vec!["Folders", "RS files", "TXT files"]);
+        assert_eq!(
+            rows.iter().filter(|row| matches!(row, Row::Entry { .. })).count(),
+            3
+        );
+        let flat = grouped_rows(&entries, GroupBy::None);
+        assert_eq!(flat.len(), 3);
+        assert!(flat.iter().all(|row| matches!(row, Row::Entry { .. })));
+    }
+
+    #[test]
+    fn compare_reports_only_both_and_changed_names() {
+        let left = vec![
+            entry("same.txt", EntryKind::File, 5),
+            entry("moved.txt", EntryKind::File, 5),
+            entry("grown.txt", EntryKind::File, 9),
+        ];
+        let right = vec![
+            entry("same.txt", EntryKind::File, 5),
+            entry("grown.txt", EntryKind::File, 3),
+            entry("new.txt", EntryKind::File, 1),
+        ];
+        let rows = compare_listings(&left, &right);
+        let kinds: Vec<(&str, &CompareKind)> = rows
+            .iter()
+            .map(|row| (row.name.as_str(), &row.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            vec![
+                ("grown.txt", &CompareKind::Different("size".into())),
+                ("moved.txt", &CompareKind::LeftOnly),
+                ("new.txt", &CompareKind::RightOnly),
+                ("same.txt", &CompareKind::Same),
+            ]
+        );
+    }
+
+    #[test]
+    fn size_groups_rank_small_to_huge() {
+        let entries = vec![
+            entry("big.bin", EntryKind::File, 512 * 1024 * 1024),
+            entry("small.txt", EntryKind::File, 10),
+            entry("empty.txt", EntryKind::File, 0),
+        ];
+        let rows = grouped_rows(&entries, GroupBy::Size);
+        let labels: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Group { label, .. } => Some(label.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            vec!["Empty", "Small (under 1 MB)", "Huge (over 256 MB)"]
         );
     }
 }

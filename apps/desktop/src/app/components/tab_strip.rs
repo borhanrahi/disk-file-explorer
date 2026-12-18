@@ -11,8 +11,8 @@ use crate::{theme, ui};
 
 impl ExplorerApp {
     pub(crate) fn tab_strip(&mut self, cx: &mut Context<Self>) -> Div {
-        let active = self.active;
-        let count = self.tabs.len();
+        let active = self.pane().active;
+        let count = self.pane().tabs.len();
         let mut row = div()
             .h(px(theme::TAB_STRIP_H))
             .flex_none()
@@ -59,7 +59,7 @@ impl ExplorerApp {
 
         for index in 0..count {
             let is_active = index == active;
-            let title = self.tabs[index].title.clone();
+            let title = self.pane().tabs[index].title.clone();
             let group: SharedString = format!("tab-{index}").into();
             let mut tab = div()
                 .id(("tab", index))

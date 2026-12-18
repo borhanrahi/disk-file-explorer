@@ -8,10 +8,48 @@ use gpui::{
 };
 
 use crate::icons;
+use crate::state::ViewMode;
 use crate::theme;
 
 pub fn tnum() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".to_string(), 1)]))
+}
+
+/// The colour tags a file can carry, in menu order.
+pub const TAG_COLOURS: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "purple", "grey"];
+
+pub fn tag_color(name: &str) -> u32 {
+    match name {
+        "red" => theme::ROSE,
+        "orange" => theme::ORANGE,
+        "yellow" => theme::YELLOW,
+        "green" => theme::EMERALD,
+        "blue" => theme::ACCENT,
+        "purple" => theme::VIOLET,
+        _ => theme::SLATE,
+    }
+}
+
+pub fn tag_label(name: &str) -> &'static str {
+    match name {
+        "red" => "Red",
+        "orange" => "Orange",
+        "yellow" => "Yellow",
+        "green" => "Green",
+        "blue" => "Blue",
+        "purple" => "Purple",
+        _ => "Grey",
+    }
+}
+
+pub fn view_icon(view: ViewMode) -> &'static [u8] {
+    match view {
+        ViewMode::Details => icons::LIST,
+        ViewMode::List => icons::LIST,
+        ViewMode::Grid => icons::LAYOUT_GRID,
+        ViewMode::Columns => icons::PANEL_RIGHT,
+        ViewMode::Photos => icons::IMAGE,
+    }
 }
 
 pub fn location_icon(id: &str) -> &'static [u8] {
