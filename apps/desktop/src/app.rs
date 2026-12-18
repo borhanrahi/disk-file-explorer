@@ -1695,7 +1695,29 @@ fn text_matches(text: &str, needle: &str) -> bool {
     let words = split_words(text);
     needle
         .split_whitespace()
-        .all(|query| words.iter().any(|word| word.starts_with(query)))
+        .all(|query| prefers_word_prefix(&words, &query.to_lowercase()))
+}
+
+/// A query token matches when it starts a word, or when it joins the camel-case
+/// words it was split from (`notepad` finds `NotePad`).
+fn prefers_word_prefix(words: &[String], query: &str) -> bool {
+    if words.iter().any(|word| word.starts_with(query)) {
+        return true;
+    }
+    let mut joined = String::new();
+    for start in 0..words.len() {
+        joined.clear();
+        for word in &words[start..] {
+            joined.push_str(word);
+            if joined.len() >= query.len() {
+                break;
+            }
+        }
+        if joined.starts_with(query) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Words split on punctuation and camel case, lowercased.
