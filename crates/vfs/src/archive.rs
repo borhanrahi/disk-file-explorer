@@ -996,6 +996,10 @@ pub fn create_archive(
 pub enum ArchiveChange {
     /// Copy a file or folder from disk into the archive at `inner`.
     Add { source: PathBuf, inner: String },
+    /// Add an empty folder inside the archive.
+    CreateFolder { inner: String },
+    /// Write a file inside the archive, replacing it when it exists.
+    Write { inner: String, bytes: Vec<u8> },
     /// Remove an entry (a folder removes everything below it).
     Delete { inner: String },
     /// Move an entry inside the archive.
@@ -1053,6 +1057,19 @@ pub fn edit_archive(archive: &str, changes: &[ArchiveChange]) -> Result<usize, S
                     let target = safe_join(&scratch, inner)
                         .ok_or_else(|| format!("Unsafe archive entry name: {inner}"))?;
                     copy_into(source, &target)?;
+                }
+                ArchiveChange::CreateFolder { inner } => {
+                    let target = safe_join(&scratch, inner)
+                        .ok_or_else(|| format!("Unsafe archive entry name: {inner}"))?;
+                    fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+                }
+                ArchiveChange::Write { inner, bytes } => {
+                    let target = safe_join(&scratch, inner)
+                        .ok_or_else(|| format!("Unsafe archive entry name: {inner}"))?;
+                    if let Some(parent) = target.parent() {
+                        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+                    }
+                    fs::write(&target, bytes).map_err(|error| error.to_string())?;
                 }
                 ArchiveChange::Delete { inner } => {
                     let target = safe_join(&scratch, inner)
@@ -1509,6 +1526,24 @@ mod tests {
             let listing = list_archive(&join_archive_path(&archive_str, "seed")).unwrap();
             let names: Vec<&str> = listing.entries.iter().map(|entry| entry.name.as_str()).collect();
             assert_eq!(names, vec!["renamed.txt"], "{label}");
+
+            edit_archive(
+                &archive_str,
+                &[
+                    ArchiveChange::CreateFolder {
+                        inner: "seed/empty".to_string(),
+                    },
+                    ArchiveChange::Write {
+                        inner: "seed/notes.txt".to_string(),
+                        bytes: b"note".to_vec(),
+                    },
+                ],
+            )
+            .unwrap();
+            let written = join_archive_path(&archive_str, "seed/notes.txt");
+            assert_eq!(read_entry(&written).unwrap(), b"note", "{label}");
+            let empty = list_archive(&join_archive_path(&archive_str, "seed/empty")).unwrap();
+            assert!(empty.entries.is_empty(), "{label}");
 
             // Traversal and missing entries fail without touching the archive.
             let before = fs::read(&archive).unwrap();
