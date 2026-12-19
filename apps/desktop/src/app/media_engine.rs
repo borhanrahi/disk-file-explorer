@@ -1,11 +1,11 @@
-//! Media Engine playback backend: Windows Media Foundation MFPlay (`IMFPMediaPlayer`)
-//! rendered into a child window that sits over the player page. Media Foundation
-//! decodes with hardware acceleration when the graphics driver offers it and
-//! handles the audio device, so the process stays light and the UI thread only
-//! draws controls.
+//! Media Engine playback backend: libmpv (mpv + FFmpeg) rendered into an owned
+//! window that sits over the player page. mpv decodes every audio and video
+//! codec, uses hardware decoding when the graphics driver offers it, handles
+//! WASAPI audio, and tone maps or passes through HDR. Our own UI thread only
+//! draws controls and overlays.
 //!
-//! MFPlay and MFStartup are loaded on the first Play, so launching the file
-//! manager never loads the media stack.
+//! mpv is created lazily on the first Play, so launching the file manager
+//! never starts the media engine.
 
 #![allow(clippy::missing_safety_doc)]
 
@@ -59,7 +59,11 @@ mod imp {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
-    use windows::core::{BOOL, Interface, PCWSTR, s};
+    use libmpv2::Mpv;
+    use std::ffi::CString;
+    use std::os::raw::c_char;
+    use std::sync::Arc;
+    use windows::core::PCWSTR;
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen,
@@ -70,14 +74,7 @@ mod imp {
         NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, RoundRect, SelectObject, SetBkMode,
         SetTextColor, SetWindowRgn, TRANSPARENT,
     };
-    use windows::Win32::Media::MediaFoundation::{
-        IMFPMediaPlayer, MFP_MEDIAPLAYER_STATE_PAUSED,
-        MFP_MEDIAPLAYER_STATE_PLAYING, MFP_MEDIAPLAYER_STATE_STOPPED,
-        MFP_OPTION_NO_REMOTE_DESKTOP_OPTIMIZATION, MFP_POSITIONTYPE_100NS,
-    };
-    use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
-    use windows::Win32::System::Variant::VT_I8;
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
@@ -113,7 +110,7 @@ mod imp {
     struct Host {
         hwnd: isize,
         parent: isize,
-        player: Option<IMFPMediaPlayer>,
+        player: Option<Arc<Mpv>>,
         path: Option<PathBuf>,
         pending_play: u32,
         start_at: Option<f64>,
@@ -298,18 +295,10 @@ mod imp {
         let Some(player) = current_player() else {
             return (0.0, 0.0, false);
         };
-        let position = unsafe { player.GetPosition(&MFP_POSITIONTYPE_100NS) }
-            .ok()
-            .map(|value| propvariant_seconds(&value))
-            .unwrap_or(0.0);
-        let duration = unsafe { player.GetDuration(&MFP_POSITIONTYPE_100NS) }
-            .ok()
-            .map(|value| propvariant_seconds(&value))
-            .unwrap_or(0.0);
-        let playing = unsafe { player.GetState() }
-            .ok()
-            .is_some_and(|state| state == MFP_MEDIAPLAYER_STATE_PLAYING);
-        (position, duration, playing)
+        let position = player.get_property::<f64>("time-pos").unwrap_or(0.0);
+        let duration = player.get_property::<f64>("duration").unwrap_or(0.0);
+        let paused = player.get_property::<bool>("pause").unwrap_or(true);
+        (position, duration, !paused)
     }
 
     fn overlay_snapshot() -> OverlaySnapshot {
@@ -898,9 +887,7 @@ mod imp {
             host.volume = volume;
             host.muted = false;
         }
-        if let Some(player) = current_player() {
-            apply_sound(&player, volume, false);
-        }
+        apply_sound(volume, false);
     }
 
     fn toggle_overlay_mute() {
@@ -912,9 +899,7 @@ mod imp {
             host.muted = !host.muted;
             (host.volume, host.muted)
         };
-        if let Some(player) = current_player() {
-            apply_sound(&player, volume, muted);
-        }
+        apply_sound(volume, muted);
         push_event(MediaEvent::VolumeChanged(volume, muted));
     }
 
@@ -1409,11 +1394,6 @@ mod imp {
         }
         sync_overlays();
         invalidate_overlays();
-        if let Some(player) = current_player() {
-            unsafe {
-                let _ = player.UpdateVideo();
-            }
-        }
     }
 
     pub fn exit_fullscreen() {
@@ -1484,11 +1464,6 @@ mod imp {
             }
         }
         apply_attachment();
-        if let Some(player) = current_player() {
-            unsafe {
-                let _ = player.UpdateVideo();
-            }
-        }
     }
 
     pub fn is_fullscreen() -> bool {
@@ -1584,33 +1559,6 @@ mod imp {
         close
     }
 
-    fn propvariant_i8(value: i64) -> PROPVARIANT {
-        let mut variant = PROPVARIANT::default();
-        unsafe {
-            let inner = &mut *variant.Anonymous.Anonymous;
-            inner.vt = VT_I8;
-            inner.Anonymous.hVal = value;
-        }
-        variant
-    }
-
-    fn propvariant_to_i64(variant: &PROPVARIANT) -> Option<i64> {
-        unsafe {
-            let inner = &*variant.Anonymous.Anonymous;
-            if inner.vt == VT_I8 {
-                Some(inner.Anonymous.hVal)
-            } else if inner.vt == windows::Win32::System::Variant::VT_UI8 {
-                Some(inner.Anonymous.uhVal as i64)
-            } else {
-                None
-            }
-        }
-    }
-
-    fn propvariant_seconds(variant: &PROPVARIANT) -> f64 {
-        propvariant_to_i64(variant).map_or(0.0, |ticks| ticks as f64 / 1e7)
-    }
-
     unsafe extern "system" fn wndproc(
         hwnd: HWND,
         message: u32,
@@ -1620,89 +1568,13 @@ mod imp {
         match message {
             WM_TIMER if wparam.0 == ATTACH_TIMER => {
                 apply_attachment();
-                let refresh = {
-                    let mut guard = lock_host();
-                    guard.as_mut().is_some_and(|host| {
-                        if host.refresh_ticks > 0 {
-                            host.refresh_ticks -= 1;
-                            true
-                        } else {
-                            false
-                        }
-                    })
-                };
-                if refresh {
-                    if let Some(player) = current_player() {
-                        unsafe {
-                            let _ = player.UpdateVideo();
-                        }
-                    }
-                }
                 LRESULT(0)
             }
             WM_TIMER if wparam.0 == OVERLAY_TIMER => {
                 sync_overlays();
                 LRESULT(0)
             }
-            WM_TIMER if wparam.0 == PLAY_TIMER => {
-                let Some(player) = current_player() else {
-                    unsafe {
-                        let _ = KillTimer(Some(hwnd), PLAY_TIMER);
-                    }
-                    return LRESULT(0);
-                };
-                let ready = unsafe { player.GetMediaItem() }.is_ok();
-                if ready {
-                    let (volume, muted, start_at) = {
-                        let mut guard = lock_host();
-                        match guard.as_mut() {
-                            Some(host) => (host.volume, host.muted, host.start_at.take()),
-                            None => (1.0, false, None),
-                        }
-                    };
-                    unsafe {
-                        let _ = player.SetVolume(volume.clamp(0.0, 1.0));
-                        let _ = player.SetMute(muted);
-                        if let Some(seconds) = start_at {
-                            let position = propvariant_i8((seconds.max(0.0) * 1e7) as i64);
-                            let _ = player.SetPosition(&MFP_POSITIONTYPE_100NS, &position);
-                        }
-                        let _ = player.Play();
-                        let _ = player.UpdateVideo();
-                    }
-                    if let Some(host) = lock_host().as_mut() {
-                        host.pending_play = 0;
-                    }
-                    unsafe {
-                        let _ = KillTimer(Some(hwnd), PLAY_TIMER);
-                    }
-                } else {
-                    let give_up = {
-                        let mut guard = lock_host();
-                        match guard.as_mut() {
-                            Some(host) => {
-                                host.pending_play = host.pending_play.saturating_sub(1);
-                                host.pending_play == 0
-                            }
-                            None => true,
-                        }
-                    };
-                    if give_up {
-                        unsafe {
-                            let _ = KillTimer(Some(hwnd), PLAY_TIMER);
-                        }
-                    }
-                }
-                LRESULT(0)
-            }
-            WM_SIZE | WM_PAINT => {
-                if let Some(player) = current_player() {
-                    unsafe {
-                        let _ = player.UpdateVideo();
-                    }
-                }
-                unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
-            }
+            WM_SIZE | WM_PAINT => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
             WM_MOUSEWHEEL => {
                 let delta = ((wparam.0 >> 16) as u16) as i16;
                 if delta > 0 {
@@ -1728,41 +1600,28 @@ mod imp {
         }
     }
 
-    fn current_player() -> Option<IMFPMediaPlayer> {
+    fn current_player() -> Option<Arc<Mpv>> {
         lock_host()
             .as_ref()
             .and_then(|host| host.player.clone())
     }
 
-    type MfpCreate = unsafe extern "system" fn(
-        PCWSTR,
-        BOOL,
-        windows::Win32::Media::MediaFoundation::MFP_CREATION_OPTIONS,
-        *mut core::ffi::c_void,
-        HWND,
-        *mut *mut core::ffi::c_void,
-    ) -> windows::core::HRESULT;
-
-    fn mf_create() -> Option<MfpCreate> {
-        use std::sync::OnceLock;
-        static CREATE: OnceLock<Option<MfpCreate>> = OnceLock::new();
-        *CREATE.get_or_init(|| unsafe {
-            let platform = LoadLibraryW(windows::core::w!("mfplat.dll")).ok()?;
-            if let Some(startup) = GetProcAddress(platform, s!("MFStartup")) {
-                let startup: unsafe extern "system" fn(u32, u32) -> windows::core::HRESULT =
-                    std::mem::transmute(startup);
-                let _ = startup(
-                    windows::Win32::Media::MediaFoundation::MF_VERSION,
-                    windows::Win32::Media::MediaFoundation::MFSTARTUP_FULL,
-                );
-            }
-            let play = LoadLibraryW(windows::core::w!("mfplay.dll")).ok()?;
-            let function = GetProcAddress(play, s!("MFPCreateMediaPlayer"))?;
-            Some(std::mem::transmute::<
-                unsafe extern "system" fn() -> isize,
-                MfpCreate,
-            >(function))
-        })
+    /// Send one command with an exact argument list (paths are not parsed).
+    fn mpv_command(player: &Mpv, args: &[&str]) -> Result<(), String> {
+        let owned: Vec<CString> = args
+            .iter()
+            .map(|arg| CString::new(*arg).map_err(|error| error.to_string()))
+            .collect::<Result<_, _>>()?;
+        let mut pointers: Vec<*const c_char> = owned.iter().map(|arg| arg.as_ptr()).collect();
+        pointers.push(std::ptr::null());
+        let result = unsafe {
+            libmpv2_sys::mpv_command(player.ctx.as_ptr(), pointers.as_mut_ptr())
+        };
+        if result < 0 {
+            Err(format!("mpv: {}", libmpv2::MpvError::from(result)))
+        } else {
+            Ok(())
+        }
     }
 
     fn ensure_host(parent: isize) -> Result<isize, String> {
@@ -1847,11 +1706,48 @@ mod imp {
         Ok(handle)
     }
 
-    fn apply_sound(player: &IMFPMediaPlayer, volume: f32, muted: bool) {
-        unsafe {
-            let _ = player.SetVolume(volume.clamp(0.0, 1.0));
-            let _ = player.SetMute(muted);
+    fn apply_sound(volume: f32, muted: bool) {
+        if let Some(player) = current_player() {
+            let _ = player.set_property("volume", f64::from(volume.clamp(0.0, 1.0)) * 100.0);
+            let _ = player.set_property("mute", muted);
         }
+    }
+
+    /// Create the mpv instance for the host window, or reuse the running one.
+    fn ensure_player(hwnd: isize) -> Result<Arc<Mpv>, String> {
+        if let Some(player) = current_player() {
+            return Ok(player);
+        }
+        let mpv = Mpv::with_initializer(|init| {
+            // mpv renders into our owned window and decodes every codec with
+            // FFmpeg, using the GPU for video and WASAPI for sound.
+            init.set_option("wid", hwnd as i64)?;
+            init.set_option("hwdec", "auto-safe")?;
+            let _ = init.set_option("vo", "gpu");
+            let _ = init.set_option("gpu-api", "d3d11");
+            let _ = init.set_option("audio-fallback-to-null", "yes");
+            let _ = init.set_option("keep-open", "yes");
+            let _ = init.set_option("idle", "yes");
+            let _ = init.set_option("input-default-bindings", "no");
+            let _ = init.set_option("input-vo-keyboard", "no");
+            let _ = init.set_option("osc", "no");
+            let _ = init.set_option("osd-level", "0");
+            let _ = init.set_option("force-window", "no");
+            // HDR: use the window's HDR colorspace when the display supports it,
+            // and tone map HDR to SDR otherwise.
+            let _ = init.set_option("target-colorspace-hint", "yes");
+            let _ = init.set_option("tone-mapping", "bt.2390");
+            let _ = init.set_option("hdr-compute-peak", "yes");
+            Ok(())
+        })
+        .map_err(|error| format!("Media engine could not start: {error}"))?;
+        let player = Arc::new(mpv);
+        let mut guard = lock_host();
+        let Some(host) = guard.as_mut() else {
+            return Err("The video window is gone".to_string());
+        };
+        host.player = Some(player.clone());
+        Ok(player)
     }
 
     pub fn play(
@@ -1865,81 +1761,33 @@ mod imp {
             return Err("The player window is not ready yet".to_string());
         }
         let hwnd = ensure_host(parent)?;
-        let same = {
-            let guard = lock_host();
-            guard
-                .as_ref()
-                .is_some_and(|host| host.player.is_some() && host.path.as_deref() == Some(path))
-        };
-        if same {
-            if let Some(player) = current_player() {
-                if let Some(seconds) = start_at {
-                    seek(seconds);
-                }
-                apply_sound(&player, volume, muted);
-                if let Some(host) = lock_host().as_mut() {
-                    host.volume = volume;
-                    host.muted = muted;
-                    host.start_at = None;
-                }
-                if unsafe { player.GetMediaItem() }.is_ok() {
-                    unsafe {
-                        let _ = player.Play();
-                        let _ = player.UpdateVideo();
-                        let _ = SetTimer(Some(HWND(hwnd as *mut _)), PLAY_TIMER, 30, None);
-                    }
-                } else if let Some(host) = lock_host().as_mut() {
-                    host.pending_play = 200;
-                    unsafe {
-                        let _ = SetTimer(Some(HWND(hwnd as *mut _)), PLAY_TIMER, 30, None);
-                    }
-                }
-                return Ok(());
-            }
-        }
         stop();
-        let Some(create) = mf_create() else {
-            return Err("Media Foundation is not available on this computer".to_string());
-        };
-        let wide_path = wide(&path.to_string_lossy());
-        let mut raw: *mut core::ffi::c_void = std::ptr::null_mut();
-        let result = unsafe {
-            create(
-                PCWSTR(wide_path.as_ptr()),
-                BOOL(0),
-                MFP_OPTION_NO_REMOTE_DESKTOP_OPTIMIZATION,
-                std::ptr::null_mut(),
-                HWND(hwnd as *mut _),
-                &mut raw,
-            )
-        };
-        if result.is_err() || raw.is_null() {
-            return Err(format!(
-                "Media Foundation could not open {}",
-                path.file_name()
-                    .map(|name| name.to_string_lossy().to_string())
-                    .unwrap_or_else(|| path.to_string_lossy().to_string())
-            ));
-        }
-        let player = unsafe { IMFPMediaPlayer::from_raw(raw) };
-        apply_sound(&player, volume, muted);
+        let player = ensure_player(hwnd)?;
+        apply_sound(volume, muted);
         {
             let mut guard = lock_host();
             let Some(host) = guard.as_mut() else {
                 return Err("The video window is gone".to_string());
             };
-            host.player = Some(player);
             host.path = Some(path.to_path_buf());
-            host.pending_play = 200;
-            host.start_at = start_at;
+            host.pending_play = 0;
+            host.start_at = None;
             host.volume = volume;
             host.muted = muted;
             if !host.fullscreen {
                 host.video_rect = None;
             }
         }
-        unsafe {
-            let _ = SetTimer(Some(HWND(hwnd as *mut _)), PLAY_TIMER, 30, None);
+        let path_text = path.to_string_lossy().to_string();
+        let options = start_at
+            .filter(|seconds| *seconds > 0.0)
+            .map(|seconds| format!("start={seconds:.3}"));
+        let mut args = vec!["loadfile", path_text.as_str(), "replace", "-1"];
+        if let Some(options) = options.as_deref() {
+            args.push(options);
+        }
+        if let Err(error) = mpv_command(&player, &args) {
+            return Err(format!("Media engine could not open {}: {error}", path.display()));
         }
         let fullscreen = lock_host()
             .as_ref()
@@ -1985,7 +1833,7 @@ mod imp {
             (
                 host.hwnd,
                 host.parent,
-                host.player.take(),
+                host.player.clone(),
                 pip,
                 host.pip_close,
                 fullscreen,
@@ -1994,8 +1842,6 @@ mod imp {
         let handle = HWND(hwnd as *mut _);
         unsafe {
             let _ = KillTimer(Some(handle), PLAY_TIMER);
-            // Hiding before releasing the MFPlay interface avoids a stall while
-            // the window is topmost fullscreen.
             let _ = ShowWindow(handle, SW_HIDE);
             if !fullscreen {
                 if close != 0 {
@@ -2011,9 +1857,7 @@ mod imp {
             }
         }
         if let Some(player) = player {
-            // Dropping the interface tears the player down. Shutdown() can block
-            // inside MFPlay while the video window is fullscreen.
-            drop(player);
+            let _ = mpv_command(&player, &["stop"]);
         }
     }
 
@@ -2054,14 +1898,27 @@ mod imp {
                 SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, new_parent);
             }
         }
+        let _ = changed;
         apply_attachment();
-        if changed {
-            if let Some(player) = current_player() {
-                unsafe {
-                    let _ = player.UpdateVideo();
-                }
-            }
-        }
+    }
+
+    /// Apply the HDR output mode and tone mapping curve to the live player.
+    pub fn set_hdr(mode: &str, tone_mapping: &str) {
+        let Some(player) = current_player() else {
+            return;
+        };
+        let hint = if mode == "tonemap" { "no" } else { "yes" };
+        let _ = player.set_property("target-colorspace-hint", hint);
+        let curve = match mode {
+            "tonemap" | "auto" => match tone_mapping {
+                "hable" | "mobius" | "clip" | "spline" | "reinhard" => tone_mapping,
+                _ => "bt.2390",
+            },
+            // Passthrough sends HDR as is; clipping only matters on SDR screens.
+            _ => "clip",
+        };
+        let _ = player.set_property("tone-mapping", curve);
+        let _ = player.set_property("hdr-compute-peak", mode != "passthrough");
     }
 
     pub fn set_sound(volume: f32, muted: bool) {
@@ -2069,72 +1926,38 @@ mod imp {
             host.volume = volume;
             host.muted = muted;
         }
-        if let Some(player) = current_player() {
-            apply_sound(&player, volume, muted);
-        }
+        apply_sound(volume, muted);
     }
 
     pub fn set_playing(playing: bool) {
         let Some(player) = current_player() else {
             return;
         };
-        let ready = unsafe { player.GetMediaItem() }.is_ok();
-        let hwnd = lock_host().as_ref().map(|host| host.hwnd);
-        if playing {
-            if ready {
-                unsafe {
-                    let _ = player.Play();
-                    let _ = player.UpdateVideo();
-                }
-            } else if let (Some(hwnd), Some(host)) = (hwnd, lock_host().as_mut()) {
-                host.pending_play = 200;
-                unsafe {
-                    let _ = SetTimer(Some(HWND(hwnd as *mut _)), PLAY_TIMER, 30, None);
-                }
-            }
-        } else {
-            if let Some(hwnd) = hwnd {
-                unsafe {
-                    let _ = KillTimer(Some(HWND(hwnd as *mut _)), PLAY_TIMER);
-                }
-            }
-            if let Some(host) = lock_host().as_mut() {
-                host.pending_play = 0;
-            }
-            unsafe {
-                let _ = player.Pause();
-            }
-        }
+        let _ = player.set_property("pause", !playing);
     }
 
     pub fn toggle() -> bool {
         let Some(player) = current_player() else {
             return false;
         };
-        let playing = unsafe { player.GetState() }
-            .ok()
-            .is_some_and(|state| state == MFP_MEDIAPLAYER_STATE_PLAYING);
-        set_playing(!playing);
-        !playing
+        let paused = player.get_property::<bool>("pause").unwrap_or(true);
+        let wanted_paused = !paused;
+        let _ = player.set_property("pause", wanted_paused);
+        !wanted_paused
     }
 
     pub fn seek(seconds: f64) {
         let Some(player) = current_player() else {
             return;
         };
-        let duration = unsafe { player.GetDuration(&MFP_POSITIONTYPE_100NS) }
-            .ok()
-            .map(|value| propvariant_seconds(&value))
-            .unwrap_or(0.0);
+        let duration = player.get_property::<f64>("duration").unwrap_or(0.0);
         let target = if duration > 0.0 {
             seconds.clamp(0.0, duration)
         } else {
             seconds.max(0.0)
         };
-        let variant = propvariant_i8((target * 1e7) as i64);
-        unsafe {
-            let _ = player.SetPosition(&MFP_POSITIONTYPE_100NS, &variant);
-        }
+        let value = format!("{target:.3}");
+        let _ = mpv_command(&player, &["seek", &value, "absolute+exact"]);
     }
 
     pub fn seek_by(delta: f64) -> f64 {
@@ -2145,36 +1968,25 @@ mod imp {
     }
 
     pub fn state() -> Option<PlaybackState> {
-        let (player, pending_play, pip) = {
+        let (player, pip, has_file) = {
             let guard = lock_host();
             let host = guard.as_ref()?;
-            (host.player.clone()?, host.pending_play > 0, host.pip)
+            (host.player.clone()?, host.pip, host.path.is_some())
         };
-        unsafe {
-            let playing_state = player.GetState().ok();
-            let position = player
-                .GetPosition(&MFP_POSITIONTYPE_100NS)
-                .ok()
-                .map(|value| propvariant_seconds(&value))
-                .unwrap_or(0.0);
-            let duration = player
-                .GetDuration(&MFP_POSITIONTYPE_100NS)
-                .ok()
-                .map(|value| propvariant_seconds(&value))
-                .unwrap_or(0.0);
-            let playing = playing_state == Some(MFP_MEDIAPLAYER_STATE_PLAYING) || pending_play;
-            let ended = playing_state == Some(MFP_MEDIAPLAYER_STATE_STOPPED)
-                && duration > 0.0
-                && position >= duration - 0.25;
-            let _ = MFP_MEDIAPLAYER_STATE_PAUSED;
-            Some(PlaybackState {
-                playing,
-                position,
-                duration,
-                ended,
-                pip,
-            })
+        if !has_file {
+            return None;
         }
+        let position = player.get_property::<f64>("time-pos").unwrap_or(0.0);
+        let duration = player.get_property::<f64>("duration").unwrap_or(0.0);
+        let paused = player.get_property::<bool>("pause").unwrap_or(true);
+        let ended = player.get_property::<bool>("eof-reached").unwrap_or(false);
+        Some(PlaybackState {
+            playing: !paused && !ended,
+            position,
+            duration,
+            ended,
+            pip,
+        })
     }
 
     pub fn take_events() -> Vec<MediaEvent> {
@@ -2260,11 +2072,6 @@ mod imp {
                 );
             }
         }
-        if let Some(player) = current_player() {
-            unsafe {
-                let _ = player.UpdateVideo();
-            }
-        }
     }
 
     /// Return the video from PiP to the player page.
@@ -2297,11 +2104,6 @@ mod imp {
                 let _ = ShowWindow(HWND(close as *mut _), SW_HIDE);
             }
         }
-        if let Some(player) = current_player() {
-            unsafe {
-                let _ = player.UpdateVideo();
-            }
-        }
     }
 
     pub fn is_pip() -> bool {
@@ -2319,6 +2121,7 @@ mod imp {
         0
     }
     pub fn hide_video() {}
+    pub fn set_hdr(_mode: &str, _tone_mapping: &str) {}
     pub fn play(
         _path: &Path,
         _start_at: Option<f64>,

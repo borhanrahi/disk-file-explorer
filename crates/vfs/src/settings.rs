@@ -90,6 +90,11 @@ pub struct PlayerSettings {
     pub remember_position: bool,
     pub show_waveform: bool,
     pub show_playlist: bool,
+    /// HDR output: "auto" (HDR when the display supports it), "tonemap"
+    /// (always tone map to SDR) or "passthrough" (send HDR straight, clip on SDR).
+    pub hdr_mode: String,
+    /// Tone mapping curve: "bt.2390", "hable" or "clip".
+    pub tone_mapping: String,
 }
 
 impl Default for PlayerSettings {
@@ -107,6 +112,8 @@ impl Default for PlayerSettings {
             remember_position: true,
             show_waveform: true,
             show_playlist: true,
+            hdr_mode: "auto".to_string(),
+            tone_mapping: "bt.2390".to_string(),
         }
     }
 }

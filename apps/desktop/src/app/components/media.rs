@@ -182,7 +182,13 @@ impl ExplorerApp {
         let autoplay = self.settings.player.autoplay;
         let result = media_engine::play(&disk_path, start_at, volume, muted);
         let (mut state, error) = match result {
-            Ok(()) => (media_engine::state().unwrap_or_default(), None),
+            Ok(()) => {
+                media_engine::set_hdr(
+                    &self.settings.player.hdr_mode,
+                    &self.settings.player.tone_mapping,
+                );
+                (media_engine::state().unwrap_or_default(), None)
+            }
             Err(error) => (PlaybackState::default(), Some(error)),
         };
         if error.is_none() && !autoplay {
@@ -532,6 +538,10 @@ impl ExplorerApp {
         change(&mut self.settings.player);
         dfe_vfs::settings::save(&self.settings);
         media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
+        media_engine::set_hdr(
+            &self.settings.player.hdr_mode,
+            &self.settings.player.tone_mapping,
+        );
     }
 
     pub(crate) fn media_view(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -1348,6 +1358,67 @@ impl ExplorerApp {
                     false,
                     cx,
                     |settings| settings.subtitle_delay_ms += 100,
+                ))
+                .into_any_element(),
+        ));
+
+        // HDR
+        column = column.child(setting_row(
+            "HDR",
+            "Auto uses HDR when Windows HDR is on and tone maps to SDR otherwise. Tone map forces SDR output. Passthrough sends HDR as is.",
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(chip_button(
+                    "media-hdr-auto",
+                    "Auto",
+                    player.hdr_mode == "auto",
+                    cx,
+                    |settings| settings.hdr_mode = "auto".to_string(),
+                ))
+                .child(chip_button(
+                    "media-hdr-tonemap",
+                    "Tone map SDR",
+                    player.hdr_mode == "tonemap",
+                    cx,
+                    |settings| settings.hdr_mode = "tonemap".to_string(),
+                ))
+                .child(chip_button(
+                    "media-hdr-passthrough",
+                    "Passthrough",
+                    player.hdr_mode == "passthrough",
+                    cx,
+                    |settings| settings.hdr_mode = "passthrough".to_string(),
+                ))
+                .child(
+                    div()
+                        .w(px(1.))
+                        .h(px(18.))
+                        .bg(rgba(theme::BORDER))
+                        .into_any_element(),
+                )
+                .child(chip_button(
+                    "media-tone-bt2390",
+                    "BT.2390",
+                    player.tone_mapping == "bt.2390",
+                    cx,
+                    |settings| settings.tone_mapping = "bt.2390".to_string(),
+                ))
+                .child(chip_button(
+                    "media-tone-hable",
+                    "Hable",
+                    player.tone_mapping == "hable",
+                    cx,
+                    |settings| settings.tone_mapping = "hable".to_string(),
+                ))
+                .child(chip_button(
+                    "media-tone-clip",
+                    "Clip",
+                    player.tone_mapping == "clip",
+                    cx,
+                    |settings| settings.tone_mapping = "clip".to_string(),
                 ))
                 .into_any_element(),
         ));
