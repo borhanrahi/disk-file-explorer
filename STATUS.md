@@ -188,6 +188,12 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   `FindExInfoBasic` and `FIND_FIRST_EX_LARGE_FETCH`: name, attributes, size and times come
   back per entry, so a folder no longer costs an extra stat per file. Reparse points keep
   the careful metadata path, and other platforms keep the std walk.
+- Streamed listing - `local::list_streaming` hands a folder out in 512-entry batches with
+  a callback that can stop the read. The explorer navigates lazily (`Tab::navigate_lazy`)
+  and fills the listing from a worker thread, repainting at most every 100 ms; navigating
+  away sets the cancel flag and bumps a generation so late batches never paint into the
+  new folder. Archives, remote servers and the Recycle Bin keep their synchronous
+  providers.
 - `crates/core/src/rename.rs` - bulk rename planning: one pattern over a selection with
   `{name} {ext} {n} {date} {created} {parent}`, optional find/replace on the stem, padding,
   validation (invalid names, duplicate targets, existing files) and `order_moves`, which
@@ -361,9 +367,8 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   optional features/updates, i18n (40 languages) - section 8.12, Step 36.
 
 ### File-manager reference gaps (sections 11, 12, 14)
-- **Fast listing pipeline** - the Win32 `FindFirstFileExW` listing ships; streamed
-  ~512-entry batches from a worker thread, cancel on navigate and read-ahead handover
-  remain - Step 13.
+- **Fast listing pipeline** - the Win32 `FindFirstFileExW` listing and streamed batches
+  with cancel-on-navigate ship; read-ahead handover of the next folder remains - Step 13.
 - **Copy engine v2** - `CopyFile2` parallel with `threads_for_kind` (NVMe 4-16, SATA SSD 4-8,
   network 2, HDD/USB 1), largest first, per-folder write locks, rename-on-same-volume moves,
   temp-and-swap replace, conflict list UI, synced job journal + resume, Quick/Full verify, shell

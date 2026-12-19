@@ -365,6 +365,27 @@ impl Tab {
         let _ = self.load();
     }
 
+    /// Change the folder shown without reading it: the explorer streams the
+    /// listing in from a worker thread and fills it as batches arrive.
+    pub fn navigate_lazy(&mut self, path: String) {
+        self.history.truncate(self.index + 1);
+        if self.history.last().map(String::as_str) != Some(path.as_str()) {
+            self.history.push(path);
+        }
+        self.index = self.history.len() - 1;
+        let current = self.current_path().to_string();
+        self.error = None;
+        self.listing = Some(DirListing {
+            parent: std::path::Path::new(&current)
+                .parent()
+                .map(|parent| parent.to_string_lossy().to_string()),
+            path: current,
+            entries: Vec::new(),
+            read_errors: 0,
+        });
+        self.refresh_title();
+    }
+
     pub fn back(&mut self) {
         if self.index > 0 {
             self.index -= 1;
@@ -650,37 +671,41 @@ pub fn visible_entries(
         return Vec::new();
     };
     let needle = filter.trim().to_lowercase();
-    let mut entries: Vec<EntryInfo> = listing
+    // One lowercase key per entry, not two allocations per comparison: a
+    // 20k-entry folder sorts dozens of times while it streams in.
+    let mut entries: Vec<(EntryInfo, String)> = listing
         .entries
         .iter()
         .filter(|entry| show_hidden || !entry.hidden)
         .filter(|entry| needle.is_empty() || entry.name.to_lowercase().contains(&needle))
-        .cloned()
+        .map(|entry| (entry.clone(), entry.name.to_lowercase()))
         .collect();
 
     entries.sort_by(|a, b| {
-        let rank = dir_rank(a).cmp(&dir_rank(b));
+        let rank = dir_rank(&a.0).cmp(&dir_rank(&b.0));
         if rank != Ordering::Equal {
             return rank;
         }
         let order = match sort_key {
-            SortKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-            SortKey::Modified => a.modified_ms.unwrap_or(0).cmp(&b.modified_ms.unwrap_or(0)),
+            SortKey::Name => a.1.cmp(&b.1),
+            SortKey::Modified => a.0.modified_ms.unwrap_or(0).cmp(&b.0.modified_ms.unwrap_or(0)),
             SortKey::Type => a
+                .0
                 .extension
-                .cmp(&b.extension)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
-            SortKey::Size => a.size.cmp(&b.size),
-            SortKey::Created => a.created_ms.unwrap_or(0).cmp(&b.created_ms.unwrap_or(0)),
+                .cmp(&b.0.extension)
+                .then_with(|| a.1.cmp(&b.1)),
+            SortKey::Size => a.0.size.cmp(&b.0.size),
+            SortKey::Created => a.0.created_ms.unwrap_or(0).cmp(&b.0.created_ms.unwrap_or(0)),
             SortKey::Extension => a
+                .0
                 .extension
-                .cmp(&b.extension)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())),
-            SortKey::Path => a.path.to_lowercase().cmp(&b.path.to_lowercase()),
+                .cmp(&b.0.extension)
+                .then_with(|| a.1.cmp(&b.1)),
+            SortKey::Path => a.0.path.to_lowercase().cmp(&b.0.path.to_lowercase()),
         };
         if sort_dir >= 0 { order } else { order.reverse() }
     });
-    entries
+    entries.into_iter().map(|(entry, _)| entry).collect()
 }
 
 fn dir_rank(entry: &EntryInfo) -> u8 {

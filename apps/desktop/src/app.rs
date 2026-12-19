@@ -545,6 +545,12 @@ pub struct ExplorerApp {
     search_task: Option<Task<()>>,
     /// Watches the process-wide Alt+Space hotkey.
     hotkey_task: Option<Task<()>>,
+    /// Bumped on every navigation so a streamed listing from an old folder is
+    /// dropped instead of painting into the new one.
+    listing_generation: u64,
+    /// Stops the background folder read when the user navigates away.
+    listing_cancel: Option<Arc<AtomicBool>>,
+    listing_task: Option<Task<()>>,
     /// Bulk rename over a multi-selection.
     bulk_rename: Option<components::bulk_rename::BulkRenameState>,
     bulk_rename_task: Option<Task<()>>,
@@ -734,6 +740,9 @@ impl ExplorerApp {
             search_tasks: Vec::new(),
             search_task: None,
             hotkey_task: None,
+            listing_generation: 0,
+            listing_cancel: None,
+            listing_task: None,
             bulk_rename: None,
             bulk_rename_task: None,
             redo_moves: None,
@@ -868,6 +877,7 @@ impl ExplorerApp {
                     })
                     .unwrap_or(false);
                 this.update(cx, |this, cx| {
+                    this.stop_listing();
                     let active = this.active_pane;
                     if let Some(pane) = this.panes.get_mut(active) {
                         if let Some(tab) = pane.tabs.get_mut(pane.active) {
@@ -1025,8 +1035,110 @@ impl ExplorerApp {
     /// Navigate without leaving the page, so a page that reads folders on its
     /// own (the analyzer, storage) keeps its view while it loads another path.
     pub(crate) fn navigate_keep_page(&mut self, path: String, cx: &mut Context<Self>) {
+        self.stop_listing();
+        if is_streamable_path(&path) {
+            self.tab_mut().navigate_lazy(path.clone());
+            self.after_navigation(cx);
+            self.start_listing(path, cx);
+            return;
+        }
         self.tab_mut().navigate(path);
         self.after_navigation(cx);
+    }
+
+    /// Stop the streamed listing that may be filling the active tab.
+    fn stop_listing(&mut self) {
+        if let Some(cancel) = self.listing_cancel.take() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        self.listing_generation = self.listing_generation.wrapping_add(1);
+        self.listing_task = None;
+    }
+
+    /// Read the folder on a worker thread and paint it in as batches arrive,
+    /// so a 100k-entry folder shows its first rows at once and a navigation
+    /// away simply drops the rest.
+    fn start_listing(&mut self, path: String, cx: &mut Context<Self>) {
+        self.listing_generation = self.listing_generation.wrapping_add(1);
+        let generation = self.listing_generation;
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.listing_cancel = Some(cancel.clone());
+        self.listing_task = Some(cx.spawn(async move |this, cx| {
+            let (sender, receiver) = std::sync::mpsc::channel::<dfe_vfs::local::ListingBatch>();
+            let worker_cancel = cancel.clone();
+            let worker_path = path.clone();
+            let error_sender = sender.clone();
+            let error_path = path.clone();
+            let worker = cx.background_spawn(async move {
+                let result = dfe_vfs::local::list_streaming(&worker_path, 512, |batch| {
+                    if worker_cancel.load(Ordering::Relaxed) {
+                        return false;
+                    }
+                    sender.send(batch).is_ok()
+                });
+                if let Err(error) = result {
+                    let _ = error_sender.send(dfe_vfs::local::ListingBatch {
+                        path: error_path,
+                        entries: Vec::new(),
+                        read_errors: 0,
+                        done: true,
+                        error: Some(error.to_string()),
+                    });
+                }
+            });
+            let mut last_paint = Instant::now();
+            loop {
+                let mut disconnected = false;
+                loop {
+                    match receiver.try_recv() {
+                        Ok(batch) => {
+                            let done = batch.done;
+                            let painted = this
+                                .update(cx, |this, cx| {
+                                    if this.listing_generation != generation {
+                                        return false;
+                                    }
+                                    let pane = this.pane_mut();
+                                    if let Some(tab) = pane.tabs.get_mut(pane.active) {
+                                        if let Some(listing) = &mut tab.listing {
+                                            listing.entries.extend(batch.entries);
+                                            listing.read_errors += batch.read_errors;
+                                        }
+                                        if let Some(error) = batch.error {
+                                            tab.error = Some(error);
+                                        }
+                                    }
+                                    if done
+                                        || last_paint.elapsed() >= Duration::from_millis(100)
+                                    {
+                                        this.refresh_visible();
+                                        last_paint = Instant::now();
+                                        cx.notify();
+                                    }
+                                    true
+                                })
+                                .unwrap_or(false);
+                            if !painted {
+                                disconnected = true;
+                                break;
+                            }
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            disconnected = true;
+                            break;
+                        }
+                    }
+                }
+                if disconnected {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(16))
+                    .await;
+            }
+            let _ = worker.await;
+        }));
     }
 
     /// Make sure the focused pane belongs to the explorer page before it acts.
@@ -1260,6 +1372,7 @@ impl ExplorerApp {
 
     /// Reload every tab's listing and repaint, after files changed on disk.
     pub(crate) fn reload_tabs(&mut self) {
+        self.stop_listing();
         for pane in &mut self.panes {
             for tab in &mut pane.tabs {
                 let _ = tab.load();
@@ -1299,16 +1412,19 @@ impl ExplorerApp {
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
+        self.stop_listing();
         self.tab_mut().back();
         self.after_navigation(cx);
     }
 
     fn forward(&mut self, cx: &mut Context<Self>) {
+        self.stop_listing();
         self.tab_mut().forward();
         self.after_navigation(cx);
     }
 
     fn up(&mut self, cx: &mut Context<Self>) {
+        self.stop_listing();
         self.tab_mut().up();
         self.after_navigation(cx);
     }
@@ -2788,6 +2904,15 @@ fn unique_target(dir: &Path, name: &str, is_dir: bool) -> PathBuf {
 fn same_path(a: &str, b: &str) -> bool {
     a.trim_end_matches(['\\', '/'])
         .eq_ignore_ascii_case(b.trim_end_matches(['\\', '/']))
+}
+
+/// Paths the explorer reads itself, in batches. Archives, remote servers and
+/// the Recycle Bin go through their own providers.
+fn is_streamable_path(path: &str) -> bool {
+    !dfe_vfs::is_remote_path(path)
+        && !dfe_vfs::is_archive_path(path)
+        && !dfe_vfs::is_recycle_path(path)
+        && !dfe_vfs::is_network_path(path)
 }
 
 /// "C:\" for any path on that volume, so per-drive state has one key.
