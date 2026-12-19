@@ -47,7 +47,7 @@ use std::path::Path;
 
 use dfe_core::{DirListing, EntryInfo};
 
-pub use apps::{app_is_registered, installed_apps, measure_app_sizes, run_uninstaller};
+pub use apps::{app_is_registered, cached_installed_apps, installed_apps, measure_app_sizes, run_uninstaller, save_installed_apps};
 pub use icons::{IconImage, app_icons};
 pub use install_monitor::{
     MonitorState, MonitorStatus, MonitorTraceSummary, cancel_install_monitor,

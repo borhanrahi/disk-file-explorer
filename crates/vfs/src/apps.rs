@@ -743,6 +743,31 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     Vec::new()
 }
 
+/// The inventory saved by the last full read, for an instant first paint.
+pub fn cached_installed_apps() -> Option<Vec<InstalledApp>> {
+    let path = crate::data_dir()?.join("apps-cache.json");
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// Keep the inventory for the next launch; written atomically.
+pub fn save_installed_apps(apps: &[InstalledApp]) {
+    let Some(dir) = crate::data_dir() else {
+        return;
+    };
+    let Ok(text) = serde_json::to_string(apps) else {
+        return;
+    };
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("apps-cache.json");
+    let temp = path.with_extension("json.tmp");
+    if std::fs::write(&temp, text).is_ok() {
+        let _ = std::fs::rename(&temp, &path);
+    }
+}
+
 /// Paths in the registry are often wrapped in quotes; the filesystem API is not.
 #[cfg(windows)]
 fn clean_path(value: Option<String>) -> Option<String> {

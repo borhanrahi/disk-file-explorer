@@ -132,9 +132,11 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - `crates/vfs/src/apps.rs` + `leftovers.rs` produce an installed-app inventory (registry,
   both views, machine and user; Chocolatey packages; "Program Files" folders nothing
   registered claims; Microsoft Store/AppX packages) merged into one row per app, plus a
-  leftover report with confidence scoring. Measured install-folder sizes are cached on disk
-  (`measure_app_sizes`), and `crates/vfs/src/protection.rs` keeps Windows components and
-  protected paths from being offered for removal.
+  leftover report with confidence scoring. The inventory is cached to `apps-cache.json`, so
+  the page paints instantly on the next launch (including the admin relaunch) while a fresh
+  read (~4 s, mostly the Store query) runs off the UI thread. Measured install-folder sizes
+  are cached on disk (`measure_app_sizes`), and `crates/vfs/src/protection.rs` keeps Windows
+  components and protected paths from being offered for removal.
 - `components/uninstaller.rs` renders the page: Apps / System apps / Startup tabs, search,
   chips, multi-select, batch and single uninstall, background uninstall with refresh,
   force remove for broken entries, an entry-time admin offer (restart reopens the page),

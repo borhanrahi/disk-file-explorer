@@ -2737,7 +2737,11 @@ impl ExplorerApp {
                     .text_size(px(theme::FONT_BODY))
                     .text_color(rgb(theme::FAINT))
                     .child(icons::icon(icons::PACKAGE, 24., theme::FAINT))
-                    .child("No apps match this filter"),
+                    .child(if self.apps_scanning {
+                        "Reading installed apps\u{2026}"
+                    } else {
+                        "No apps match this filter"
+                    }),
             );
         }
         for (index, app) in apps.into_iter().enumerate() {

@@ -16,8 +16,8 @@ use gpui::{
 };
 
 use dfe_vfs::{
-    DuplicateGroup, ScanResult, TransferProgress, copy_tree, installed_apps, move_tree,
-    remove_path, snapshot::Snapshot,
+    DuplicateGroup, ScanResult, TransferProgress, cached_installed_apps, copy_tree,
+    installed_apps, move_tree, remove_path, save_installed_apps, snapshot::Snapshot,
 };
 
 use crate::icons;
@@ -408,6 +408,9 @@ pub struct ExplorerApp {
     tree_sort_desc: bool,
     apps: Vec<InstalledApp>,
     apps_loaded: bool,
+    /// The inventory is being read again in the background.
+    apps_scanning: bool,
+    apps_task: Option<Task<()>>,
     apps_filter: String,
     apps_filter_editing: bool,
     apps_chip: AppChip,
@@ -627,6 +630,8 @@ impl ExplorerApp {
             tree_sort_desc: true,
             apps: Vec::new(),
             apps_loaded: false,
+            apps_scanning: false,
+            apps_task: None,
             apps_filter: String::new(),
             apps_filter_editing: false,
             apps_chip: AppChip::All,
@@ -2011,13 +2016,41 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// Paint the last inventory at once, then read a fresh one off the UI
+    /// thread. The Store package query alone can take seconds, and this runs
+    /// again right after an administrator relaunch.
     fn ensure_apps(&mut self, cx: &mut Context<Self>) {
-        if !self.apps_loaded {
-            self.apps = installed_apps();
+        if self.apps_loaded || self.apps_task.is_some() {
+            return;
+        }
+        if let Some(cached) = cached_installed_apps() {
+            self.apps = cached;
             self.apps_loaded = true;
             self.start_app_size_scan(cx);
             self.start_app_icon_scan(cx);
         }
+        self.start_apps_scan(cx);
+    }
+
+    fn start_apps_scan(&mut self, cx: &mut Context<Self>) {
+        if self.apps_task.is_some() {
+            return;
+        }
+        self.apps_scanning = true;
+        self.apps_task = Some(cx.spawn(async move |this, cx| {
+            let apps = cx.background_spawn(async { installed_apps() }).await;
+            this.update(cx, |this, cx| {
+                this.apps = apps;
+                this.apps_loaded = true;
+                this.apps_scanning = false;
+                this.apps_task = None;
+                save_installed_apps(&this.apps);
+                this.start_app_size_scan(cx);
+                this.start_app_icon_scan(cx);
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     /// Extract real program icons in the background; rows pick them up when
@@ -2128,11 +2161,9 @@ impl ExplorerApp {
     }
 
     pub(crate) fn refresh_apps(&mut self, cx: &mut Context<Self>) {
-        self.apps = installed_apps();
-        self.apps_loaded = true;
         self.app_selection.clear();
         self.app_active = None;
-        self.start_app_icon_scan(cx);
+        self.start_apps_scan(cx);
         cx.notify();
     }
 
