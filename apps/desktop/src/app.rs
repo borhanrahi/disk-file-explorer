@@ -142,6 +142,19 @@ impl AppPage {
             _ => return None,
         })
     }
+
+    /// The tab label for this page: the sidebar item's name, not a folder.
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            AppPage::Explorer => "Explorer",
+            AppPage::Dashboard => "Dashboard",
+            AppPage::DiskAnalyzer => "Disk Analyzer",
+            AppPage::Storage => "Storage",
+            AppPage::JunkCleaner => "Junk Cleaner",
+            AppPage::Uninstaller => "Uninstaller",
+            AppPage::Settings => "Settings",
+        }
+    }
 }
 
 /// What the in-app Explorer picker is choosing for Install with monitoring.
@@ -2076,6 +2089,8 @@ impl ExplorerApp {
         let left_settings = self.page == AppPage::Settings && page != AppPage::Settings;
         self.page = page;
         self.remember_tab_page(page);
+        // The tab strip names the sidebar item, not the folder behind it.
+        self.tab_mut().refresh_title();
         if left_settings {
             self.nearby_page_closed(cx);
         }

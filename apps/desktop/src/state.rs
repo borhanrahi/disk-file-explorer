@@ -286,16 +286,25 @@ impl Tab {
         self.name.clone().unwrap_or_else(|| self.title.clone())
     }
 
-    /// Keep the folder label in step with the path this tab is showing.
+    /// Keep the label in step with what this tab shows: the folder's name on
+    /// the Explorer page, the sidebar item's name on every other page.
     pub fn refresh_title(&mut self) {
-        self.title = title_for(self.current_path());
+        self.title = if self.page == AppPage::Explorer {
+            title_for(self.current_path())
+        } else {
+            self.page.title().to_string()
+        };
     }
 
     pub fn load(&mut self) -> Result<(), String> {
         let path = self.current_path().to_string();
         match load_listing(&path) {
             Ok(listing) => {
-                self.title = title_for(&listing.path);
+                self.title = if self.page == AppPage::Explorer {
+                    title_for(&listing.path)
+                } else {
+                    self.page.title().to_string()
+                };
                 self.listing = Some(listing);
                 self.error = None;
                 Ok(())
@@ -315,19 +324,25 @@ impl Tab {
             saved.history.clone()
         };
         let index = saved.index.min(history.len().saturating_sub(1));
+        let page = saved
+            .page
+            .as_deref()
+            .and_then(AppPage::from_key)
+            .unwrap_or(AppPage::Explorer);
+        let title = if page == AppPage::Explorer {
+            title_for(&history[index])
+        } else {
+            page.title().to_string()
+        };
         Self {
-            title: title_for(&history[index]),
+            title,
             history,
             index,
             listing: None,
             error: None,
             pinned: saved.pinned,
             name: saved.name.clone(),
-            page: saved
-                .page
-                .as_deref()
-                .and_then(AppPage::from_key)
-                .unwrap_or(AppPage::Explorer),
+            page,
         }
     }
 
@@ -952,6 +967,21 @@ mod tests {
         assert_eq!(title_for("D:"), "D:");
         assert_eq!(title_for("ftp://me@host/pub"), "pub · me@host");
         assert_eq!(title_for("sftp://host"), "host");
+    }
+
+    #[test]
+    fn page_tabs_are_named_after_the_sidebar_item() {
+        let mut tab = Tab::new("C:\\Users\\Triangle".to_string());
+        assert_eq!(tab.display_title(), "Triangle");
+        tab.page = AppPage::DiskAnalyzer;
+        tab.refresh_title();
+        assert_eq!(tab.display_title(), "Disk Analyzer");
+        tab.page = AppPage::Explorer;
+        tab.refresh_title();
+        assert_eq!(tab.display_title(), "Triangle");
+        // A user-given name still wins over both.
+        tab.name = Some("My tab".to_string());
+        assert_eq!(tab.display_title(), "My tab");
     }
 
     #[test]
