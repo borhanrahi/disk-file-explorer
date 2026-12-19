@@ -71,8 +71,8 @@ pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_he
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use archive::{
-    ArchiveChange, ArchiveFormat, ArchiveVfs, create_archive, edit_archive, extract_archive,
-    is_archive_file, is_archive_path, is_inside_archive,
+    ArchiveChange, ArchiveFormat, ArchiveVfs, can_create_rar, create_archive, edit_archive,
+    extract_archive, is_archive_file, is_archive_path, is_inside_archive,
 };
 pub use local::LocalVfs;
 pub use ftp::FtpVfs;

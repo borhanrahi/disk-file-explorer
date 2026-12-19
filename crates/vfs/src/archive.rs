@@ -723,6 +723,8 @@ pub enum ArchiveFormat {
     Tar,
     TarGz,
     TarZst,
+    /// RAR is written through an installed WinRAR (`Rar.exe`); it is never edited in place.
+    Rar,
 }
 
 impl ArchiveFormat {
@@ -733,6 +735,7 @@ impl ArchiveFormat {
             ArchiveFormat::Tar => "tar",
             ArchiveFormat::TarGz => "tar.gz",
             ArchiveFormat::TarZst => "tar.zst",
+            ArchiveFormat::Rar => "rar",
         }
     }
 
@@ -743,6 +746,7 @@ impl ArchiveFormat {
             ArchiveFormat::Tar => "tar",
             ArchiveFormat::TarGz => "tar.gz",
             ArchiveFormat::TarZst => "tar.zst",
+            ArchiveFormat::Rar => "RAR",
         }
     }
 
@@ -757,6 +761,7 @@ impl ArchiveFormat {
             "tar" => Some(ArchiveFormat::Tar),
             "tar.gz" | "tgz" => Some(ArchiveFormat::TarGz),
             "tar.zst" | "tzst" => Some(ArchiveFormat::TarZst),
+            "rar" => Some(ArchiveFormat::Rar),
             _ => None,
         }
     }
@@ -905,8 +910,88 @@ fn write_entries(
             let mut file = encoder.finish().map_err(|error| error.to_string())?;
             file.flush().map_err(|error| error.to_string())?;
         }
+        ArchiveFormat::Rar => return Err("RAR is written separately".to_string()),
     }
     Ok(files)
+}
+
+/// WinRAR's command line tool, when the machine has it installed.
+fn rar_program() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("DFE_RAR").map(PathBuf::from) {
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    #[cfg(windows)]
+    for base in [
+        "C:\\Program Files\\WinRAR\\Rar.exe",
+        "C:\\Program Files (x86)\\WinRAR\\Rar.exe",
+    ] {
+        let path = PathBuf::from(base);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let on_path = if cfg!(windows) { "Rar.exe" } else { "rar" };
+    let probe = std::process::Command::new(on_path)
+        .arg("-?")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    match probe {
+        Ok(_) => Some(PathBuf::from(on_path)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some(PathBuf::from(on_path)),
+    }
+}
+
+/// True when a RAR writer is available on this machine.
+pub fn can_create_rar() -> bool {
+    rar_program().is_some()
+}
+
+fn write_rar(target: &Path, sources: &[PathBuf]) -> Result<(), String> {
+    let rar = rar_program().ok_or_else(|| {
+        "Creating RAR archives needs WinRAR (Rar.exe) installed".to_string()
+    })?;
+    let parent = sources
+        .first()
+        .and_then(|source| source.parent())
+        .ok_or_else(|| "Cannot find the folder of the files to archive".to_string())?;
+    if sources.iter().any(|source| source.parent() != Some(parent)) {
+        return Err("RAR creation needs all items in one folder".to_string());
+    }
+    let mut names = Vec::new();
+    for source in sources {
+        let Some(name) = source.file_name() else {
+            return Err(format!("Cannot name {}", source.display()));
+        };
+        names.push(name.to_os_string());
+    }
+    let output = std::process::Command::new(&rar)
+        .current_dir(parent)
+        .arg("a")
+        .arg("-r")
+        .arg("-y")
+        .arg("-idq")
+        .arg(target)
+        .args(&names)
+        .output()
+        .map_err(|error| format!("Could not start WinRAR: {error}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let detail = if detail.is_empty() {
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    } else {
+        detail
+    };
+    Err(if detail.is_empty() {
+        format!("WinRAR exited with {}", output.status)
+    } else {
+        format!("WinRAR failed: {detail}")
+    })
 }
 
 fn write_tar<W: Write>(writer: W, entries: &[SourceEntry]) -> Result<W, String> {
@@ -974,9 +1059,24 @@ pub fn create_archive(
     if entries.is_empty() {
         return Err("Nothing to archive".to_string());
     }
-    let temp = temp_sibling(dest, "tmp");
+    let temp = if format == ArchiveFormat::Rar {
+        let mut path = temp_sibling(dest, "tmp");
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| "archive".to_string());
+        path.set_file_name(format!("{name}.rar"));
+        path
+    } else {
+        temp_sibling(dest, "tmp")
+    };
     let _ = fs::remove_file(&temp);
-    match write_entries(&temp, &entries, format) {
+    let written = if format == ArchiveFormat::Rar {
+        write_rar(&temp, sources).map(|()| entries.iter().filter(|entry| !entry.is_dir).count())
+    } else {
+        write_entries(&temp, &entries, format)
+    };
+    match written {
         Ok(files) => match swap_into_place(&temp, dest) {
             Ok(()) => Ok(files),
             Err(error) => {
@@ -1474,6 +1574,31 @@ mod tests {
             assert!(leftovers.is_empty(), "{leftovers:?}");
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn creates_rar_when_winrar_is_installed() {
+        if !can_create_rar() {
+            return;
+        }
+        let dir = temp_dir("create-rar");
+        let source = dir.join("project");
+        fs::create_dir_all(source.join("docs")).unwrap();
+        fs::write(source.join("docs").join("readme.txt"), b"new rar").unwrap();
+        fs::write(source.join("root.txt"), b"root").unwrap();
+        let dest = dir.join("bundle.rar");
+        assert_eq!(create_archive(&dest, &[source], ArchiveFormat::Rar).unwrap(), 2);
+        let root = list_archive(dest.to_str().unwrap()).unwrap();
+        assert_eq!(root.entries[0].name, "project");
+        let inner = join_archive_path(dest.to_str().unwrap(), "project/docs/readme.txt");
+        assert_eq!(read_entry(&inner).unwrap(), b"new rar");
+        let out = dir.join("out");
+        assert_eq!(extract_archive(dest.to_str().unwrap(), &out).unwrap(), 2);
+        assert_eq!(
+            fs::read(out.join("project").join("docs").join("readme.txt")).unwrap(),
+            b"new rar"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
