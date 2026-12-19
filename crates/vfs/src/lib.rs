@@ -24,6 +24,8 @@ pub mod install_trace_file;
 pub mod leftovers;
 pub mod local;
 pub mod locations;
+pub mod organize;
+pub mod convert;
 pub mod package_icons;
 pub mod preview;
 pub mod quarantine;

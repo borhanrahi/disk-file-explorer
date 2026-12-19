@@ -1751,6 +1751,7 @@ dependencies = [
  "tar",
  "thiserror 2.0.21",
  "tokio",
+ "trash",
  "unrar-rs",
  "windows 0.101.0",
  "winreg",
