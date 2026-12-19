@@ -101,6 +101,26 @@ pub fn list_streaming(
     }
 }
 
+/// Read only the first batch of a folder on the calling thread, so a normal
+/// folder paints in the same frame as the navigation. When `done` is false the
+/// folder has more entries: continue with `list_streaming`, skipping
+/// `entries.len()` entries, so nothing is read twice.
+pub fn list_first_batch(path: &str, batch_size: usize) -> Result<ListingBatch, VfsError> {
+    let mut first = None;
+    list_streaming(path, batch_size, |batch| {
+        let finished = batch.done;
+        first = Some(batch);
+        !finished
+    })?;
+    Ok(first.unwrap_or_else(|| ListingBatch {
+        path: path.to_string(),
+        entries: Vec::new(),
+        read_errors: 0,
+        done: true,
+        error: None,
+    }))
+}
+
 /// One `FindFirstFileExW` pass handed out in batches.
 #[cfg(windows)]
 fn stream_win32(
