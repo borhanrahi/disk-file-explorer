@@ -486,6 +486,8 @@ pub struct Pane {
     pub selection: Vec<String>,
     pub anchor: Option<usize>,
     pub path_editing: bool,
+    /// True while the whole path draft is selected (after opening the field).
+    pub path_selected: bool,
     pub path_draft: String,
     pub visible: Arc<Vec<EntryInfo>>,
     /// Display rows: entries plus group headings when grouping is on.
@@ -516,6 +518,7 @@ impl Pane {
             selection: Vec::new(),
             anchor: None,
             path_editing: false,
+            path_selected: false,
             path_draft: String::new(),
             visible: Arc::new(Vec::new()),
             rows: Arc::new(Vec::new()),

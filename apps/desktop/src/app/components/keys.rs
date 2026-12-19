@@ -417,18 +417,59 @@ impl ExplorerApp {
 
         if self.pane().path_editing {
             match key {
-                "escape" => self.pane_mut().path_editing = false,
+                "escape" => {
+                    let pane = self.pane_mut();
+                    pane.path_editing = false;
+                    pane.path_selected = false;
+                }
                 "enter" => {
                     self.commit_path(cx);
                     return;
                 }
-                "backspace" => {
-                    self.pane_mut().path_draft.pop();
+                "backspace" | "delete" => {
+                    let pane = self.pane_mut();
+                    if pane.path_selected {
+                        pane.path_draft.clear();
+                    } else if key == "backspace" {
+                        pane.path_draft.pop();
+                    }
+                    pane.path_selected = false;
                 }
+                _ if mod_key => match key {
+                    // The full path is selected when the field opens, like the
+                    // Windows Explorer address bar: Ctrl+C copies it, Ctrl+A
+                    // selects it again, Ctrl+V pastes a path to go to.
+                    "a" => self.pane_mut().path_selected = true,
+                    "c" => {
+                        let draft = self.pane().path_draft.clone();
+                        self.copy_path(draft, cx);
+                        return;
+                    }
+                    "v" => {
+                        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                            let cleaned = text
+                                .trim()
+                                .trim_matches('"')
+                                .replace(['\r', '\n'], "");
+                            let pane = self.pane_mut();
+                            if pane.path_selected {
+                                pane.path_draft.clear();
+                            }
+                            pane.path_draft.push_str(&cleaned);
+                            pane.path_selected = false;
+                        }
+                    }
+                    _ => {}
+                },
                 _ => {
                     if !mod_key {
                         if let Some(ch) = typed {
-                            self.pane_mut().path_draft.push_str(&ch);
+                            let pane = self.pane_mut();
+                            if pane.path_selected {
+                                pane.path_draft.clear();
+                                pane.path_selected = false;
+                            }
+                            pane.path_draft.push_str(&ch);
                         }
                     }
                 }
@@ -497,6 +538,10 @@ impl ExplorerApp {
                     let path = self.current_path();
                     self.open_new_window_at(path, cx);
                     return;
+                }
+                "c" if modifiers.shift => {
+                    let path = self.current_path();
+                    self.copy_path(path, cx);
                 }
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),

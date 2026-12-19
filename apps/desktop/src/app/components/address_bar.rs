@@ -54,8 +54,10 @@ impl ExplorerApp {
             );
 
         if self.pane().path_editing {
+            let selected = self.pane().path_selected;
             bar = bar.child(
                 div()
+                    .id("path-edit-field")
                     .flex_1()
                     .min_w_0()
                     .h(px(theme::ADDRESS_FIELD_H))
@@ -67,15 +69,25 @@ impl ExplorerApp {
                     .border_1()
                     .border_color(rgba(theme::accent_alpha(0x66)))
                     .bg(rgba(theme::accent_alpha(0x12)))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.pane_mut().path_selected = true;
+                        cx.notify();
+                    }))
                     .child(
                         div()
                             .min_w_0()
                             .truncate()
                             .text_size(px(theme::FONT_UI))
                             .text_color(rgb(theme::TEXT))
+                            .when(selected, |text| {
+                                text.rounded(px(theme::RADIUS_XS))
+                                    .bg(rgba(theme::accent_alpha(0x33)))
+                            })
                             .child(self.pane().path_draft.clone()),
                     )
-                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                    .when(!selected, |field| {
+                        field.child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                    })
                     .child(div().flex_1())
                     .child(ui::kbd("esc"))
                     .child(ui::kbd("enter")),
@@ -179,7 +191,13 @@ impl ExplorerApp {
                         .on_click(cx.listener({
                             let target = full.clone();
                             move |this, _: &ClickEvent, _, cx| {
-                                this.navigate(target.clone(), cx);
+                                // Clicking the current folder turns the path into
+                                // its editable text, as Windows Explorer does.
+                                if last {
+                                    this.begin_path_edit(cx);
+                                } else {
+                                    this.navigate(target.clone(), cx);
+                                }
                             }
                         }))
                         .when_some(leading_icon, |crumb, icon| {

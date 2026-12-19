@@ -1469,6 +1469,7 @@ impl ExplorerApp {
             pane.filter_editing = false;
             pane.quick_filter = QuickFilter::All;
             pane.path_editing = false;
+            pane.path_selected = false;
             // A new folder starts at the top; keeping the old offset can leave a
             // shorter listing scrolled past its end and looking empty.
             pane.scroll = UniformListScrollHandle::new();

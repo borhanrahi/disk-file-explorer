@@ -150,15 +150,20 @@ impl ExplorerApp {
     }
 
     pub(crate) fn begin_path_edit(&mut self, cx: &mut Context<Self>) {
-        self.pane_mut().path_editing = true;
-        let path = self.current_path(); self.pane_mut().path_draft = path;
-        self.pane_mut().filter_editing = false;
+        let path = self.current_path();
+        let pane = self.pane_mut();
+        pane.path_editing = true;
+        pane.path_selected = true;
+        pane.path_draft = path;
+        pane.filter_editing = false;
         cx.notify();
     }
 
     pub(crate) fn commit_path(&mut self, cx: &mut Context<Self>) {
         let value = self.pane().path_draft.trim().to_string();
-        self.pane_mut().path_editing = false;
+        let pane = self.pane_mut();
+        pane.path_editing = false;
+        pane.path_selected = false;
         if value.is_empty() {
             cx.notify();
         } else {
