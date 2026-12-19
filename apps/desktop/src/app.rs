@@ -280,6 +280,9 @@ enum ContextAction {
     CopyPath,
     Reveal,
     Extract,
+    AddToZip,
+    AddTo7z,
+    AddToTarZst,
     Convert,
     Organize,
     AddToShelf,
@@ -391,6 +394,7 @@ pub struct ExplorerApp {
     transfer_task: Option<Task<()>>,
     transfer_ticker: Option<Task<()>>,
     extract_task: Option<Task<()>>,
+    archive_task: Option<Task<()>>,
     quick_look: Option<QuickLook>,
     quick_look_task: Option<Task<()>>,
     quick_look_token: u64,
@@ -635,6 +639,7 @@ impl ExplorerApp {
             transfer_task: None,
             transfer_ticker: None,
             extract_task: None,
+            archive_task: None,
             quick_look: None,
             quick_look_task: None,
             quick_look_token: 0,
@@ -1614,15 +1619,10 @@ impl ExplorerApp {
         }
     }
 
-    /// Archives and the Recycle Bin are read-only views: filesystem changes
-    /// are refused there and the Recycle Bin has its own restore and purge.
+    /// The Recycle Bin has its own restore and purge instead of file edits.
     fn read_only_here(&mut self, cx: &mut Context<Self>) -> bool {
         if self.recycle_view() {
             self.notice = Some("Restore or delete items in the Recycle Bin".to_string());
-            cx.notify();
-            true
-        } else if dfe_vfs::is_inside_archive(&self.current_path()) {
-            self.notice = Some("This archive is read-only".to_string());
             cx.notify();
             true
         } else {
@@ -1730,6 +1730,24 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
+        if dfe_vfs::is_inside_archive(&edit.path) {
+            let Some((archive, from)) = dfe_vfs::archive::split_archive_path(&edit.path) else {
+                cx.notify();
+                return;
+            };
+            let to = match from.rsplit_once('/') {
+                Some((parent, _)) => format!("{parent}/{draft}"),
+                None => draft.clone(),
+            };
+            let target = dfe_vfs::archive::join_archive_path(&archive, &to);
+            self.archive_edit_changes(
+                vec![dfe_vfs::ArchiveChange::Rename { from, to }],
+                "Renaming in the archive…",
+                Some(target),
+                cx,
+            );
+            return;
+        }
         if dfe_vfs::is_remote_path(&edit.path) {
             match dfe_vfs::remote::rename_path(&edit.path, &draft) {
                 Ok(()) => {
@@ -1771,6 +1789,28 @@ impl ExplorerApp {
 
     fn new_folder(&mut self, cx: &mut Context<Self>) {
         if self.read_only_here(cx) {
+            return;
+        }
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            let Some((archive, inner)) =
+                dfe_vfs::archive::split_archive_path(&self.current_path())
+            else {
+                cx.notify();
+                return;
+            };
+            let name = self.unique_inner_name("New folder", true);
+            let entry = if inner.is_empty() {
+                name
+            } else {
+                format!("{inner}/{name}")
+            };
+            let select = dfe_vfs::archive::join_archive_path(&archive, &entry);
+            self.archive_edit_changes(
+                vec![dfe_vfs::ArchiveChange::CreateFolder { inner: entry }],
+                "Adding a folder to the archive…",
+                Some(select),
+                cx,
+            );
             return;
         }
         let base = self.current_path();
@@ -1838,6 +1878,32 @@ impl ExplorerApp {
         cx: &mut Context<Self>,
     ) {
         if self.read_only_here(cx) {
+            return;
+        }
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            let Some((archive, inner)) =
+                dfe_vfs::archive::split_archive_path(&self.current_path())
+            else {
+                cx.notify();
+                return;
+            };
+            let wanted = format!("{base_name}.{extension}");
+            let name = self.unique_inner_name(&wanted, false);
+            let entry = if inner.is_empty() {
+                name
+            } else {
+                format!("{inner}/{name}")
+            };
+            let select = dfe_vfs::archive::join_archive_path(&archive, &entry);
+            self.archive_edit_changes(
+                vec![dfe_vfs::ArchiveChange::Write {
+                    inner: entry,
+                    bytes: contents.to_vec(),
+                }],
+                "Writing into the archive…",
+                Some(select),
+                cx,
+            );
             return;
         }
         let base = self.current_path();
@@ -1909,6 +1975,33 @@ impl ExplorerApp {
             return;
         }
         if self.pane().selection.is_empty() {
+            return;
+        }
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            let Some((archive, _)) = dfe_vfs::archive::split_archive_path(&self.current_path())
+            else {
+                return;
+            };
+            let changes: Vec<dfe_vfs::ArchiveChange> = self
+                .pane()
+                .selection
+                .iter()
+                .filter_map(|path| {
+                    let (entry_archive, inner) = dfe_vfs::archive::split_archive_path(path)?;
+                    if !same_path(&entry_archive, &archive) || inner.is_empty() {
+                        return None;
+                    }
+                    Some(dfe_vfs::ArchiveChange::Delete { inner })
+                })
+                .collect();
+            if changes.is_empty() {
+                self.notice = Some("Nothing to remove from this archive".to_string());
+                cx.notify();
+                return;
+            }
+            self.pane_mut().selection.clear();
+            self.pane_mut().anchor = None;
+            self.archive_edit_changes(changes, "Removing from the archive…", None, cx);
             return;
         }
         if dfe_vfs::is_remote_path(&self.current_path()) {
@@ -2007,6 +2100,11 @@ impl ExplorerApp {
         if self.read_only_here(cx) {
             return;
         }
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            self.notice = Some("Use \"Extract here\" to copy files out of an archive".to_string());
+            cx.notify();
+            return;
+        }
         if self.pane().selection.is_empty() {
             return;
         }
@@ -2043,6 +2141,57 @@ impl ExplorerApp {
             cx.notify();
             return;
         };
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            if clipboard.mode == FileClipboardMode::Cut {
+                self.notice =
+                    Some("Cut into an archive isn't supported - copy instead".to_string());
+                cx.notify();
+                return;
+            }
+            let Some((_, inner)) = dfe_vfs::archive::split_archive_path(&self.current_path())
+            else {
+                return;
+            };
+            let mut changes = Vec::new();
+            for source in &clipboard.paths {
+                if dfe_vfs::is_inside_archive(source) {
+                    self.notice = Some(
+                        "Extract the files before adding them to another archive".to_string(),
+                    );
+                    cx.notify();
+                    return;
+                }
+                let path = PathBuf::from(source);
+                if !path.exists() {
+                    self.notice = Some(format!("Not found: {source}"));
+                    cx.notify();
+                    return;
+                }
+                let Some(name) = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                else {
+                    continue;
+                };
+                let name = self.unique_inner_name(&name, path.is_dir());
+                let entry = if inner.is_empty() {
+                    name
+                } else {
+                    format!("{inner}/{name}")
+                };
+                changes.push(dfe_vfs::ArchiveChange::Add {
+                    source: path,
+                    inner: entry,
+                });
+            }
+            if changes.is_empty() {
+                self.notice = Some("Nothing to add to the archive".to_string());
+                cx.notify();
+                return;
+            }
+            self.archive_edit_changes(changes, "Adding to the archive…", None, cx);
+            return;
+        }
         let target_dir = PathBuf::from(self.current_path());
         if dfe_vfs::is_remote_path(&self.current_path()) {
             if clipboard.paths.iter().any(|path| dfe_vfs::is_remote_path(path)) {
@@ -2198,6 +2347,11 @@ impl ExplorerApp {
 
     fn open_terminal(&mut self, cx: &mut Context<Self>) {
         if self.read_only_here(cx) {
+            return;
+        }
+        if dfe_vfs::is_inside_archive(&self.current_path()) {
+            self.notice = Some("Extract the archive to use a terminal here".to_string());
+            cx.notify();
             return;
         }
         let path = self.current_path();

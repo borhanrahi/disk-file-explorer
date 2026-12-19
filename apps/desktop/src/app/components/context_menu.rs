@@ -84,6 +84,15 @@ impl ExplorerApp {
                 }
             }
             ContextAction::Extract => self.extract_selected(cx),
+            ContextAction::AddToZip => {
+                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::Zip, cx)
+            }
+            ContextAction::AddTo7z => {
+                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::SevenZ, cx)
+            }
+            ContextAction::AddToTarZst => {
+                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::TarZst, cx)
+            }
             ContextAction::Convert => self.open_convert(cx),
             ContextAction::Organize => self.open_organizer(cx),
             ContextAction::AddToShelf => self.shelf_add_selection(cx),
@@ -206,7 +215,10 @@ impl ExplorerApp {
             ContextAction::Extract => self.extract_target(target, cx),
             ContextAction::AddToShelf => self.shelf_add_path(&target, cx),
             ContextAction::SendToDevice => self.open_nearby_send(vec![target], cx),
-            ContextAction::Paste
+            ContextAction::AddToZip
+            | ContextAction::AddTo7z
+            | ContextAction::AddToTarZst
+            | ContextAction::Paste
             | ContextAction::NewFolder
             | ContextAction::Convert
             | ContextAction::Organize
@@ -387,6 +399,31 @@ impl ExplorerApp {
                     None,
                     cx,
                 ));
+            }
+            if self.can_add_to_archive() {
+                panel = panel
+                    .child(menu_divider())
+                    .child(self.context_item(
+                        "Add to ZIP",
+                        icons::ARCHIVE,
+                        ContextAction::AddToZip,
+                        None,
+                        cx,
+                    ))
+                    .child(self.context_item(
+                        "Add to 7z",
+                        icons::ARCHIVE,
+                        ContextAction::AddTo7z,
+                        None,
+                        cx,
+                    ))
+                    .child(self.context_item(
+                        "Add to tar.zst",
+                        icons::ARCHIVE,
+                        ContextAction::AddToTarZst,
+                        None,
+                        cx,
+                    ));
             }
             if menu.target.is_none() && self.has_convertible_selection() {
                 panel = panel.child(self.context_item(
