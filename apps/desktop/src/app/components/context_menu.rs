@@ -85,6 +85,7 @@ impl ExplorerApp {
                 }
             }
             ContextAction::Extract => self.extract_selected(cx),
+            ContextAction::PlayMedia => self.play_media_selected(cx),
             ContextAction::AddToZip => {
                 self.add_selection_to_archive(dfe_vfs::ArchiveFormat::Zip, cx)
             }
@@ -217,6 +218,7 @@ impl ExplorerApp {
             ContextAction::CopyPath => self.copy_path(target, cx),
             ContextAction::Reveal => self.reveal_in_new_tab(target, cx),
             ContextAction::Extract => self.extract_target(target, cx),
+            ContextAction::PlayMedia => self.open_media_file(target, cx),
             ContextAction::AddToShelf => self.shelf_add_path(&target, cx),
             ContextAction::SendToDevice => self.open_nearby_send(vec![target], cx),
             ContextAction::AddToZip
@@ -520,7 +522,17 @@ impl ExplorerApp {
                     ContextAction::QuickLook,
                     Some("space"),
                     cx,
-                ))
+                ));
+            if self.can_play_selected_media() {
+                panel = panel.child(self.context_item(
+                    "Play in Media Engine",
+                    icons::VIDEO,
+                    ContextAction::PlayMedia,
+                    None,
+                    cx,
+                ));
+            }
+            panel = panel
                 .child(self.context_item(
                     "Add to Shelf",
                     icons::ARCHIVE,
@@ -766,7 +778,7 @@ impl ExplorerApp {
     }
 }
 
-fn open_with(path: &str) {
+pub(crate) fn open_with(path: &str) {
     #[cfg(windows)]
     {
         let _ = std::process::Command::new("rundll32")

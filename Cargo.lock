@@ -1835,8 +1835,10 @@ dependencies = [
  "gpui-ce",
  "gpui_ce_platform",
  "image",
+ "raw-window-handle",
  "trash",
  "ttf-parser",
+ "windows 0.101.0",
 ]
 
 [[package]]

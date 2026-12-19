@@ -307,6 +307,137 @@ impl ExplorerApp {
                             .unwrap_or_else(|| entry.path.clone()),
                     )),
             )
+            .when(entry.kind != EntryKind::Directory, |panel| {
+                let extension = entry
+                    .extension
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                let media = dfe_vfs::is_media_extension(&extension);
+                let builtin = self.settings.uses_builtin_media_player(&extension);
+                let explicit = self.settings.open_with_choice(&extension).map(str::to_string);
+                let open_path_for_dialog = entry.path.clone();
+                panel.child(
+                    div()
+                        .mt_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(group_label("OPENS WITH"))
+                        .when(media, |section| {
+                            section
+                                .child(
+                                    div()
+                                        .id("details-open-kestrel")
+                                        .h(px(28.))
+                                        .px_2()
+                                        .rounded(px(theme::RADIUS_SM))
+                                        .border_1()
+                                        .border_color(rgba(if builtin {
+                                            theme::ACCENT
+                                        } else {
+                                            theme::BORDER
+                                        }))
+                                        .when(builtin, |row| row.bg(rgba(theme::ACCENT_WASH)))
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .cursor_pointer()
+                                        .text_size(px(theme::FONT_META))
+                                        .text_color(rgb(if builtin {
+                                            theme::ACCENT_SOFT
+                                        } else {
+                                            theme::TEXT_SOFT
+                                        }))
+                                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                            let ext = this
+                                                .selected_entry()
+                                                .and_then(|entry| entry.extension.clone())
+                                                .unwrap_or_default();
+                                            this.settings.set_open_with(&ext, Some("kestrel"));
+                                            dfe_vfs::settings::save(&this.settings);
+                                            cx.notify();
+                                        }))
+                                        .child(icons::icon(
+                                            icons::VIDEO,
+                                            13.,
+                                            if builtin { theme::ACCENT } else { theme::MUTED },
+                                        ))
+                                        .child("Kestrel Media Engine")
+                                        .child(div().flex_1())
+                                        .when(builtin, |row| {
+                                            row.child(icons::icon(icons::CHECK, 12., theme::ACCENT))
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .id("details-open-system")
+                                        .h(px(28.))
+                                        .px_2()
+                                        .rounded(px(theme::RADIUS_SM))
+                                        .border_1()
+                                        .border_color(rgba(if explicit.as_deref() == Some("system") {
+                                            theme::ACCENT
+                                        } else {
+                                            theme::BORDER
+                                        }))
+                                        .when(explicit.as_deref() == Some("system"), |row| {
+                                            row.bg(rgba(theme::ACCENT_WASH))
+                                        })
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .cursor_pointer()
+                                        .text_size(px(theme::FONT_META))
+                                        .text_color(rgb(if explicit.as_deref() == Some("system") {
+                                            theme::ACCENT_SOFT
+                                        } else {
+                                            theme::TEXT_SOFT
+                                        }))
+                                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                            let ext = this
+                                                .selected_entry()
+                                                .and_then(|entry| entry.extension.clone())
+                                                .unwrap_or_default();
+                                            this.settings.set_open_with(&ext, Some("system"));
+                                            dfe_vfs::settings::save(&this.settings);
+                                            cx.notify();
+                                        }))
+                                        .child(icons::icon(icons::APP_WINDOW, 13., theme::MUTED))
+                                        .child("Windows default")
+                                        .child(div().flex_1())
+                                        .when(explicit.as_deref() == Some("system"), |row| {
+                                            row.child(icons::icon(icons::CHECK, 12., theme::ACCENT))
+                                        }),
+                                )
+                        })
+                        .child(
+                            div()
+                                .id("details-open-with")
+                                .h(px(28.))
+                                .px_2()
+                                .rounded(px(theme::RADIUS_SM))
+                                .border_1()
+                                .border_color(rgba(theme::BORDER))
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .cursor_pointer()
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .hover(|style| style.bg(rgba(theme::HOVER)))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    super::context_menu::open_with(&open_path_for_dialog);
+                                    this.notice = Some("Choose an app in the Windows dialog".to_string());
+                                    cx.notify();
+                                }))
+                                .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::MUTED))
+                                .child("Choose another app…"),
+                        ),
+                )
+            })
     }
 }
 

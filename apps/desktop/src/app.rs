@@ -27,6 +27,7 @@ use crate::state::{
 use crate::{theme, ui};
 
 mod components;
+mod media_engine;
 
 #[derive(Clone)]
 enum PaletteCommand {
@@ -111,6 +112,7 @@ pub(crate) enum AppPage {
     Explorer,
     Dashboard,
     DiskAnalyzer,
+    Media,
     Storage,
     JunkCleaner,
     Uninstaller,
@@ -123,6 +125,7 @@ impl AppPage {
             AppPage::Explorer => "explorer",
             AppPage::Dashboard => "dashboard",
             AppPage::DiskAnalyzer => "disk-analyzer",
+            AppPage::Media => "media",
             AppPage::Storage => "storage",
             AppPage::JunkCleaner => "junk-cleaner",
             AppPage::Uninstaller => "uninstaller",
@@ -135,6 +138,7 @@ impl AppPage {
             "explorer" => AppPage::Explorer,
             "dashboard" => AppPage::Dashboard,
             "disk-analyzer" => AppPage::DiskAnalyzer,
+            "media" => AppPage::Media,
             "storage" => AppPage::Storage,
             "junk-cleaner" => AppPage::JunkCleaner,
             "uninstaller" => AppPage::Uninstaller,
@@ -149,6 +153,7 @@ impl AppPage {
             AppPage::Explorer => "Explorer",
             AppPage::Dashboard => "Dashboard",
             AppPage::DiskAnalyzer => "Disk Analyzer",
+            AppPage::Media => "Media Engine",
             AppPage::Storage => "Storage",
             AppPage::JunkCleaner => "Junk Cleaner",
             AppPage::Uninstaller => "Uninstaller",
@@ -282,6 +287,7 @@ enum ContextAction {
     CopyPath,
     Reveal,
     Extract,
+    PlayMedia,
     AddToZip,
     AddTo7z,
     AddToTarZst,
@@ -403,6 +409,14 @@ pub struct ExplorerApp {
     transfer_ticker: Option<Task<()>>,
     extract_task: Option<Task<()>>,
     archive_task: Option<Task<()>>,
+    /// The Media Engine player state, while a file is loaded.
+    media: Option<components::media::MediaPlayerUi>,
+    media_generation: u64,
+    media_tick: Option<Task<()>>,
+    media_task: Option<Task<()>>,
+    /// A file handed to the app with `--play`, opened after the first render
+    /// remembers the native window handle.
+    pending_media_open: Option<String>,
     quick_look: Option<QuickLook>,
     quick_look_task: Option<Task<()>>,
     quick_look_token: u64,
@@ -594,6 +608,12 @@ impl ExplorerApp {
             .cloned()
             .map(|target| launch_target(&target))
             .filter(|_| !start_given);
+        let media_target = args
+            .iter()
+            .position(|arg| arg == "--play")
+            .and_then(|index| args.get(index + 1))
+            .cloned()
+            .filter(|_| !start_given);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let settings = dfe_vfs::settings::load();
@@ -648,6 +668,11 @@ impl ExplorerApp {
             transfer_ticker: None,
             extract_task: None,
             archive_task: None,
+            media: None,
+            media_generation: 0,
+            media_tick: None,
+            media_task: None,
+            pending_media_open: media_target,
             quick_look: None,
             quick_look_task: None,
             quick_look_token: 0,
@@ -1619,6 +1644,18 @@ impl ExplorerApp {
         if entry.kind == EntryKind::Directory || dfe_vfs::is_archive_file(&entry.path) {
             self.navigate(entry.path, cx);
         } else {
+            let extension = entry
+                .extension
+                .as_deref()
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if dfe_vfs::is_media_extension(&extension)
+                && self.settings.uses_builtin_media_player(&extension)
+            {
+                self.open_media_file(entry.path, cx);
+                cx.notify();
+                return;
+            }
             match dfe_vfs::archive::materialize(&entry.path) {
                 Ok(target) => open_path(&target.to_string_lossy()),
                 Err(error) => self.notice = Some(format!("Could not open the file: {error}")),
@@ -2704,9 +2741,17 @@ impl Render for ExplorerApp {
             self.refresh_side_preview(cx);
             self.check_remote_question(cx);
         }
+        components::media::remember_window(window);
+        if let Some(path) = self.pending_media_open.take() {
+            self.open_media_file(path, cx);
+        }
+        if self.page != AppPage::Media {
+            media_engine::hide_video();
+        }
         let canvas: AnyElement = match self.page {
             AppPage::Explorer => self.explorer_workspace(cx).into_any_element(),
             AppPage::DiskAnalyzer => self.disk_analyzer_view(cx).into_any_element(),
+            AppPage::Media => self.media_view(window, cx),
             AppPage::Dashboard => self.dashboard_view(cx).into_any_element(),
             AppPage::Storage => self.storage_view(cx).into_any_element(),
             AppPage::JunkCleaner => self.junk_cleaner_view(cx).into_any_element(),

@@ -35,6 +35,7 @@ mod tags;
 pub(crate) mod remote;
 pub(crate) mod nearby;
 pub(crate) mod convert;
+pub(crate) mod media;
 pub(crate) mod organizer;
 pub(crate) mod quick_search;
 pub(crate) mod bulk_rename;

@@ -3,6 +3,7 @@
 use gpui::{Context, KeyDownEvent, Window};
 
 use crate::app::{AppChip, AppPage, ExplorerApp};
+use crate::app::media_engine;
 
 impl ExplorerApp {
     pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -252,6 +253,32 @@ impl ExplorerApp {
                 } else {
                     self.set_page(AppPage::Explorer, cx);
                 }
+            }
+            return;
+        }
+
+        if self.page == AppPage::Media {
+            match key {
+                "space" | "enter" => self.media_toggle_play(cx),
+                "left" => self.media_seek_by(-self.settings.player.wheel_step(), cx),
+                "right" => self.media_seek_by(self.settings.player.wheel_step(), cx),
+                "up" => {
+                    self.settings.player.volume =
+                        (self.settings.player.volume + 0.1).clamp(0.0, 1.0);
+                    media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
+                    dfe_vfs::settings::save(&self.settings);
+                    cx.notify();
+                }
+                "down" => {
+                    self.settings.player.volume =
+                        (self.settings.player.volume - 0.1).clamp(0.0, 1.0);
+                    media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
+                    dfe_vfs::settings::save(&self.settings);
+                    cx.notify();
+                }
+                "p" => self.media_enter_pip(cx),
+                "escape" => self.set_page(AppPage::Explorer, cx),
+                _ => {}
             }
             return;
         }

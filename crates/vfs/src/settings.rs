@@ -252,6 +252,13 @@ impl Settings {
         }
     }
 
+    /// The stored open choice for an extension (`kestrel`, `system` or a
+    /// program path), when the user picked one.
+    pub fn open_with_choice(&self, extension: &str) -> Option<&str> {
+        let ext = extension.trim_start_matches('.').to_ascii_lowercase();
+        self.open_with.get(&ext).map(String::as_str)
+    }
+
     /// Set (or clear with `None`) the open choice for one extension.
     pub fn set_open_with(&mut self, extension: &str, choice: Option<&str>) {
         let ext = extension.trim_start_matches('.').to_ascii_lowercase();

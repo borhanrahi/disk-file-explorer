@@ -20,6 +20,7 @@ impl ExplorerApp {
         let explorer_active = self.page == AppPage::Explorer;
         let dashboard_active = self.page == AppPage::Dashboard;
         let settings_active = self.page == AppPage::Settings;
+        let media_active = self.page == AppPage::Media;
         let app_count = self.apps.len();
         div()
             .flex()
@@ -74,7 +75,7 @@ impl ExplorerApp {
                 4,
                 "Media Engine",
                 icons::VIDEO,
-                false,
+                media_active,
                 None,
                 NavAction::Media,
                 cx,
@@ -138,7 +139,7 @@ impl ExplorerApp {
                 NavAction::Disk => this.open_disk_analyzer_from_sidebar(cx),
                 NavAction::Storage => this.open_storage(cx),
                 NavAction::JunkCleaner => this.open_junk_cleaner(cx),
-                NavAction::Media => this.open_quick_look(cx),
+                NavAction::Media => this.open_media_page(cx),
                 NavAction::Uninstaller => this.open_uninstaller(cx),
                 NavAction::Settings => this.open_settings(cx),
             }))

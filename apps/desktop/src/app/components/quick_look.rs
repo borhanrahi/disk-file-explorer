@@ -520,7 +520,7 @@ fn pdf_label(body: &QuickLookBody) -> Option<String> {
     }
 }
 
-fn preview_render_image(image: dfe_vfs::PreviewImage) -> Result<Arc<RenderImage>, String> {
+pub(crate) fn preview_render_image(image: dfe_vfs::PreviewImage) -> Result<Arc<RenderImage>, String> {
     let buffer = image::RgbaImage::from_raw(image.width, image.height, image.rgba)
         .ok_or_else(|| "Preview image is damaged".to_string())?;
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))

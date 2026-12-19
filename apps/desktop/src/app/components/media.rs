@@ -1,0 +1,1392 @@
+//! The Media Engine page: playback, waveform scrubber, subtitles, PiP,
+//! playlist and the player's own settings. Playback is Windows Media
+//! Foundation (MFPlay, hardware decoding when available) in a child window
+//! drawn over the video area; everything else is GPUI.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
+    RenderImage, Stateful, Styled, Window, div, img, prelude::*, px, rgb, rgba,
+};
+
+use crate::app::media_engine::{self, MediaEvent, PlaybackState, VideoRect};
+use crate::app::ExplorerApp;
+use crate::icons;
+use crate::theme;
+
+const WAVE_BARS: usize = 120;
+static SEEK_BOUNDS: Mutex<(f32, f32, f32, f32)> = Mutex::new((0., 0., 0., 0.));
+
+/// State of the media page while a file is loaded or playing.
+pub(crate) struct MediaPlayerUi {
+    pub path: String,
+    pub name: String,
+    pub is_video: bool,
+    pub cover: Option<Arc<RenderImage>>,
+    pub waveform: Option<Arc<Vec<f32>>>,
+    pub subtitles: Vec<dfe_vfs::SubtitleCue>,
+    pub subtitle_name: Option<String>,
+    pub settings_open: bool,
+    pub playlist: Vec<String>,
+    pub playlist_index: usize,
+    pub error: Option<String>,
+    pub state: PlaybackState,
+}
+
+#[cfg(windows)]
+pub(crate) fn window_hwnd(window: &Window) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::Win32(win32) => Some(win32.hwnd.get()),
+        _ => None,
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn window_hwnd(_window: &Window) -> Option<isize> {
+    None
+}
+
+pub(crate) fn remember_window(window: &Window) {
+    if let Some(hwnd) = window_hwnd(window) {
+        media_engine::remember_parent(hwnd);
+    }
+}
+
+fn format_clock(seconds: f64) -> String {
+    let seconds = seconds.max(0.0);
+    let total = seconds as u64;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    let secs = total % 60;
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{secs:02}")
+    } else {
+        format!("{minutes}:{secs:02}")
+    }
+}
+
+fn media_playlist(path: &Path) -> Vec<String> {
+    let Some(parent) = path.parent() else {
+        return vec![path.to_string_lossy().to_string()];
+    };
+    let mut items: Vec<PathBuf> = std::fs::read_dir(parent)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|candidate| {
+                    candidate.is_file()
+                        && candidate
+                            .extension()
+                            .and_then(|ext| ext.to_str())
+                            .is_some_and(dfe_vfs::is_media_extension)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    items.sort_by_key(|item| {
+        item.file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    });
+    let own = path.to_string_lossy().to_string();
+    let mut names: Vec<String> = items
+        .iter()
+        .map(|item| item.to_string_lossy().to_string())
+        .collect();
+    if !names.iter().any(|item| item.eq_ignore_ascii_case(&own)) {
+        names.push(own);
+    }
+    names
+}
+
+impl ExplorerApp {
+    /// Sidebar "Media Engine": show the player page without interrupting playback.
+    pub(crate) fn open_media_page(&mut self, cx: &mut Context<Self>) {
+        if self.page != crate::app::AppPage::Media {
+            self.set_page(crate::app::AppPage::Media, cx);
+        }
+        if self.media.is_some() {
+            self.start_media_tick(cx);
+        }
+        cx.notify();
+    }
+
+    /// Open a media file in the built-in player (double-click or Play action).
+    pub(crate) fn open_media_file(&mut self, path: String, cx: &mut Context<Self>) {
+        let disk_path: PathBuf = if dfe_vfs::is_inside_archive(&path) {
+            match dfe_vfs::archive::materialize(&path) {
+                Ok(path) => path,
+                Err(error) => {
+                    self.notice = Some(format!("Could not read the file: {error}"));
+                    cx.notify();
+                    return;
+                }
+            }
+        } else if dfe_vfs::is_remote_path(&path) {
+            match dfe_vfs::materialize_remote(&path) {
+                Ok(path) => path,
+                Err(error) => {
+                    self.notice = Some(format!("Could not fetch the file: {error}"));
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            PathBuf::from(&path)
+        };
+        let extension = disk_path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !dfe_vfs::is_media_extension(&extension) {
+            self.notice = Some("Not an audio or video file".to_string());
+            cx.notify();
+            return;
+        }
+        self.save_media_position();
+        let is_video = dfe_vfs::is_video_extension(&extension);
+        let playlist = media_playlist(&disk_path);
+        let playlist_index = playlist
+            .iter()
+            .position(|item| item.eq_ignore_ascii_case(&disk_path.to_string_lossy()))
+            .unwrap_or(0);
+        let subtitle_path = dfe_vfs::find_sidecar(&disk_path);
+        let subtitles = subtitle_path
+            .as_deref()
+            .map(dfe_vfs::load_subtitles)
+            .unwrap_or_default();
+        let subtitle_name = subtitle_path
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().to_string());
+        if !is_video {
+            media_engine::hide_video();
+        }
+        let settings = &self.settings.player;
+        let start_at = if settings.remember_position {
+            self.settings
+                .media_position(&disk_path.to_string_lossy())
+                .filter(|seconds| *seconds > 3.0)
+        } else {
+            None
+        };
+        let volume = settings.volume;
+        let muted = settings.muted;
+        let settings_open = self
+            .media
+            .as_ref()
+            .is_some_and(|media| media.settings_open);
+        let autoplay = self.settings.player.autoplay;
+        let result = media_engine::play(&disk_path, start_at, volume, muted);
+        let (mut state, error) = match result {
+            Ok(()) => (media_engine::state().unwrap_or_default(), None),
+            Err(error) => (PlaybackState::default(), Some(error)),
+        };
+        if error.is_none() && !autoplay {
+            media_engine::set_playing(false);
+            state.playing = false;
+        }
+        self.media = Some(MediaPlayerUi {
+            path: disk_path.to_string_lossy().to_string(),
+            name: disk_path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| disk_path.to_string_lossy().to_string()),
+            is_video,
+            cover: None,
+            waveform: None,
+            subtitles,
+            subtitle_name,
+            settings_open,
+            playlist,
+            playlist_index,
+            error,
+            state,
+        });
+        self.settings.remember_media(&self.media.as_ref().unwrap().path);
+        dfe_vfs::settings::save(&self.settings);
+        if self.page != crate::app::AppPage::Media {
+            self.set_page(crate::app::AppPage::Media, cx);
+        }
+        self.start_media_tick(cx);
+        self.start_media_metadata(&disk_path, is_video, cx);
+        cx.notify();
+    }
+
+    /// True when the selected row is an audio or video file.
+    pub(crate) fn can_play_selected_media(&self) -> bool {
+        self.selected_entry().is_some_and(|entry| {
+            entry
+                .extension
+                .as_deref()
+                .is_some_and(dfe_vfs::is_media_extension)
+        })
+    }
+
+    /// Context menu / keyboard: play the selected row in the Media Engine.
+    pub(crate) fn play_media_selected(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.selected_entry().cloned() else {
+            self.notice = Some("Select an audio or video file to play".to_string());
+            cx.notify();
+            return;
+        };
+        let extension = entry
+            .extension
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if !dfe_vfs::is_media_extension(&extension) {
+            self.notice = Some("Not an audio or video file".to_string());
+            cx.notify();
+            return;
+        }
+        self.open_media_file(entry.path, cx);
+    }
+
+    fn start_media_metadata(&mut self, path: &Path, is_video: bool, cx: &mut Context<Self>) {
+        let path = path.to_path_buf();
+        let generation = self.media_generation;
+        let want_waveform = self.settings.player.show_waveform;
+        let want_cover = !is_video;
+        self.media_task = Some(cx.spawn(async move |this, cx| {
+            let (waveform, cover) = cx
+                .background_spawn(async move {
+                    let waveform = if want_waveform {
+                        dfe_vfs::waveform(&path, WAVE_BARS)
+                    } else {
+                        None
+                    };
+                    let cover = if want_cover {
+                        dfe_vfs::shell_thumbnail(&path).ok()
+                    } else {
+                        None
+                    };
+                    (waveform, cover)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.media_generation != generation {
+                    return;
+                }
+                let Some(media) = this.media.as_mut() else {
+                    return;
+                };
+                if let Some(peaks) = waveform {
+                    media.waveform = Some(Arc::new(peaks));
+                }
+                if let Some(cover) = cover {
+                    if let Ok(image) = super::quick_look::preview_render_image(cover) {
+                        media.cover = Some(image);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn start_media_tick(&mut self, cx: &mut Context<Self>) {
+        self.media_generation += 1;
+        let generation = self.media_generation;
+        self.media_tick = Some(cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+            let alive = this.update(cx, |this, cx| {
+                if this.media_generation != generation {
+                    return false;
+                }
+                let step = this.settings.player.wheel_step();
+                let loop_file = this.settings.player.loop_file;
+                let mut changed = false;
+                for event in media_engine::take_events() {
+                    match event {
+                        MediaEvent::TogglePlay => this.media_toggle_play(cx),
+                        MediaEvent::WheelBack => {
+                            media_engine::seek_by(-step);
+                            changed = true;
+                        }
+                        MediaEvent::WheelForward => {
+                            media_engine::seek_by(step);
+                            changed = true;
+                        }
+                        MediaEvent::PipRestore => {
+                            media_engine::exit_pip();
+                            changed = true;
+                        }
+                    }
+                }
+                let new_state = media_engine::state();
+                let Some(media) = this.media.as_mut() else {
+                    return false;
+                };
+                if let Some(state) = new_state {
+                    if state.ended && media.state.playing {
+                        if loop_file {
+                            media_engine::seek(0.0);
+                            media_engine::set_playing(true);
+                        } else {
+                            media_engine::set_playing(false);
+                            this.settings
+                                .set_media_position(&media.path, None);
+                            dfe_vfs::settings::save(&this.settings);
+                        }
+                        changed = true;
+                    }
+                    let moved = (state.position - media.state.position).abs() > 0.04;
+                    let switched = state.playing != media.state.playing
+                        || state.pip != media.state.pip
+                        || state.ended != media.state.ended
+                        || (state.duration - media.state.duration).abs() > 0.5;
+                    media.state = state;
+                    if moved || switched {
+                        changed = true;
+                    }
+                }
+                if changed {
+                    cx.notify();
+                }
+                true
+            });
+            if !alive.unwrap_or(false) {
+                break;
+            }
+        }));
+    }
+
+    fn save_media_position(&mut self) {
+        if !self.settings.player.remember_position {
+            return;
+        }
+        let Some(media) = self.media.as_ref() else {
+            return;
+        };
+        let position = media.state.position;
+        let duration = media.state.duration;
+        let path = media.path.clone();
+        if duration > 30.0 && position > 3.0 && position < duration - 3.0 {
+            self.settings.set_media_position(&path, Some(position));
+        } else {
+            self.settings.set_media_position(&path, None);
+        }
+    }
+
+    pub(crate) fn media_toggle_play(&mut self, cx: &mut Context<Self>) {
+        let Some(media) = self.media.as_ref() else {
+            return;
+        };
+        if media.state.ended {
+            media_engine::seek(0.0);
+            media_engine::set_playing(true);
+        } else {
+            media_engine::toggle();
+        }
+        if let Some(state) = media_engine::state() {
+            if let Some(media) = self.media.as_mut() {
+                media.state = state;
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn media_seek_by(&mut self, delta: f64, cx: &mut Context<Self>) {
+        if self.media.is_none() {
+            return;
+        }
+        media_engine::seek_by(delta);
+        if let Some(state) = media_engine::state() {
+            if let Some(media) = self.media.as_mut() {
+                media.state = state;
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn media_stop(&mut self, cx: &mut Context<Self>) {
+        self.save_media_position();
+        dfe_vfs::settings::save(&self.settings);
+        self.media_generation += 1;
+        self.media_tick = None;
+        self.media = None;
+        media_engine::stop();
+        cx.notify();
+    }
+
+    pub(crate) fn media_play_index(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(path) = self
+            .media
+            .as_ref()
+            .and_then(|media| media.playlist.get(index).cloned())
+        else {
+            return;
+        };
+        self.open_media_file(path, cx);
+    }
+
+    pub(crate) fn media_step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let Some(media) = self.media.as_ref() else {
+            return;
+        };
+        if media.playlist.is_empty() {
+            return;
+        }
+        let count = media.playlist.len();
+        let index = if forward {
+            (media.playlist_index + 1) % count
+        } else {
+            (media.playlist_index + count - 1) % count
+        };
+        self.media_play_index(index, cx);
+    }
+
+    pub(crate) fn media_enter_pip(&mut self, cx: &mut Context<Self>) {
+        if self.media.as_ref().is_some_and(|media| media.is_video) {
+            media_engine::enter_pip(self.settings.player.pip_on_top);
+            cx.notify();
+        }
+    }
+
+    fn change_player_setting(&mut self, _cx: &mut Context<Self>, change: impl FnOnce(&mut dfe_vfs::settings::PlayerSettings)) {
+        change(&mut self.settings.player);
+        dfe_vfs::settings::save(&self.settings);
+        media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
+    }
+
+    pub(crate) fn media_view(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        remember_window(window);
+        let pip = media_engine::is_pip();
+        let settings_open = self.media.as_ref().is_some_and(|media| media.settings_open);
+        let header = self.media_header(cx);
+        let body: AnyElement = if settings_open {
+            self.media_settings_panel(cx)
+        } else if self.media.is_none() {
+            self.media_empty_state(cx)
+        } else {
+            self.media_body(pip, cx)
+        };
+        div()
+            .id("media-page")
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(div().flex_1().min_h_0().flex().flex_row().child(body))
+            .into_any_element()
+    }
+
+    fn media_header(&mut self, cx: &mut Context<Self>) -> Div {
+        let title = self
+            .media
+            .as_ref()
+            .map(|media| media.name.clone())
+            .unwrap_or_else(|| "Media Engine".to_string());
+        let state_label = match self.media.as_ref().map(|media| media.state) {
+            Some(state) if state.pip => "Picture in picture",
+            Some(state) if state.playing => "Playing",
+            Some(_) => "Paused",
+            None => "Ready",
+        };
+        div()
+            .h(px(58.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .border_b_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .child(icons::icon(icons::CLAPPERBOARD, 20., theme::ACCENT))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .min_w_0()
+                    .flex_1()
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_LABEL))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .truncate()
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!("Media Engine · {state_label}")),
+                    ),
+            )
+            .when(self.media.is_some(), |header| {
+                let settings_open = self
+                    .media
+                    .as_ref()
+                    .is_some_and(|media| media.settings_open);
+                header
+                    .child(
+                        ui_pill("media-settings-toggle", "Settings", icons::LIST)
+                            .when(settings_open, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                if let Some(media) = this.media.as_mut() {
+                                    media.settings_open = !media.settings_open;
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        ui_pill("media-pip", "PiP", icons::PANEL_RIGHT).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.media_enter_pip(cx)),
+                        ),
+                    )
+                    .child(
+                        ui_pill("media-stop", "Stop", icons::X).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.media_stop(cx)),
+                        ),
+                    )
+            })
+    }
+
+    fn media_empty_state(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let recent = self.settings.recent_media.clone();
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_3()
+            .p_8()
+            .child(
+                div()
+                    .size(px(72.))
+                    .rounded(px(theme::RADIUS_XL))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(rgba(theme::ACCENT_WASH))
+                    .child(icons::icon(icons::CLAPPERBOARD, 34., theme::ACCENT)),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_TITLE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::TEXT))
+                    .child("Media Engine"),
+            )
+            .child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Double-click any audio or video file in Explorer to play it here. Scroll up rewinds, scroll down forwards."),
+            );
+        if !recent.is_empty() {
+            let mut list = div().flex().flex_col().gap_1().w(px(460.)).pt_4();
+            list = list.child(
+                div()
+                    .text_size(px(theme::FONT_LABEL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::MUTED))
+                    .pb_1()
+                    .child("Recently played"),
+            );
+            for path in recent.into_iter().take(8) {
+                let name = Path::new(&path)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| path.clone());
+                let open = path.clone();
+                list = list.child(
+                    div()
+                        .id(gpui::ElementId::Name(format!("media-recent-{path}").into()))
+                        .h(px(30.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.open_media_file(open.clone(), cx);
+                        }))
+                        .child(icons::icon(icons::MUSIC, 13., theme::MUTED))
+                        .child(div().flex_1().min_w_0().truncate().child(name)),
+                );
+            }
+            column = column.child(list);
+        }
+        div().flex_1().min_h_0().flex().child(column).into_any_element()
+    }
+
+    fn media_body(&mut self, pip: bool, cx: &mut Context<Self>) -> AnyElement {
+        let Some(media) = self.media.as_ref() else {
+            return div().into_any_element();
+        };
+        let is_video = media.is_video;
+        let error = media.error.clone();
+        let state = media.state;
+        let waveform = media.waveform.clone();
+        let cover = media.cover.clone();
+        let subtitles = media.subtitles.clone();
+        let subtitle_name = media.subtitle_name.clone();
+        let path = media.path.clone();
+        let name = media.name.clone();
+        let playlist = media.playlist.clone();
+        let playlist_index = media.playlist_index;
+        let show_waveform = self.settings.player.show_waveform;
+        let subtitles_on = self.settings.player.subtitles;
+        let subtitle_size = self.settings.player.subtitle_size;
+        let subtitle_delay = self.settings.player.subtitle_delay_ms;
+        let volume = self.settings.player.volume;
+        let muted = self.settings.player.muted;
+        let duration = state.duration.max(0.0);
+        let position = state.position.clamp(0.0, duration.max(state.position));
+        let fraction = if duration > 0.0 {
+            (position / duration).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
+        let effective_ms = (position * 1000.0) as i64 - i64::from(subtitle_delay);
+        let subtitle_line = if subtitles_on && effective_ms >= 0 {
+            dfe_vfs::cue_at(&subtitles, effective_ms as u64).map(|text| text.to_string())
+        } else {
+            None
+        };
+
+        let mut column = div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .p_4()
+            .gap_3();
+        if let Some(error) = error {
+            column = column.child(
+                div()
+                    .rounded(px(theme::RADIUS_MD))
+                    .border_1()
+                    .border_color(rgba(theme::ROSE))
+                    .bg(rgba(0x1e1f260d))
+                    .px_3()
+                    .py_2()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::ROSE))
+                    .child(format!("Playback error: {error}")),
+            );
+        }
+
+        if is_video && !pip {
+            let area = div()
+                .id("media-video-area")
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .rounded(px(theme::RADIUS_MD))
+                .overflow_hidden()
+                .bg(rgb(0x101116))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .on_prepaint(move |payload, window, _cx| {
+                    remember_window(window);
+                    let scale = window.scale_factor();
+                    let bounds = payload.bounds;
+                    let rect = VideoRect {
+                        x: (f32::from(bounds.origin.x) * scale).round() as i32,
+                        y: (f32::from(bounds.origin.y) * scale).round() as i32,
+                        width: (f32::from(bounds.size.width) * scale).round() as i32,
+                        height: (f32::from(bounds.size.height) * scale).round() as i32,
+                    };
+                    media_engine::set_video_rect(rect, true);
+                });
+            column = column.child(area);
+            if let Some(line) = subtitle_line {
+                column = column.child(
+                    div()
+                        .flex_none()
+                        .min_h(px(subtitle_size as f32 * 1.6))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .px_4()
+                        .text_size(px(subtitle_size as f32))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(theme::TEXT))
+                        .whitespace_normal()
+                        .child(line),
+                );
+            } else if let Some(name) = subtitle_name {
+                column = column.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(format!("Subtitles: {name}")),
+                );
+            }
+        } else if is_video && pip {
+            column = column.child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .rounded(px(theme::RADIUS_MD))
+                    .bg(rgb(0x101116))
+                    .child(icons::icon(icons::VIDEO, 42., theme::ACCENT_SOFT))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TITLE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::TEXT))
+                            .child("Playing in picture-in-picture"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::MUTED))
+                            .child("Double-click the small window to bring the video back."),
+                    )
+                    .child(
+                        ui_pill("media-pip-return", "Return to window", icons::EXTERNAL_LINK)
+                            .on_click(cx.listener(|_this, _: &ClickEvent, _, cx| {
+                                media_engine::exit_pip();
+                                cx.notify();
+                            })),
+                    ),
+            );
+        } else {
+            // Audio: cover art card with the file name and waveform.
+            let mut card = div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .rounded(px(theme::RADIUS_LG))
+                .bg(rgba(theme::BORDER_SOFT))
+                .border_1()
+                .border_color(rgba(theme::BORDER));
+            match cover {
+                Some(image) => {
+                    card = card.child(
+                        img(image)
+                            .w(px(220.))
+                            .h(px(220.))
+                            .rounded(px(theme::RADIUS_LG)),
+                    );
+                }
+                None => {
+                    card = card.child(
+                        div()
+                            .size(px(150.))
+                            .rounded(px(theme::RADIUS_XL))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(rgba(theme::ACCENT_WASH))
+                            .child(icons::icon(icons::MUSIC, 64., theme::ACCENT)),
+                    );
+                }
+            }
+            card = card
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_TITLE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(name.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .child(path.clone()),
+                );
+            if let Some(line) = subtitle_line {
+                card = card.child(
+                    div()
+                        .px_6()
+                        .text_size(px(subtitle_size as f32))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .whitespace_normal()
+                        .child(line),
+                );
+            }
+            column = column.child(card);
+        }
+
+        // --- waveform / seek bar -------------------------------------------
+        let mut bars = div()
+            .id("media-seek")
+            .relative()
+            .flex_none()
+            .h(px(46.))
+            .w_full()
+            .flex()
+            .items_end()
+            .gap(px(1.))
+            .cursor_pointer()
+            .on_prepaint(move |payload, _window, _cx| {
+                let bounds = payload.bounds;
+                if let Ok(mut guard) = SEEK_BOUNDS.lock() {
+                    *guard = (
+                        f32::from(bounds.origin.x),
+                        f32::from(bounds.size.width),
+                        f32::from(bounds.origin.y),
+                        f32::from(bounds.size.height),
+                    );
+                }
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    let (left, width, _, _) = SEEK_BOUNDS
+                        .lock()
+                        .map(|guard| *guard)
+                        .unwrap_or((0., 0., 0., 0.));
+                    if width <= 1.0 {
+                        return;
+                    }
+                    let current_duration = this
+                        .media
+                        .as_ref()
+                        .map(|media| media.state.duration)
+                        .unwrap_or(0.0);
+                    if current_duration <= 0.0 {
+                        return;
+                    }
+                    let relative =
+                        ((f32::from(event.position.x) - left) / width).clamp(0.0, 1.0);
+                    media_engine::seek(f64::from(relative) * current_duration);
+                    if let Some(state) = media_engine::state() {
+                        if let Some(media) = this.media.as_mut() {
+                            media.state = state;
+                        }
+                    }
+                    cx.notify();
+                }),
+            );
+        if let Some(peaks) = waveform.as_ref().filter(|_| show_waveform) {
+            let played_bars = (fraction * WAVE_BARS as f32).round() as usize;
+            for (index, peak) in peaks.iter().enumerate() {
+                let height = (peak.clamp(0.0, 1.0) * 38.0).max(2.0);
+                bars = bars.child(
+                    div()
+                        .flex_1()
+                        .h(px(height))
+                        .rounded(px(1.))
+                        .bg(rgb(if index <= played_bars {
+                            theme::ACCENT
+                        } else {
+                            theme::SLATE
+                        }))
+                        .when(index > played_bars, |bar| bar.opacity(0.35)),
+                );
+            }
+        } else {
+            let track = div()
+                .relative()
+                .flex_1()
+                .h(px(6.))
+                .rounded_full()
+                .bg(rgba(theme::BORDER))
+                .child(
+                    div()
+                        .h_full()
+                        .w(px(fraction * 600.))
+                        .max_w_full()
+                        .rounded_full()
+                        .bg(rgb(theme::ACCENT)),
+                );
+            bars = bars.child(track);
+        }
+        column = column.child(bars);
+
+        // --- transport row --------------------------------------------------
+        let transport = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(ui_pill("media-prev", "⏮", icons::ARROW_LEFT).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| this.media_step(false, cx)),
+            ))
+            .child(
+                ui_pill("media-back", &format!("-{}s", format_step(step_of(&self.settings.player))), icons::ROTATE_CW).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.media_seek_by(-step_of(&this.settings.player), cx)
+                    }),
+                ),
+            )
+            .child(
+                ui_pill(
+                    "media-play",
+                    if state.playing { "Pause" } else { "Play" },
+                    icons::VIDEO,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.media_toggle_play(cx))),
+            )
+            .child(
+                ui_pill("media-forward", &format!("+{}s", format_step(step_of(&self.settings.player))), icons::ROTATE_CW).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.media_seek_by(step_of(&this.settings.player), cx)
+                    }),
+                ),
+            )
+            .child(ui_pill("media-next", "⏭", icons::ARROW_RIGHT).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| this.media_step(true, cx)),
+            ))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::TEXT_SOFT))
+                    .child(format!(
+                        "{} / {}",
+                        format_clock(position),
+                        format_clock(duration)
+                    )),
+            )
+            .child(div().flex_1())
+            .child(
+                ui_pill("media-vol-down", "−", icons::MUSIC).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.change_player_setting(cx, |settings| {
+                            settings.volume = (settings.volume - 0.1).clamp(0.0, 1.0);
+                        });
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(
+                div()
+                    .min_w(px(42.))
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(if muted {
+                        "Muted".to_string()
+                    } else {
+                        format!("{:.0}%", volume * 100.0)
+                    }),
+            )
+            .child(
+                ui_pill("media-vol-up", "+", icons::MUSIC).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.change_player_setting(cx, |settings| {
+                            settings.volume = (settings.volume + 0.1).clamp(0.0, 1.0);
+                        });
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(
+                ui_pill("media-mute", if muted { "Unmute" } else { "Mute" }, icons::MUSIC).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.change_player_setting(cx, |settings| {
+                            settings.muted = !settings.muted;
+                        });
+                        cx.notify();
+                    }),
+                ),
+            );
+        column = column.child(transport);
+
+        // --- playlist -------------------------------------------------------
+        let list = div()
+            .w(px(250.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .border_l_1()
+            .border_color(rgba(theme::BORDER_SOFT))
+            .child(
+                div()
+                    .h(px(36.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px_3()
+                    .border_b_1()
+                    .border_color(rgba(theme::BORDER_SOFT))
+                    .text_size(px(theme::FONT_LABEL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(theme::MUTED))
+                    .child(format!("Playlist · {}", playlist.len())),
+            )
+            .child(
+                div()
+                    .id("media-playlist")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .scrollbar_width(px(8.))
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .gap_0p5()
+                    .children(playlist.iter().enumerate().take(400).map(|(index, item)| {
+                        let label = Path::new(item)
+                            .file_name()
+                            .map(|name| name.to_string_lossy().to_string())
+                            .unwrap_or_else(|| item.clone());
+                        let current = index == playlist_index;
+                        div()
+                            .id(gpui::ElementId::Name(
+                                format!("media-item-{index}").into(),
+                            ))
+                            .h(px(28.))
+                            .px_2()
+                            .rounded(px(theme::RADIUS_SM))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(if current { theme::ACCENT_SOFT } else { theme::TEXT_SOFT }))
+                            .when(current, |row| row.bg(rgba(theme::ACCENT_WASH)))
+                            .when(!current, |row| row.hover(|style| style.bg(rgba(theme::HOVER))))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.media_play_index(index, cx);
+                            }))
+                            .child(icons::icon(
+                                if current { icons::VIDEO } else { icons::MUSIC },
+                                12.,
+                                if current { theme::ACCENT } else { theme::FAINT },
+                            ))
+                            .child(div().flex_1().min_w_0().truncate().child(label))
+                    })),
+            );
+
+        div()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .flex_row()
+            .child(column)
+            .child(list)
+            .into_any_element()
+    }
+
+    fn media_settings_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let player = self.settings.player.clone();
+        let step = format_step(player.wheel_step());
+        let mut column = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .max_w(px(760.));
+
+        // Wheel seek step
+        column = column.child(
+            setting_row(
+                "Mouse wheel seek",
+                "Scroll up rewinds, scroll down forwards. Default 5 seconds.",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(chip_button("media-step-1", "1s", player.wheel_seek_seconds == 1.0, cx, |settings| {
+                        settings.wheel_seek_seconds = 1.0;
+                    }))
+                    .child(chip_button("media-step-3", "3s", player.wheel_seek_seconds == 3.0, cx, |settings| {
+                        settings.wheel_seek_seconds = 3.0;
+                    }))
+                    .child(chip_button("media-step-5", "5s", player.wheel_seek_seconds == 5.0, cx, |settings| {
+                        settings.wheel_seek_seconds = 5.0;
+                    }))
+                    .child(chip_button("media-step-10", "10s", player.wheel_seek_seconds == 10.0, cx, |settings| {
+                        settings.wheel_seek_seconds = 10.0;
+                    }))
+                    .child(chip_button("media-step-30", "30s", player.wheel_seek_seconds == 30.0, cx, |settings| {
+                        settings.wheel_seek_seconds = 30.0;
+                    }))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!("Current: {step}s")),
+                    )
+                    .into_any_element(),
+            ),
+        );
+
+        // Volume
+        column = column.child(setting_row(
+            "Volume",
+            "Shared audio device, applied live.",
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    ui_pill("media-set-vol-down", "− 10%", icons::MUSIC).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.change_player_setting(cx, |settings| {
+                                settings.volume = (settings.volume - 0.1).clamp(0.0, 1.0);
+                            });
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(
+                    div()
+                        .min_w(px(64.))
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(format!("{:.0}%", player.volume * 100.0)),
+                )
+                .child(
+                    ui_pill("media-set-vol-up", "+ 10%", icons::MUSIC).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.change_player_setting(cx, |settings| {
+                                settings.volume = (settings.volume + 0.1).clamp(0.0, 1.0);
+                            });
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(chip_button("media-set-mute", if player.muted { "Muted" } else { "Mute" }, player.muted, cx, |settings| {
+                    settings.muted = !settings.muted;
+                }))
+                .into_any_element(),
+        ));
+
+        // Subtitles
+        column = column.child(setting_row(
+            "Subtitles",
+            "Sidecar .srt, .vtt, .ass / .ssa next to the video, drawn under the picture.",
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(chip_button(
+                    "media-subs-toggle",
+                    if player.subtitles { "On" } else { "Off" },
+                    player.subtitles,
+                    cx,
+                    |settings| settings.subtitles = !settings.subtitles,
+                ))
+                .child(chip_button(
+                    "media-subs-smaller",
+                    "A−",
+                    false,
+                    cx,
+                    |settings| settings.subtitle_size = settings.subtitle_size.saturating_sub(2).clamp(12, 44),
+                ))
+                .child(
+                    div()
+                        .min_w(px(54.))
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(format!("{} px", player.subtitle_size)),
+                )
+                .child(chip_button(
+                    "media-subs-bigger",
+                    "A+",
+                    false,
+                    cx,
+                    |settings| settings.subtitle_size = (settings.subtitle_size + 2).clamp(12, 44),
+                ))
+                .child(chip_button(
+                    "media-subs-delay-down",
+                    "Delay −100 ms",
+                    false,
+                    cx,
+                    |settings| settings.subtitle_delay_ms -= 100,
+                ))
+                .child(
+                    div()
+                        .min_w(px(74.))
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .child(format!("{} ms", player.subtitle_delay_ms)),
+                )
+                .child(chip_button(
+                    "media-subs-delay-up",
+                    "Delay +100 ms",
+                    false,
+                    cx,
+                    |settings| settings.subtitle_delay_ms += 100,
+                ))
+                .into_any_element(),
+        ));
+
+        // Playback behaviour
+        column = column.child(setting_row(
+            "Playback",
+            "Loop the file, start playing when opened, remember where you stopped, and show the waveform timeline.",
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(chip_button(
+                    "media-loop",
+                    "Loop file",
+                    player.loop_file,
+                    cx,
+                    |settings| settings.loop_file = !settings.loop_file,
+                ))
+                .child(chip_button(
+                    "media-autoplay",
+                    "Autoplay",
+                    player.autoplay,
+                    cx,
+                    |settings| settings.autoplay = !settings.autoplay,
+                ))
+                .child(chip_button(
+                    "media-remember",
+                    "Remember position",
+                    player.remember_position,
+                    cx,
+                    |settings| settings.remember_position = !settings.remember_position,
+                ))
+                .child(chip_button(
+                    "media-waveform",
+                    "Waveform scrubber",
+                    player.show_waveform,
+                    cx,
+                    |settings| settings.show_waveform = !settings.show_waveform,
+                ))
+                .child(chip_button(
+                    "media-pip-topmost",
+                    "PiP on top",
+                    player.pip_on_top,
+                    cx,
+                    |settings| settings.pip_on_top = !settings.pip_on_top,
+                ))
+                .into_any_element(),
+        ));
+
+        column = column.child(
+            div()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::FAINT))
+                .child("Media Engine is the default player for audio and video in Explorer. Change it per file type from a file's Details panel (Opens with)."),
+        );
+
+        div()
+            .id("media-settings")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
+            .child(column)
+            .into_any_element()
+    }
+}
+
+fn format_step(step: f64) -> String {
+    if (step - step.round()).abs() < 0.01 {
+        format!("{:.0}", step)
+    } else {
+        format!("{step:.1}")
+    }
+}
+
+fn step_of(player: &dfe_vfs::settings::PlayerSettings) -> f64 {
+    player.wheel_step()
+}
+
+fn ui_pill(id: &'static str, label: &str, icon: &'static [u8]) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(30.))
+        .px_3()
+        .rounded_full()
+        .border_1()
+        .border_color(rgba(theme::BORDER))
+        .bg(rgb(theme::RAISED))
+        .flex()
+        .items_center()
+        .gap_2()
+        .cursor_pointer()
+        .text_size(px(theme::FONT_META))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(theme::TEXT_SOFT))
+        .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+        .active(|style| style.opacity(0.8))
+        .child(icons::icon(icon, 13., theme::ACCENT_SOFT))
+        .child(label.to_string())
+}
+
+fn chip_button(
+    id: &'static str,
+    label: &str,
+    active: bool,
+    cx: &mut Context<ExplorerApp>,
+    change: fn(&mut dfe_vfs::settings::PlayerSettings),
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(28.))
+        .px_2()
+        .rounded_full()
+        .border_1()
+        .border_color(rgba(if active { theme::ACCENT } else { theme::BORDER }))
+        .when(active, |chip| chip.bg(rgba(theme::ACCENT_WASH)))
+        .flex()
+        .items_center()
+        .cursor_pointer()
+        .text_size(px(theme::FONT_TINY))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(if active { theme::ACCENT_SOFT } else { theme::TEXT_SOFT }))
+        .hover(|style| style.bg(rgba(theme::HOVER)))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.change_player_setting(cx, change);
+            cx.notify();
+        }))
+        .child(label.to_string())
+}
+
+fn setting_row(title: &str, hint: &str, control: AnyElement) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .rounded(px(theme::RADIUS_MD))
+        .border_1()
+        .border_color(rgba(theme::BORDER_SOFT))
+        .bg(rgb(theme::RAISED))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_UI))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(title.to_string()),
+                )
+                .child(
+                    div()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::MUTED))
+                        .child(hint.to_string()),
+                ),
+        )
+        .child(control)
+}
