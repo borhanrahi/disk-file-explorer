@@ -406,6 +406,15 @@ pub struct ExplorerApp {
     tree_filter_editing: bool,
     tree_sort: TreeSort,
     tree_sort_desc: bool,
+    /// Which page of folder rows is shown (the treemap keeps everything).
+    tree_page: usize,
+    /// Extension clicked in the analyzer sidebar; filters the file list.
+    analyzer_ext_filter: Option<String>,
+    /// Files of that extension, gathered once per click.
+    analyzer_ext_files: Vec<dfe_vfs::FileStat>,
+    /// Treemap drill-down root and last clicked file.
+    treemap_root: Option<String>,
+    treemap_focus: Option<String>,
     apps: Vec<InstalledApp>,
     apps_loaded: bool,
     /// The inventory is being read again in the background.
@@ -628,6 +637,11 @@ impl ExplorerApp {
             tree_filter_editing: false,
             tree_sort: TreeSort::Size,
             tree_sort_desc: true,
+            tree_page: 0,
+            analyzer_ext_filter: None,
+            analyzer_ext_files: Vec::new(),
+            treemap_root: None,
+            treemap_focus: None,
             apps: Vec::new(),
             apps_loaded: false,
             apps_scanning: false,

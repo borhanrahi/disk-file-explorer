@@ -228,6 +228,7 @@ impl ExplorerApp {
                     }
                 }
             }
+            self.tree_page = 0;
             cx.notify();
             return;
         }

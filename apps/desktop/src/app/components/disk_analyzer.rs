@@ -34,6 +34,8 @@ const TREE_TOGGLE: f32 = 16.;
 const TREE_CHILD_CAP: usize = 100;
 /// Hard ceiling on rendered rows so a fully expanded drive cannot freeze the page.
 const TREE_ROW_CAP: usize = 1500;
+/// Folder rows shown per page; the treemap is not paged.
+const TREE_PAGE: usize = 30;
 /// Nodes the filter may visit before it gives up on a huge tree.
 const TREE_FILTER_VISIT_CAP: usize = 400_000;
 const COL_PERCENT: f32 = 52.;
@@ -173,16 +175,25 @@ impl ExplorerApp {
                             .flex()
                             .flex_col()
                             .gap_3()
-                            .child(extension_card(scan))
+                            .child(extension_card(
+                                scan,
+                                self.analyzer_ext_filter.as_deref(),
+                                cx,
+                            ))
                             .when_some(changes.map(|(age, _, deltas)| (age, deltas)), |column, (age, deltas)| {
                                 column.child(changes_card(&age, &deltas))
                             }),
                     ),
             )
             .child(match self.analyzer_view {
-                AnalyzerView::Treemap => treemap_panel(&scan.root),
+                AnalyzerView::Treemap => self.treemap_panel(scan, cx),
                 AnalyzerView::Sunburst => sunburst_panel(scan),
-                AnalyzerView::Largest => largest_panel(scan, cx),
+                AnalyzerView::Largest => largest_panel(
+                    scan,
+                    self.analyzer_ext_filter.as_deref(),
+                    &self.analyzer_ext_files,
+                    cx,
+                ),
             })
             .into_any_element()
     }
@@ -910,6 +921,8 @@ impl ExplorerApp {
         };
 
         let filter_field = self.tree_filter_field(cx);
+        let (page, page_count, start, end) = page_bounds(rows.len(), self.tree_page, TREE_PAGE);
+        self.tree_page = page;
         let header = div()
             .flex()
             .items_center()
@@ -969,7 +982,8 @@ impl ExplorerApp {
             );
         }
 
-        for (index, row) in rows.iter().enumerate() {
+        for (offset, row) in rows[start..end].iter().enumerate() {
+            let index = start + offset;
             card = card.child(match row {
                 TreeRow::Folder {
                     node,
@@ -1095,7 +1109,320 @@ impl ExplorerApp {
                     .into_any_element(),
             });
         }
+        if page_count > 1 {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .pt_1()
+                    .border_t_1()
+                    .border_color(rgba(theme::BORDER_SOFT))
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::FAINT))
+                    .child(self.tree_pager("tree-prev", "\u{2039} Prev", page > 0, -1, cx))
+                    .child(format!("{} / {}", page + 1, page_count))
+                    .child(self.tree_pager(
+                        "tree-next",
+                        "Next \u{203a}",
+                        page + 1 < page_count,
+                        1,
+                        cx,
+                    ))
+                    .child(div().flex_1())
+                    .child(format!("{} rows \u{b7} the treemap keeps everything", rows.len())),
+            );
+        }
         card
+    }
+
+    fn tree_pager(
+        &mut self,
+        id: &'static str,
+        label: &'static str,
+        enabled: bool,
+        delta: isize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .h(px(22.))
+            .px_2()
+            .rounded(px(theme::RADIUS_XS))
+            .flex()
+            .items_center()
+            .text_size(px(theme::FONT_TINY))
+            .text_color(rgb(if enabled {
+                theme::ACCENT_SOFT
+            } else {
+                theme::FAINT
+            }))
+            .when(enabled, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if delta < 0 {
+                            this.tree_page = this.tree_page.saturating_sub((-delta) as usize);
+                        } else {
+                            this.tree_page = this.tree_page.saturating_add(delta as usize);
+                        }
+                        cx.notify();
+                    }))
+            })
+            .child(label)
+    }
+
+    /// Click an extension to see only its files; click it again (or the x) to
+    /// clear. The file list switches to Largest so the result is visible.
+    fn filter_by_extension(&mut self, extension: String, cx: &mut Context<Self>) {
+        if extension.is_empty() || self.analyzer_ext_filter.as_deref() == Some(extension.as_str()) {
+            self.analyzer_ext_filter = None;
+            self.analyzer_ext_files.clear();
+        } else {
+            let files = self
+                .scan
+                .as_ref()
+                .map(|scan| collect_extension_files(&scan.root, &extension, 300))
+                .unwrap_or_default();
+            self.analyzer_ext_files = files;
+            self.analyzer_ext_filter = Some(extension);
+            self.analyzer_view = AnalyzerView::Largest;
+        }
+        cx.notify();
+    }
+
+    fn treemap_drill(&mut self, path: Option<String>, cx: &mut Context<Self>) {
+        self.treemap_root = path;
+        self.treemap_focus = None;
+        cx.notify();
+    }
+
+    fn treemap_chip(
+        &mut self,
+        id: &'static str,
+        label: &'static str,
+        cx: &mut Context<Self>,
+        on_click: impl Fn(&mut Self) + 'static,
+    ) -> Stateful<Div> {
+        div()
+            .id(id)
+            .h(px(22.))
+            .px_2()
+            .rounded(px(theme::RADIUS_XS))
+            .border_1()
+            .border_color(rgba(theme::BORDER))
+            .flex()
+            .items_center()
+            .text_size(px(theme::FONT_TINY))
+            .text_color(rgb(theme::MUTED))
+            .cursor_pointer()
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                on_click(this);
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    /// The treemap always draws the whole tree under the current drill root;
+    /// a click on a folder drills in, a click on a file shows its path.
+    fn treemap_panel(&mut self, scan: &ScanResult, cx: &mut Context<Self>) -> Div {
+        let root = self
+            .treemap_root
+            .as_deref()
+            .and_then(|path| node_at(&scan.root, path))
+            .unwrap_or(&scan.root);
+        let relative = root
+            .path
+            .strip_prefix(&scan.root.path)
+            .map(|rest| rest.trim_start_matches(['\\', '/']).to_string())
+            .unwrap_or_default();
+        let up_target = std::path::Path::new(&root.path)
+            .parent()
+            .map(|parent| parent.to_string_lossy().to_string())
+            .filter(|parent| !same_path(parent, &scan.root.path));
+        let mut header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(ui::section_label("TREEMAP"))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::MUTED))
+                    .child(if relative.is_empty() {
+                        format!("{} - click a folder to drill in", scan.root.path)
+                    } else {
+                        relative
+                    }),
+            )
+            .child(div().flex_1());
+        if self.treemap_root.is_some() {
+            if let Some(up_target) = up_target {
+                header = header.child(self.treemap_chip("tm-up", "Up", cx, move |this| {
+                    this.treemap_root = Some(up_target.clone());
+                    this.treemap_focus = None;
+                }));
+            }
+            header = header.child(self.treemap_chip("tm-all", "All", cx, |this| {
+                this.treemap_root = None;
+                this.treemap_focus = None;
+            }));
+        }
+        let mut budget = TreemapBudget {
+            cells: 240,
+            next_id: 0,
+        };
+        let cells = self.treemap_cells(root, 0, &mut budget, cx);
+        let mut panel = div()
+            .w_full()
+            .rounded(px(theme::RADIUS_LG))
+            .bg(rgb(theme::PANEL))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(header)
+            .child(div().h(px(340.)).w_full().child(cells));
+        if let Some(node) = self
+            .treemap_focus
+            .as_deref()
+            .and_then(|path| node_at(&scan.root, path))
+        {
+            let path = node.path.clone();
+            panel = panel.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::TEXT_SOFT))
+                    .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                    .child(div().min_w_0().truncate().child(node.path.clone()))
+                    .child(format_bytes(node.size))
+                    .child(div().flex_1())
+                    .child(
+                        ui::pill_button("tm-reveal", "Reveal", icons::FOLDER_OPEN).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                let parent = std::path::Path::new(&path)
+                                    .parent()
+                                    .map(|parent| parent.to_string_lossy().to_string())
+                                    .unwrap_or_default();
+                                this.navigate(parent, cx);
+                                this.pane_mut().selection = vec![path.clone()];
+                                this.pane_mut().anchor = None;
+                                this.set_page(AppPage::Explorer, cx);
+                                cx.notify();
+                            }),
+                        ),
+                    ),
+            );
+        }
+        panel
+    }
+
+    fn treemap_cells(
+        &mut self,
+        node: &ScanNode,
+        depth: usize,
+        budget: &mut TreemapBudget,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let total = node.size.max(1) as f32;
+        let row = depth % 2 == 0;
+        let mut container = div().size_full().flex().gap_0p5();
+        container = if row {
+            container.flex_row()
+        } else {
+            container.flex_col()
+        };
+        let mut children: Vec<&ScanNode> =
+            node.children.iter().filter(|child| child.size > 0).collect();
+        children.sort_by(|a, b| b.size.cmp(&a.size));
+        children.truncate(14);
+        for child in children {
+            if budget.cells == 0 {
+                break;
+            }
+            budget.cells -= 1;
+            let id = budget.next_id;
+            budget.next_id += 1;
+            let fraction = (child.size as f32 / total).clamp(0.02, 1.);
+            let color = PALETTE[(id + depth) % PALETTE.len()];
+            let is_dir = child.is_dir;
+            let path = child.path.clone();
+            let name = child.name.clone();
+            let size = child.size;
+            let mut cell = div()
+                .id(("tm-cell", id))
+                .flex_none()
+                .overflow_hidden()
+                .rounded(px(theme::RADIUS_SM))
+                .bg(rgb(color))
+                .border_1()
+                .border_color(rgba(theme::BORDER_SOFT))
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .cursor_pointer()
+                .hover(|style| style.border_color(rgba(theme::ACCENT)))
+                .tooltip(ui::tooltip(format!("{name} \u{b7} {}", format_bytes(size))))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if is_dir {
+                        this.treemap_drill(Some(path.clone()), cx);
+                    } else {
+                        this.treemap_focus = Some(path.clone());
+                        cx.notify();
+                    }
+                    // The parent cell has its own click: only the deepest wins.
+                    cx.stop_propagation();
+                }));
+            cell = if row {
+                cell.w(relative(fraction)).h_full()
+            } else {
+                cell.h(relative(fraction)).w_full()
+            };
+            if fraction > 0.04 {
+                cell = cell.child(
+                    div()
+                        .truncate()
+                        .text_size(px(theme::FONT_TINY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(theme::TEXT))
+                        .child(name),
+                );
+            }
+            if fraction > 0.12 {
+                cell = cell.child(
+                    div()
+                        .truncate()
+                        .text_size(px(9.))
+                        .text_color(rgb(theme::MUTED))
+                        .child(format_bytes(size)),
+                );
+            }
+            if child.is_dir
+                && !child.children.is_empty()
+                && depth < 5
+                && budget.cells > 0
+                && fraction > 0.03
+            {
+                cell = cell.child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .min_w_0()
+                        .child(self.treemap_cells(child, depth + 1, budget, cx)),
+                );
+            }
+            container = container.child(cell);
+        }
+        container
     }
 
     fn tree_filter_field(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1197,6 +1524,7 @@ impl ExplorerApp {
                         this.tree_sort = column;
                         this.tree_sort_desc = column != TreeSort::Name;
                     }
+                    this.tree_page = 0;
                     cx.notify();
                 }));
         }
@@ -1409,7 +1737,11 @@ fn push_filtered_rows<'a>(
     }
 }
 
-fn extension_card(scan: &ScanResult) -> Div {
+fn extension_card(
+    scan: &ScanResult,
+    active: Option<&str>,
+    cx: &mut Context<ExplorerApp>,
+) -> Div {
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
         .bg(rgb(theme::PANEL))
@@ -1418,6 +1750,29 @@ fn extension_card(scan: &ScanResult) -> Div {
         .flex_col()
         .gap_2()
         .child(ui::section_label("BY EXTENSION"));
+    if let Some(active) = active {
+        card = card.child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_size(px(theme::FONT_TINY))
+                .text_color(rgb(theme::ACCENT_SOFT))
+                .child(format!(".{active} files only"))
+                .child(
+                    div()
+                        .id("ext-filter-clear")
+                        .px_1()
+                        .rounded(px(theme::RADIUS_XS))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.filter_by_extension(String::new(), cx);
+                        }))
+                        .child("\u{00d7}"),
+                ),
+        );
+    }
     if scan.extensions.is_empty() {
         card = card.child(
             div()
@@ -1428,11 +1783,25 @@ fn extension_card(scan: &ScanResult) -> Div {
     }
     for (index, stat) in scan.extensions.iter().take(8).enumerate() {
         let color = PALETTE[index % PALETTE.len()];
+        let extension = stat.extension.clone();
+        let is_active = active == Some(stat.extension.as_str());
         card = card.child(
             div()
+                .id(("ext-filter", index))
+                .px_1()
+                .py_0p5()
+                .rounded(px(theme::RADIUS_XS))
                 .flex()
                 .items_center()
                 .gap_2()
+                .cursor_pointer()
+                .when(is_active, |row| row.bg(rgba(theme::SELECTED)))
+                .when(!is_active, |row| {
+                    row.hover(|style| style.bg(rgba(theme::HOVER)))
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.filter_by_extension(extension.clone(), cx);
+                }))
                 .child(
                     div()
                         .px_2()
@@ -1458,80 +1827,63 @@ fn extension_card(scan: &ScanResult) -> Div {
     card
 }
 
-fn treemap_panel(root: &ScanNode) -> Div {
-    div()
-        .h(px(260.))
-        .w_full()
-        .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
-        .p_3()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(ui::section_label("TREEMAP"))
-        .child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .child(treemap(root, 0)),
-        )
+/// Clamp a page index and return `(page, pages, start, end)` for a list.
+fn page_bounds(total: usize, page: usize, size: usize) -> (usize, usize, usize, usize) {
+    let size = size.max(1);
+    let pages = total.div_ceil(size).max(1);
+    let page = page.min(pages - 1);
+    let start = (page * size).min(total);
+    let end = (start + size).min(total);
+    (page, pages, start, end)
 }
 
-fn treemap(node: &ScanNode, depth: usize) -> Div {
-    let total = node.size.max(1) as f32;
-    let row = depth % 2 == 0;
-    let mut container = div().size_full().flex().gap_0p5();
-    container = if row {
-        container.flex_row()
-    } else {
-        container.flex_col()
-    };
-    for (index, child) in node
-        .children
-        .iter()
-        .filter(|child| child.size > 0)
-        .take(8)
-        .enumerate()
-    {
-        let fraction = (child.size as f32 / total).clamp(0.04, 1.);
-        let color = PALETTE[(index + depth) % PALETTE.len()];
-        let mut cell = div()
-            .flex_none()
-            .overflow_hidden()
-            .rounded(px(theme::RADIUS_SM))
-            .bg(rgb(color))
-            .p_1()
-            .flex()
-            .flex_col()
-            .gap_1();
-        cell = if row {
-            cell.w(relative(fraction)).h_full()
-        } else {
-            cell.h(relative(fraction)).w_full()
-        };
-        if fraction > 0.06 {
-            cell = cell.child(
-                div()
-                    .truncate()
-                    .text_size(px(theme::FONT_TINY))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT))
-                    .child(child.name.clone()),
-            );
+fn node_at<'a>(root: &'a ScanNode, path: &str) -> Option<&'a ScanNode> {    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.path.eq_ignore_ascii_case(path) {
+            return Some(node);
         }
-        if depth < 2 && !child.children.is_empty() {
-            cell = cell.child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
-                    .child(treemap(child, depth + 1)),
-            );
-        }
-        container = container.child(cell);
+        stack.extend(node.children.iter());
     }
-    container
+    None
 }
+
+/// Every file with this extension in the tree, largest first.
+fn collect_extension_files(
+    root: &ScanNode,
+    extension: &str,
+    limit: usize,
+) -> Vec<dfe_vfs::FileStat> {
+    let mut files = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        if node.is_dir {
+            stack.extend(node.children.iter());
+        } else {
+            let matches = std::path::Path::new(&node.name)
+                .extension()
+                .map(|candidate| candidate.eq_ignore_ascii_case(extension))
+                .unwrap_or(false);
+            if matches {
+                files.push(dfe_vfs::FileStat {
+                    name: node.name.clone(),
+                    path: node.path.clone(),
+                    size: node.size,
+                    modified: node.modified,
+                });
+            }
+        }
+    }
+    files.sort_by(|a, b| b.size.cmp(&a.size));
+    files.truncate(limit);
+    files
+}
+
+/// Bounded element count for a treemap render.
+struct TreemapBudget {
+    cells: usize,
+    next_id: usize,
+}
+
 
 #[derive(Clone)]
 struct RingSegment {
@@ -1630,13 +1982,18 @@ fn sunburst_panel(scan: &ScanResult) -> Div {
         )
 }
 
-fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
-    let max = scan
-        .largest_files
-        .first()
-        .map(|file| file.size)
-        .unwrap_or(1)
-        .max(1);
+fn largest_panel(
+    scan: &ScanResult,
+    extension: Option<&str>,
+    extension_files: &[dfe_vfs::FileStat],
+    cx: &mut Context<ExplorerApp>,
+) -> Div {
+    let files: Vec<&dfe_vfs::FileStat> = match extension {
+        Some(_) => extension_files.iter().collect(),
+        None => scan.largest_files.iter().collect(),
+    };
+    let shown = if extension.is_some() { 100 } else { 10 };
+    let max = files.first().map(|file| file.size).unwrap_or(1).max(1);
     let mut panel = div()
         .rounded(px(theme::RADIUS_LG))
         .bg(rgb(theme::PANEL))
@@ -1644,17 +2001,40 @@ fn largest_panel(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
         .flex()
         .flex_col()
         .gap_1()
-        .child(ui::section_label("LARGEST FILES"));
-    if scan.largest_files.is_empty() {
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(ui::section_label("LARGEST FILES"))
+                .when_some(extension, |heading, extension| {
+                    heading.child(
+                        div()
+                            .px_2()
+                            .py_0p5()
+                            .rounded_full()
+                            .bg(rgba(theme::ACCENT_WASH))
+                            .font_family(theme::MONO_FONT)
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .child(format!(".{extension}")),
+                    )
+                }),
+        );
+    if files.is_empty() {
         panel = panel.child(
             div()
                 .py_2()
                 .text_size(px(theme::FONT_UI))
                 .text_color(rgb(theme::FAINT))
-                .child("No files scanned."),
+                .child(if extension.is_some() {
+                    "No files with this extension."
+                } else {
+                    "No files scanned."
+                }),
         );
     }
-    for (index, file) in scan.largest_files.iter().take(10).enumerate() {
+    for (index, file) in files.iter().take(shown).enumerate() {
         let path = file.path.clone();
         let menu_path = file.path.clone();
         panel = panel.child(
@@ -2115,6 +2495,15 @@ mod tests {
                 TreeRow::Note { text, .. } => text.clone(),
             })
             .collect()
+    }
+
+    #[test]
+    fn pages_clamp_and_never_run_past_the_rows() {
+        assert_eq!(page_bounds(0, 3, 30), (0, 1, 0, 0));
+        assert_eq!(page_bounds(65, 0, 30), (0, 3, 0, 30));
+        assert_eq!(page_bounds(65, 2, 30), (2, 3, 60, 65));
+        assert_eq!(page_bounds(65, 9, 30), (2, 3, 60, 65));
+        assert_eq!(page_bounds(30, 1, 30), (0, 1, 0, 30));
     }
 
     #[test]

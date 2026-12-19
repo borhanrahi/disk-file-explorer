@@ -22,6 +22,12 @@ impl ExplorerApp {
 
     pub(crate) fn start_scan(&mut self, cx: &mut Context<Self>) {
         let path = self.current_path();
+        // A new folder means the analyzer's filter, drill-down and page start over.
+        self.tree_page = 0;
+        self.analyzer_ext_filter = None;
+        self.analyzer_ext_files.clear();
+        self.treemap_root = None;
+        self.treemap_focus = None;
         self.spawn_scan(path, false, cx);
     }
 
