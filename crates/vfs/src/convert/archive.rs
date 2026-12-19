@@ -1,5 +1,5 @@
 //! Repack an archive into another archive format: extract to a scratch
-//! folder, then write ZIP, 7z or tar.gz.
+//! folder, then write ZIP, 7z, tar, tar.gz or tar.zst.
 
 use std::fs::File;
 use std::io::Write;
@@ -12,7 +12,9 @@ pub fn convert(source: &Path, target: &Path, target_ext: &str) -> Result<(), Str
     let result = extracted.and_then(|_| match target_ext {
         "zip" => write_zip(&scratch, target),
         "7z" => write_7z(&scratch, target),
+        "tar" => write_tar_plain(&scratch, target),
         "tar.gz" | "tgz" => write_tar_gz(&scratch, target),
+        "tar.zst" | "tzst" => write_tar_zst(&scratch, target),
         other => Err(format!("Unsupported archive format: {other}")),
     });
     let _ = std::fs::remove_dir_all(&scratch);
@@ -82,16 +84,36 @@ fn write_7z(root: &Path, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn write_tar_gz(root: &Path, target: &Path) -> Result<(), String> {
-    let file = File::create(target).map_err(|error| error.to_string())?;
-    let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
-    let mut builder = tar::Builder::new(encoder);
+fn write_tar<W: Write>(writer: W, root: &Path) -> Result<W, String> {
+    let mut builder = tar::Builder::new(writer);
     for (path, name) in walk_files(root)? {
         builder
             .append_path_with_name(&path, &name)
             .map_err(|error| error.to_string())?;
     }
-    let encoder = builder.into_inner().map_err(|error| error.to_string())?;
+    builder.into_inner().map_err(|error| error.to_string())
+}
+
+fn write_tar_plain(root: &Path, target: &Path) -> Result<(), String> {
+    let file = File::create(target).map_err(|error| error.to_string())?;
+    let mut file = write_tar(file, root)?;
+    file.flush().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn write_tar_gz(root: &Path, target: &Path) -> Result<(), String> {
+    let file = File::create(target).map_err(|error| error.to_string())?;
+    let encoder = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+    let encoder = write_tar(encoder, root)?;
+    let mut file = encoder.finish().map_err(|error| error.to_string())?;
+    file.flush().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn write_tar_zst(root: &Path, target: &Path) -> Result<(), String> {
+    let file = File::create(target).map_err(|error| error.to_string())?;
+    let encoder = zstd::stream::write::Encoder::new(file, 3).map_err(|error| error.to_string())?;
+    let encoder = write_tar(encoder, root)?;
     let mut file = encoder.finish().map_err(|error| error.to_string())?;
     file.flush().map_err(|error| error.to_string())?;
     Ok(())

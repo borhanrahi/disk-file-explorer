@@ -87,10 +87,11 @@ pub const DOCUMENT_TARGETS: [TargetFormat; 5] = [
     target(ConvertFamily::Document, "docx", "Word"),
 ];
 
-pub const ARCHIVE_TARGETS: [TargetFormat; 3] = [
+pub const ARCHIVE_TARGETS: [TargetFormat; 4] = [
     target(ConvertFamily::Archive, "zip", "ZIP"),
     target(ConvertFamily::Archive, "7z", "7z"),
     target(ConvertFamily::Archive, "tar.gz", "tar.gz"),
+    target(ConvertFamily::Archive, "tar.zst", "tar.zst"),
 ];
 
 pub const AUDIO_TARGETS: [TargetFormat; 6] = [

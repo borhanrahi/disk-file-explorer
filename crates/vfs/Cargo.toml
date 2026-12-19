@@ -18,6 +18,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 zip = "9"
 tar = "0.4"
 flate2 = "1"
+zstd = "0.14"
 sevenz-rust2 = { version = "0.28", features = ["deflate", "zstd", "brotli", "lz4"] }
 unrar-rs = { version = "0.16", default-features = false, features = ["crypto-rust"] }
 russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
