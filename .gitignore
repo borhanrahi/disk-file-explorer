@@ -28,6 +28,9 @@ Desktop.ini
 *.swp
 .vscode
 
+# Packaging output
+/dist/
+
 # Logs
 *.log
 .freepi

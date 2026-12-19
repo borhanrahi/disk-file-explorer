@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Disk File Explorer
+Comment=Native file explorer, disk analyzer and media hub
+Exec=disk-file-explorer %F
+Icon=disk-file-explorer
+Terminal=false
+Categories=System;FileManager;Utility;
+MimeType=inode/directory;
+StartupNotify=true

@@ -3,6 +3,7 @@ name: Release
 # Release builds only run when the repository variable RELEASE_BUILD is set to
 # "true" (Settings -> Secrets and variables -> Actions -> Variables), or when
 # started by hand from the Actions tab (Run workflow).
+# The app version comes from [workspace.package] version in Cargo.toml.
 on:
   push:
     tags:
@@ -26,6 +27,12 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Read app version
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # The mpv DLL stays out of the repo. Fetch it into target/mpvdev, where
       # apps/desktop/build.rs embeds it into the exe.
       - name: Fetch libmpv
@@ -43,16 +50,32 @@ jobs:
       - name: Build release
         run: cargo build --release -p disk-file-explorer
 
-      - name: Stage artifact
+      - name: Stage portable exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/disk-file-explorer.exe dist/disk-file-explorer-windows-x64.exe
 
+      # Inno Setup makes the setup exe with a real uninstaller
+      # (Apps & Features entry and unins000.exe in Program Files).
+      - name: Build installer and uninstaller
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup not found" }
+          & $iscc "/DAppVersion=$env:APP_VERSION" "packaging\windows\disk-file-explorer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
-          path: dist/disk-file-explorer-windows-x64.exe
+          path: |
+            dist/disk-file-explorer-windows-x64.exe
+            dist/DiskFileExplorer-Setup-*.exe
 
   linux:
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
@@ -65,12 +88,17 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Read app version
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
       # System libraries the GPUI window stack needs on Linux.
       - name: Install system libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang pkg-config \
+            clang pkg-config rpm \
             libxkbcommon-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-dev libxcb1-dev libxcb-xkb-dev \
             libxcb-randr0-dev libxcb-render0-dev libxcb-shm0-dev \
@@ -81,16 +109,19 @@ jobs:
       - name: Build release
         run: cargo build --release -p disk-file-explorer
 
-      - name: Stage artifact
-        run: |
-          mkdir -p dist
-          cp target/release/disk-file-explorer dist/disk-file-explorer-linux-x64
-          tar -C dist -czf dist/disk-file-explorer-linux-x64.tar.gz disk-file-explorer-linux-x64
+      # .deb (Debian/Ubuntu/Mint), .rpm (Fedora/RHEL/openSUSE), .AppImage (any
+      # distro) and a .tar.gz portable archive.
+      - name: Build Linux packages
+        run: bash packaging/linux/build-packages.sh "$APP_VERSION" target/release/disk-file-explorer dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux-x64
-          path: dist/disk-file-explorer-linux-x64.tar.gz
+          path: |
+            dist/disk-file-explorer_*_amd64.deb
+            dist/disk-file-explorer-*.rpm
+            dist/disk-file-explorer-linux-x64.tar.gz
+            dist/DiskFileExplorer-*-x86_64.AppImage
 
   macos:
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
@@ -103,19 +134,23 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
+      - name: Read app version
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Build release
         run: cargo build --release -p disk-file-explorer
 
-      - name: Stage artifact
-        run: |
-          mkdir -p dist
-          cp target/release/disk-file-explorer dist/disk-file-explorer-macos-arm64
-          tar -C dist -czf dist/disk-file-explorer-macos-arm64.tar.gz disk-file-explorer-macos-arm64
+      # .app bundle inside a .dmg (drag to Applications to install, move to
+      # Trash to uninstall).
+      - name: Build macOS app and dmg
+        run: bash packaging/macos/bundle.sh "$APP_VERSION" target/release/disk-file-explorer dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: macos-arm64
-          path: dist/disk-file-explorer-macos-arm64.tar.gz
+          path: dist/DiskFileExplorer-*-macos-arm64.dmg
 
   publish:
     if: startsWith(github.ref, 'refs/tags/') && vars.RELEASE_BUILD == 'true'

@@ -1708,14 +1708,14 @@ dependencies = [
 
 [[package]]
 name = "dfe-core"
-version = "0.1.0"
+version = "0.1.10"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "dfe-nearby"
-version = "0.1.0"
+version = "0.1.10"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1735,7 +1735,7 @@ dependencies = [
 
 [[package]]
 name = "dfe-vfs"
-version = "0.1.0"
+version = "0.1.10"
 dependencies = [
  "dfe-core",
  "dirs 6.0.0",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "disk-file-explorer"
-version = "0.1.0"
+version = "0.1.10"
 dependencies = [
  "dfe-core",
  "dfe-nearby",
