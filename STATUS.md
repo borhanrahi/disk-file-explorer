@@ -3,7 +3,7 @@
 What actually exists in the tree today, what is half-built, and what still needs code.
 
 Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
--p dfe-vfs` (39 + 192 passing, 1 ignored), `cargo build -p disk-file-explorer`, and launch smoke
+-p dfe-vfs` (39 + 193 passing, 1 ignored), `cargo build -p disk-file-explorer`, and launch smoke
 tests on Windows: `--play` opened a test MP4 in the Media Engine and played real video with
 the duration, waveform, playlist, wheel seek (-5 s / +5 s checked), click pause/resume,
 picture-in-picture floating frame and sidecar subtitles all working; default launch lands on
@@ -357,7 +357,9 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Built-in player page (`components/media.rs`, `app/media_engine.rs`) with its own sidebar entry
   and `--play <file>` launch flag. Double-clicking audio/video opens it by default; Properties
   has an OPENS WITH section (Kestrel Media Engine, Windows default, Choose another app) and the
-  per-extension choice is stored in `settings.open_with`.
+  per-extension choice is stored in `settings.open_with`. Only audio and video count as media:
+  `.ts` is sniffed for MPEG transport-stream packets, so TypeScript sources never enter the
+  playlist or open in the player (`is_media_file` / `is_video_file`).
 - Video and audio play through Windows Media Foundation MFPlay (`IMFPMediaPlayer`) into an owned
   popup window positioned over the page's video area (it stays above GPUI's swapchain and
   follows the host window); hardware decode comes from the platform pipeline.
@@ -371,8 +373,15 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Subtitles: sidecar `.srt`, `.vtt`, `.ass`/`.ssa` lookup next to the media file (same stem, then
   language suffix), parsed in `crates/vfs/src/subtitle.rs` and drawn under the video with the
   configured size/delay.
-- Picture-in-picture: borderless always-on-top popup at the bottom-right, double-click or
-  "Return to window" restores; the page shows a placeholder while PiP is active.
+- Header buttons: Playlist on/off (remembered in `player.show_playlist`), Settings, Fullscreen
+  (toggles the app window fullscreen, hides the shell so the video fills the screen; `F` toggles,
+  `Esc` leaves fullscreen first), PiP (toggles in/out; entering PiP leaves fullscreen) and Stop.
+  Keyboard: space/enter play/pause, left/right seek, up/down volume (±10%, unmutes on up), `P` PiP.
+- Picture-in-picture: borderless always-on-top popup at the bottom-right with a circular X close
+  button (returns the video to the page; closes playback if another page is open), double-click or
+  "Return to window" restores; the page shows a placeholder while PiP is active. The attached
+  video window tracks the app window while it moves, resizes or minimizes via a fast Win32
+  timer, so the preview never stays behind.
 - Still open: DirectLook-style out-of-process helper for heavy previews (playback currently runs
   in-process), and thumbnail cache for the file list (the shared LRU/disk cache work above).
   Verified paths: MFPlay duration reads both `VT_I8` and `VT_UI8`, and the popup host is

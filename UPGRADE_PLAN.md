@@ -1110,13 +1110,17 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
   previews follow RTL text; preview pane supports right and bottom positions (`settings.preview_bottom`,
   Settings page). PDF pages and fonts already ship.
 - Done: Media Engine page (`components/media.rs`, `app/media_engine.rs`) with MFPlay
-  hardware-decoded audio/video into an owned popup video window, waveform scrubber with
-  click-to-seek, playlist, cover art, resume/recents, volume/mute, picture-in-picture with
-  always-on-top option, sidecar SRT/VTT/ASS subtitles with size and delay controls, and an
-  in-player settings panel (wheel seek step default 5 s, subtitle, loop, autoplay, position
-  memory, waveform, PiP-on-top). Mouse wheel up seeks back and wheel down seeks forward by the
-  configured step; clicking the video toggles play. It is the default media player and
-  Properties offers an Open With override remembered per extension (`settings.open_with`).
+  hardware-decoded audio/video into an owned popup video window that follows the app while it
+  moves/resizes/minimizes, waveform scrubber with click-to-seek, playlist with an on/off header
+  button, cover art, resume/recents, volume/mute, fullscreen button (`F`), keyboard arrows
+  (left/right seek, up/down volume), picture-in-picture toggle with always-on-top option and a
+  close X button on the small window, sidecar SRT/VTT/ASS subtitles with size and delay
+  controls, and an in-player settings panel (wheel seek step default 5 s, subtitle, loop,
+  autoplay, position memory, waveform, PiP-on-top). Mouse wheel up seeks back and wheel down
+  seeks forward by the configured step; clicking the video toggles play. Only audio/video are
+  listed as media (`.ts` TypeScript sources are filtered out by content sniffing). It is the
+  default media player and Properties offers an Open With override remembered per extension
+  (`settings.open_with`).
 - Still open: DirectLook-style helper process (`--look-helper`) so heavy previews/media run
   out of process; info card, text/image zoom and compare viewers; LRU memory cache and on-disk
   thumbnail cache (JPEG/QOI) with cancelled loads on navigation; optional lyrics.
