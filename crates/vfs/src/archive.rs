@@ -1238,6 +1238,57 @@ fn same_entry(a: &Path, b: &Path) -> bool {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ArchiveVfs;
 
+/// Every entry in an archive as a flat list of `/`-separated inner paths, for
+/// the archive preview viewer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveEntryInfo {
+    pub name: String,
+    pub size: u64,
+    pub is_dir: bool,
+}
+
+/// Every entry in an archive file (or inside one), sorted by path, capped at
+/// `limit` rows.
+pub fn list_archive_entries(path: &str, limit: usize) -> Result<Vec<ArchiveEntryInfo>, String> {
+    let (archive, prefix) =
+        split_archive_path(path).ok_or_else(|| "Not an archive path".to_string())?;
+    let kind = archive_kind(&archive).ok_or_else(|| "Unsupported archive type".to_string())?;
+    let items = read_items(Path::new(&archive), kind)?;
+    let prefix = if prefix.is_empty() {
+        String::new()
+    } else {
+        format!("{prefix}/")
+    };
+    let prefix_lower = prefix.to_lowercase();
+    let mut entries: Vec<ArchiveEntryInfo> = items
+        .into_iter()
+        .filter(|item| {
+            if prefix.is_empty() {
+                true
+            } else {
+                item.name.starts_with(&prefix)
+                    || item.name.to_lowercase().starts_with(&prefix_lower)
+            }
+        })
+        .map(|item| {
+            let name = if prefix.is_empty() {
+                item.name
+            } else {
+                item.name[prefix.len()..].to_string()
+            };
+            ArchiveEntryInfo {
+                name,
+                size: if item.is_dir { 0 } else { item.size },
+                is_dir: item.is_dir,
+            }
+        })
+        .filter(|entry| !entry.name.is_empty())
+        .collect();
+    entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    entries.truncate(limit);
+    Ok(entries)
+}
+
 pub fn list_archive(path: &str) -> Result<DirListing, VfsError> {
     let (archive, inner) =
         split_archive_path(path).ok_or_else(|| VfsError::Unsupported("Not an archive path".into()))?;

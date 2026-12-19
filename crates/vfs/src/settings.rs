@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 /// How one folder was laid out last time. Strings keep the file readable and
 /// let the UI add a view without breaking an older file.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FolderLayout {
     pub view: Option<String>,
@@ -23,7 +23,7 @@ pub struct FolderLayout {
 }
 
 /// One tab inside a saved session.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SavedTab {
     pub history: Vec<String>,
@@ -45,7 +45,7 @@ impl SavedTab {
 
 /// A set of open tabs, either the live session restored at launch or a named
 /// one the user saved.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SavedSession {
     pub tabs: Vec<SavedTab>,
@@ -63,7 +63,7 @@ impl SavedSession {
 }
 
 /// A remote server the user connected to, without its password.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RemoteBookmark {
     /// `ftp://[user@]host[:port]` or `sftp://[user@]host[:port]`.
@@ -71,7 +71,56 @@ pub struct RemoteBookmark {
     pub label: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Media Engine options, edited in the player's own settings panel.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlayerSettings {
+    /// Mouse wheel notch seek step in seconds (up rewinds, down forwards).
+    pub wheel_seek_seconds: f64,
+    pub volume: f32,
+    pub muted: bool,
+    pub subtitles: bool,
+    /// Subtitle text size in logical pixels.
+    pub subtitle_size: u32,
+    pub subtitle_delay_ms: i32,
+    pub loop_file: bool,
+    pub autoplay: bool,
+    /// Keep the picture-in-picture window above other windows.
+    pub pip_on_top: bool,
+    pub remember_position: bool,
+    pub show_waveform: bool,
+}
+
+impl Default for PlayerSettings {
+    fn default() -> Self {
+        PlayerSettings {
+            wheel_seek_seconds: 5.0,
+            volume: 1.0,
+            muted: false,
+            subtitles: true,
+            subtitle_size: 20,
+            subtitle_delay_ms: 0,
+            loop_file: false,
+            autoplay: true,
+            pip_on_top: true,
+            remember_position: true,
+            show_waveform: true,
+        }
+    }
+}
+
+impl PlayerSettings {
+    /// The wheel step clamped to a usable range.
+    pub fn wheel_step(&self) -> f64 {
+        if self.wheel_seek_seconds.is_finite() {
+            self.wheel_seek_seconds.clamp(0.5, 120.0)
+        } else {
+            5.0
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub layouts: BTreeMap<String, FolderLayout>,
@@ -93,6 +142,17 @@ pub struct Settings {
     pub search_recents: Vec<String>,
     /// Quick search: how often each target was opened.
     pub search_picks: BTreeMap<String, u64>,
+    /// Media Engine settings.
+    pub player: PlayerSettings,
+    /// Per-extension open choice: `kestrel` (built-in player) or `system`
+    /// (Windows default). Missing means the built-in player for audio/video.
+    pub open_with: BTreeMap<String, String>,
+    /// Dock the side preview under the file list instead of beside it.
+    pub preview_bottom: bool,
+    /// Recently played files, newest first.
+    pub recent_media: Vec<String>,
+    /// Resume positions in seconds, keyed by the lowercased path.
+    pub media_positions: BTreeMap<String, f64>,
 }
 
 impl Settings {
@@ -178,6 +238,58 @@ impl Settings {
 
     pub fn forget_remote(&mut self, url: &str) {
         self.remotes.retain(|item| item.url != url);
+    }
+
+    /// True when the built-in Media Engine should open this extension by
+    /// default (audio/video unless the user chose otherwise).
+    pub fn uses_builtin_media_player(&self, extension: &str) -> bool {
+        let ext = extension.trim_start_matches('.').to_ascii_lowercase();
+        match self.open_with.get(&ext).map(String::as_str) {
+            Some("system") => false,
+            Some("kestrel") => true,
+            Some(_) => false,
+            None => crate::media::is_media_extension(&ext),
+        }
+    }
+
+    /// Set (or clear with `None`) the open choice for one extension.
+    pub fn set_open_with(&mut self, extension: &str, choice: Option<&str>) {
+        let ext = extension.trim_start_matches('.').to_ascii_lowercase();
+        if ext.is_empty() {
+            return;
+        }
+        match choice {
+            Some(value) if !value.is_empty() => {
+                self.open_with.insert(ext, value.to_string());
+            }
+            _ => {
+                self.open_with.remove(&ext);
+            }
+        }
+    }
+
+    /// Remember a played file at the front of the recent list.
+    pub fn remember_media(&mut self, path: &str) {
+        let key = layout_key(path);
+        self.recent_media.retain(|item| layout_key(item) != key);
+        self.recent_media.insert(0, path.to_string());
+        self.recent_media.truncate(30);
+    }
+
+    pub fn media_position(&self, path: &str) -> Option<f64> {
+        self.media_positions.get(&layout_key(path)).copied()
+    }
+
+    pub fn set_media_position(&mut self, path: &str, seconds: Option<f64>) {
+        let key = layout_key(path);
+        match seconds {
+            Some(value) if value.is_finite() && value > 0.5 => {
+                self.media_positions.insert(key, value);
+            }
+            _ => {
+                self.media_positions.remove(&key);
+            }
+        }
     }
 }
 
@@ -330,6 +442,47 @@ mod tests {
         assert_eq!(settings.shelf, vec!["b".to_string()]);
         settings.shelf_clear();
         assert!(settings.shelf.is_empty());
+    }
+
+    #[test]
+    fn player_defaults_and_open_with_choices() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.player.wheel_seek_seconds, 5.0);
+        assert_eq!(settings.player.wheel_step(), 5.0);
+        assert!(settings.uses_builtin_media_player("MP4"));
+        assert!(settings.uses_builtin_media_player("mp3"));
+        assert!(!settings.uses_builtin_media_player("txt"));
+        settings.set_open_with("mp4", Some("system"));
+        assert!(!settings.uses_builtin_media_player("mp4"));
+        settings.set_open_with(".MP4", None);
+        assert!(settings.uses_builtin_media_player("mp4"));
+        settings.player.wheel_seek_seconds = 0.0;
+        assert_eq!(settings.player.wheel_step(), 0.5);
+    }
+
+    #[test]
+    fn media_recents_positions_and_player_round_trip() {
+        let path = temp_file("media");
+        let mut settings = Settings::default();
+        settings.remember_media("E:\\Work\\a.mp4");
+        settings.remember_media("E:\\Work\\b.mp3");
+        settings.remember_media("e:/work/A.MP4");
+        assert_eq!(
+            settings.recent_media,
+            vec!["e:/work/A.MP4".to_string(), "E:\\Work\\b.mp3".to_string()]
+        );
+        settings.set_media_position("E:\\Work\\a.mp4", Some(42.5));
+        settings.set_open_with("mkv", Some("system"));
+        settings.player.wheel_seek_seconds = 10.0;
+        settings.player.subtitles = false;
+        settings.preview_bottom = true;
+        save_to(&path, &settings).unwrap();
+        let loaded = load_from(&path);
+        assert_eq!(loaded, settings);
+        assert_eq!(loaded.media_position("e:/work/A.MP4"), Some(42.5));
+        assert_eq!(loaded.player.wheel_seek_seconds, 10.0);
+        assert!(!loaded.uses_builtin_media_player("mkv"));
+        std::fs::remove_file(path).ok();
     }
 
     #[test]

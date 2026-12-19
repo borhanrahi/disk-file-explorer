@@ -30,6 +30,9 @@ pub mod organize;
 pub mod convert;
 pub mod package_icons;
 pub mod preview;
+pub mod preview_extra;
+pub mod media;
+pub mod subtitle;
 pub mod quarantine;
 pub mod recycle;
 pub mod scan;
@@ -71,9 +74,15 @@ pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_he
 pub use drives::list_drives;
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use archive::{
-    ArchiveChange, ArchiveFormat, ArchiveVfs, can_create_rar, create_archive, edit_archive,
-    extract_archive, is_archive_file, is_archive_path, is_inside_archive,
+    ArchiveChange, ArchiveEntryInfo, ArchiveFormat, ArchiveVfs, can_create_rar, create_archive,
+    edit_archive, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
+    list_archive_entries,
 };
+pub use media::{is_audio_extension, is_media_extension, is_video_extension, waveform};
+pub use preview_extra::{
+    CsvTable, EmailPreview, has_rtl, hex_head, hex_row, load_csv, parse_eml,
+};
+pub use subtitle::{SubtitleCue, cue_at, find_sidecar, load_subtitles};
 pub use local::LocalVfs;
 pub use ftp::FtpVfs;
 pub use sftp::SftpVfs;
