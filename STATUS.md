@@ -171,10 +171,13 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   Breadcrumbs walk out through the archive root to its folder. Files inside an archive
   open through a temp copy; quick look previews text, Markdown, images, PDF, fonts and
   covers the same way.
-- Create: right-click a selection and pick `Add to ZIP`, `Add to 7z` or `Add to tar.zst`
-  (`add_selection_to_archive`) - the archive lands next to the files with a unique name in
-  the background. `dfe_vfs::create_archive` writes ZIP, 7z, tar, tar.gz and tar.zst to a
-  temp file and swaps it in, so a failure leaves nothing half-written.
+- Create: right-click a selection, open the `Add to archive` flyout and pick ZIP, 7z,
+  tar.zst or RAR (`add_selection_to_archive`) - the archive lands next to the files with a
+  unique name in the background. `dfe_vfs::create_archive` writes ZIP, 7z, tar, tar.gz and
+  tar.zst to a temp file and swaps it in, so a failure leaves nothing half-written. RAR is
+  written through an installed WinRAR (`Rar.exe`, found in Program Files, on PATH or via
+  `DFE_RAR`); `can_create_rar` reports whether a writer is available and the flyout hints
+  when it is not.
 - Edit inside an archive: rename (F2), delete, new folder, new text/note/JSON/bitmap file
   and paste from disk all write back through `dfe_vfs::edit_archive` in the background:
   changes go through `ArchiveChange` (`Add`, `CreateFolder`, `Write`, `Delete`, `Rename`),

@@ -1118,14 +1118,16 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
   position persisted; navigating cancels in-flight loads.
 
 ### Step 27 - Archive editing and creation ⏳ (High) - create/edit shipped, password + drop-to-add open
-- Done: `crates/vfs/src/archive.rs` creates ZIP/7z/tar/tar.gz/tar.zst and edits ZIP/7z/tar/
-  tar.gz/tar.zst (add, write, create folder, delete, rename) through a scratch folder and a
-  temporary archive that is swapped in only on success; names are sanitised and traversal is
-  rejected; ISO/RAR stay read-only; reads `.tar.zst`. Round-trip tests cover create/edit,
-  traversal, read-only refusal and failed writes leaving the original untouched.
-- UI: right-click Add to ZIP / Add to 7z / Add to tar.zst, Extract here, and rename/delete/
-  new folder/new file/paste inside an archive, all off the UI thread. Also offers tar.zst in
-  Convert.
+- Done: `crates/vfs/src/archive.rs` creates ZIP/7z/tar/tar.gz/tar.zst and RAR (through an
+  installed WinRAR `Rar.exe`) and edits ZIP/7z/tar/tar.gz/tar.zst (add, write, create folder,
+  delete, rename) through a scratch folder and a temporary archive that is swapped in only
+  on success; names are sanitised and traversal is rejected; ISO and existing RAR archives
+  stay read-only; reads `.tar.zst`. Round-trip tests cover create/edit, RAR creation when
+  WinRAR is present, traversal, read-only refusal and failed writes leaving the original
+  untouched.
+- UI: right-click -> Add to archive flyout with ZIP, 7z, tar.zst and RAR, Extract here, and
+  rename/delete/new folder/new file/paste inside an archive, all off the UI thread. Also
+  offers tar.zst in Convert.
 - Still open: password-protected ZIP/7z/RAR, drop-to-add, a creation-options dialog, and
   byte progress/cancel for archive jobs.
 
