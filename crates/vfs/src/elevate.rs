@@ -92,6 +92,11 @@ pub fn run_elevated(_program: &str, _args: &[String]) -> bool {
     false
 }
 
+/// The single-instance mutex, kept so an elevated relaunch can hand it over
+/// without waiting for this process to exit.
+#[cfg(windows)]
+static INSTANCE_HANDLE: std::sync::Mutex<isize> = std::sync::Mutex::new(0);
+
 /// Keep one app instance per desktop session. The elevated handoff passes
 /// `replace = true`: the old window releases the slot as it exits, so the new
 /// elevated process waits briefly for it. Returns false when another instance
@@ -103,15 +108,15 @@ pub fn claim_single_instance(replace: bool) -> bool {
     use windows::core::HSTRING;
 
     let name = HSTRING::from("Local\\DiskFileExplorer.SingleInstance");
-    let attempts = if replace { 50 } else { 1 };
+    let attempts = if replace { 20 } else { 1 };
     for attempt in 0..attempts {
         match unsafe { CreateMutexW(None, true, &name) } {
             Ok(handle) => {
                 let exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
                 if !exists {
-                    // The mutex stays open for the life of the process; the
-                    // handle is intentionally never closed.
-                    let _ = handle;
+                    if let Ok(mut slot) = INSTANCE_HANDLE.lock() {
+                        *slot = handle.0 as isize;
+                    }
                     return true;
                 }
                 unsafe {
@@ -122,11 +127,30 @@ pub fn claim_single_instance(replace: bool) -> bool {
             Err(_) => return true,
         }
         if attempt + 1 < attempts {
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
     }
     false
 }
+
+/// Give the single-instance slot up right before an elevated relaunch, so the
+/// new process does not have to wait for this one to exit.
+#[cfg(windows)]
+pub fn release_single_instance() {
+    use windows::Win32::Foundation::{HANDLE, CloseHandle};
+    let Ok(mut slot) = INSTANCE_HANDLE.lock() else {
+        return;
+    };
+    if *slot != 0 {
+        unsafe {
+            let _ = CloseHandle(HANDLE(*slot as *mut _));
+        }
+        *slot = 0;
+    }
+}
+
+#[cfg(not(windows))]
+pub fn release_single_instance() {}
 
 #[cfg(not(windows))]
 pub fn claim_single_instance(_replace: bool) -> bool {
