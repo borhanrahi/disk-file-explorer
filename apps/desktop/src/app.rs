@@ -28,6 +28,7 @@ use crate::{theme, ui};
 
 mod components;
 mod media_engine;
+mod mpv;
 
 #[derive(Clone)]
 enum PaletteCommand {

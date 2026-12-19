@@ -1,14 +1,16 @@
-//! Links the Windows build against libmpv and puts its DLL next to the exe.
+//! Stages `libmpv-2.dll` for embedding into the exe.
 //!
-//! The mpv dev files (libmpv-2.dll + mpv.lib) live outside git, in
-//! `target/mpvdev` or the folder named by `MPV_DIR`, so the repository stays
-//! source-only. Release packaging copies the same DLL beside the app.
+//! The mpv DLL lives outside git: in `target/mpvdev`, `apps/desktop/native/mpv`
+//! or the folder named by `MPV_DIR`. Cargo embeds a copy from OUT_DIR, so the
+//! repository stays source-only while the release exe needs no extra file.
 
 use std::path::{Path, PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-env-changed=MPV_DIR");
     println!("cargo:rerun-if-changed=build.rs");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let staged = out.join("libmpv-2.dll");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -24,35 +26,19 @@ fn main() {
     }
     candidates.push(manifest.join("native").join("mpv"));
     candidates.push(root.join("target").join("mpvdev"));
-    let Some(dir) = candidates
+    let Some(dll) = candidates
         .into_iter()
-        .find(|dir| dir.join("mpv.lib").is_file())
+        .map(|dir| dir.join("libmpv-2.dll"))
+        .find(|path| path.is_file())
     else {
-        println!("cargo:warning=libmpv not found: set MPV_DIR or put mpv.lib and libmpv-2.dll in target/mpvdev");
-        return;
+        panic!(
+            "libmpv-2.dll not found: put it in target/mpvdev or set MPV_DIR to its folder"
+        );
     };
-    println!("cargo:rustc-link-search=native={}", dir.display());
-    let dll = dir.join("libmpv-2.dll");
-    if !dll.is_file() {
-        return;
-    }
-    // Copy next to the built exe so the app runs without touching PATH.
-    if let Ok(out) = std::env::var("OUT_DIR") {
-        let mut profile_dir = PathBuf::from(out);
-        for _ in 0..3 {
-            if let Some(parent) = profile_dir.parent() {
-                profile_dir = parent.to_path_buf();
-            }
-        }
-        if profile_dir.is_dir() {
-            let target = profile_dir.join("libmpv-2.dll");
-            let stale = match (std::fs::metadata(&target), std::fs::metadata(&dll)) {
-                (Ok(target_info), Ok(dll_info)) => target_info.len() != dll_info.len(),
-                _ => true,
-            };
-            if stale {
-                let _ = std::fs::copy(&dll, target);
-            }
-        }
+    println!("cargo:rerun-if-changed={}", dll.display());
+    let current = std::fs::metadata(&staged).map(|info| info.len()).ok();
+    let wanted = std::fs::metadata(&dll).map(|info| info.len()).ok();
+    if current != wanted {
+        std::fs::copy(&dll, &staged).expect("could not stage libmpv-2.dll");
     }
 }

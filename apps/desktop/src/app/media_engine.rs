@@ -59,9 +59,7 @@ mod imp {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
-    use libmpv2::Mpv;
-    use std::ffi::CString;
-    use std::os::raw::c_char;
+    use crate::app::mpv::Mpv;
     use std::sync::Arc;
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -295,9 +293,9 @@ mod imp {
         let Some(player) = current_player() else {
             return (0.0, 0.0, false);
         };
-        let position = player.get_property::<f64>("time-pos").unwrap_or(0.0);
-        let duration = player.get_property::<f64>("duration").unwrap_or(0.0);
-        let paused = player.get_property::<bool>("pause").unwrap_or(true);
+        let position = player.get_f64("time-pos").unwrap_or(0.0);
+        let duration = player.get_f64("duration").unwrap_or(0.0);
+        let paused = player.get_bool("pause").unwrap_or(true);
         (position, duration, !paused)
     }
 
@@ -1606,24 +1604,6 @@ mod imp {
             .and_then(|host| host.player.clone())
     }
 
-    /// Send one command with an exact argument list (paths are not parsed).
-    fn mpv_command(player: &Mpv, args: &[&str]) -> Result<(), String> {
-        let owned: Vec<CString> = args
-            .iter()
-            .map(|arg| CString::new(*arg).map_err(|error| error.to_string()))
-            .collect::<Result<_, _>>()?;
-        let mut pointers: Vec<*const c_char> = owned.iter().map(|arg| arg.as_ptr()).collect();
-        pointers.push(std::ptr::null());
-        let result = unsafe {
-            libmpv2_sys::mpv_command(player.ctx.as_ptr(), pointers.as_mut_ptr())
-        };
-        if result < 0 {
-            Err(format!("mpv: {}", libmpv2::MpvError::from(result)))
-        } else {
-            Ok(())
-        }
-    }
-
     fn ensure_host(parent: isize) -> Result<isize, String> {
         {
             let mut guard = lock_host();
@@ -1706,10 +1686,17 @@ mod imp {
         Ok(handle)
     }
 
+    fn yes_no(value: bool) -> &'static str {
+        if value { "yes" } else { "no" }
+    }
+
     fn apply_sound(volume: f32, muted: bool) {
         if let Some(player) = current_player() {
-            let _ = player.set_property("volume", f64::from(volume.clamp(0.0, 1.0)) * 100.0);
-            let _ = player.set_property("mute", muted);
+            player.set(
+                "volume",
+                &format!("{:.2}", f64::from(volume.clamp(0.0, 1.0)) * 100.0),
+            );
+            player.set("mute", yes_no(muted));
         }
     }
 
@@ -1718,29 +1705,29 @@ mod imp {
         if let Some(player) = current_player() {
             return Ok(player);
         }
-        let mpv = Mpv::with_initializer(|init| {
-            // mpv renders into our owned window and decodes every codec with
-            // FFmpeg, using the GPU for video and WASAPI for sound.
-            init.set_option("wid", hwnd as i64)?;
-            init.set_option("hwdec", "auto-safe")?;
-            let _ = init.set_option("vo", "gpu");
-            let _ = init.set_option("gpu-api", "d3d11");
-            let _ = init.set_option("audio-fallback-to-null", "yes");
-            let _ = init.set_option("keep-open", "yes");
-            let _ = init.set_option("idle", "yes");
-            let _ = init.set_option("input-default-bindings", "no");
-            let _ = init.set_option("input-vo-keyboard", "no");
-            let _ = init.set_option("osc", "no");
-            let _ = init.set_option("osd-level", "0");
-            let _ = init.set_option("force-window", "no");
-            // HDR: use the window's HDR colorspace when the display supports it,
-            // and tone map HDR to SDR otherwise.
-            let _ = init.set_option("target-colorspace-hint", "yes");
-            let _ = init.set_option("tone-mapping", "bt.2390");
-            let _ = init.set_option("hdr-compute-peak", "yes");
-            Ok(())
-        })
-        .map_err(|error| format!("Media engine could not start: {error}"))?;
+        // mpv renders into our owned window and decodes every codec with
+        // FFmpeg, using the GPU for video and WASAPI for sound.
+        let wid = hwnd.to_string();
+        let options: Vec<(&str, &str)> = vec![
+            ("wid", wid.as_str()),
+            ("hwdec", "auto-safe"),
+            ("vo", "gpu"),
+            ("gpu-api", "d3d11"),
+            ("audio-fallback-to-null", "yes"),
+            ("keep-open", "yes"),
+            ("idle", "yes"),
+            ("input-default-bindings", "no"),
+            ("input-vo-keyboard", "no"),
+            ("osc", "no"),
+            ("osd-level", "0"),
+            ("force-window", "no"),
+            // HDR: use the window's HDR colorspace when the display supports
+            // it, and tone map HDR to SDR otherwise.
+            ("target-colorspace-hint", "yes"),
+            ("tone-mapping", "bt.2390"),
+            ("hdr-compute-peak", "yes"),
+        ];
+        let mpv = Mpv::new(&options).map_err(|error| format!("Media engine could not start: {error}"))?;
         let player = Arc::new(mpv);
         let mut guard = lock_host();
         let Some(host) = guard.as_mut() else {
@@ -1786,7 +1773,7 @@ mod imp {
         if let Some(options) = options.as_deref() {
             args.push(options);
         }
-        if let Err(error) = mpv_command(&player, &args) {
+        if let Err(error) = player.command(&args) {
             return Err(format!("Media engine could not open {}: {error}", path.display()));
         }
         let fullscreen = lock_host()
@@ -1857,7 +1844,7 @@ mod imp {
             }
         }
         if let Some(player) = player {
-            let _ = mpv_command(&player, &["stop"]);
+            let _ = player.command(&["stop"]);
         }
     }
 
@@ -1908,7 +1895,7 @@ mod imp {
             return;
         };
         let hint = if mode == "tonemap" { "no" } else { "yes" };
-        let _ = player.set_property("target-colorspace-hint", hint);
+        player.set("target-colorspace-hint", hint);
         let curve = match mode {
             "tonemap" | "auto" => match tone_mapping {
                 "hable" | "mobius" | "clip" | "spline" | "reinhard" => tone_mapping,
@@ -1917,8 +1904,8 @@ mod imp {
             // Passthrough sends HDR as is; clipping only matters on SDR screens.
             _ => "clip",
         };
-        let _ = player.set_property("tone-mapping", curve);
-        let _ = player.set_property("hdr-compute-peak", mode != "passthrough");
+        player.set("tone-mapping", curve);
+        player.set("hdr-compute-peak", yes_no(mode != "passthrough"));
     }
 
     pub fn set_sound(volume: f32, muted: bool) {
@@ -1933,16 +1920,16 @@ mod imp {
         let Some(player) = current_player() else {
             return;
         };
-        let _ = player.set_property("pause", !playing);
+        player.set("pause", yes_no(!playing));
     }
 
     pub fn toggle() -> bool {
         let Some(player) = current_player() else {
             return false;
         };
-        let paused = player.get_property::<bool>("pause").unwrap_or(true);
+        let paused = player.get_bool("pause").unwrap_or(true);
         let wanted_paused = !paused;
-        let _ = player.set_property("pause", wanted_paused);
+        player.set("pause", yes_no(wanted_paused));
         !wanted_paused
     }
 
@@ -1950,14 +1937,14 @@ mod imp {
         let Some(player) = current_player() else {
             return;
         };
-        let duration = player.get_property::<f64>("duration").unwrap_or(0.0);
+        let duration = player.get_f64("duration").unwrap_or(0.0);
         let target = if duration > 0.0 {
             seconds.clamp(0.0, duration)
         } else {
             seconds.max(0.0)
         };
         let value = format!("{target:.3}");
-        let _ = mpv_command(&player, &["seek", &value, "absolute+exact"]);
+        let _ = player.command(&["seek", &value, "absolute+exact"]);
     }
 
     pub fn seek_by(delta: f64) -> f64 {
@@ -1976,10 +1963,10 @@ mod imp {
         if !has_file {
             return None;
         }
-        let position = player.get_property::<f64>("time-pos").unwrap_or(0.0);
-        let duration = player.get_property::<f64>("duration").unwrap_or(0.0);
-        let paused = player.get_property::<bool>("pause").unwrap_or(true);
-        let ended = player.get_property::<bool>("eof-reached").unwrap_or(false);
+        let position = player.get_f64("time-pos").unwrap_or(0.0);
+        let duration = player.get_f64("duration").unwrap_or(0.0);
+        let paused = player.get_bool("pause").unwrap_or(true);
+        let ended = player.get_bool("eof-reached").unwrap_or(false);
         Some(PlaybackState {
             playing: !paused && !ended,
             position,
