@@ -141,11 +141,19 @@ impl ExplorerApp {
             bar = bar.child(toggle);
         }
         if !ultra {
-            bar = bar.child(
-                ui::icon_button("refresh", icons::ROTATE_CW, false)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)))
-                    .tooltip(ui::tooltip("Refresh · F5")),
-            );
+            bar = bar
+                .child(
+                    ui::icon_button("refresh", icons::ROTATE_CW, false)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)))
+                        .tooltip(ui::tooltip("Refresh · F5")),
+                )
+                .child(
+                    ui::icon_button("quick-search", icons::SEARCH, self.quick_search.is_some())
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_quick_search(cx)
+                        }))
+                        .tooltip(ui::tooltip("Search everything · Alt Space")),
+                );
         }
         bar = bar
             .child(div().flex_1().min_w_0())
