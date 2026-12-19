@@ -7,7 +7,7 @@ use gpui::{
 
 use crate::app::{
     AppPage, ContextAction, ExplorerApp, FileClipboard, FileClipboardMode, blank_bitmap,
-    menu_divider, open_path,
+    menu_divider, open_path, same_path,
 };
 use crate::icons;
 use crate::{theme, ui};
@@ -40,13 +40,19 @@ impl ExplorerApp {
                 self.navigate(target, cx);
             }
             ContextAction::ContainingFolder => {
-                let parent = self.selected_entry().and_then(|entry| {
-                    std::path::Path::new(&entry.path)
+                if let Some(entry) = self.selected_entry().cloned() {
+                    let parent = std::path::Path::new(&entry.path)
                         .parent()
                         .map(|parent| parent.to_string_lossy().to_string())
-                });
-                if let Some(parent) = parent {
-                    self.navigate(parent, cx);
+                        .unwrap_or_else(|| self.current_path());
+                    if !same_path(&parent, &self.current_path()) {
+                        self.navigate(parent.clone(), cx);
+                    }
+                    self.set_page(AppPage::Explorer, cx);
+                    self.pane_mut().selection = vec![entry.path.clone()];
+                    self.pane_mut().anchor = None;
+                    self.refresh_visible();
+                    self.notice = Some(format!("Showing {} in {}", entry.name, parent));
                 }
             }
             ContextAction::OpenWith => {
@@ -126,8 +132,11 @@ impl ExplorerApp {
                 self.set_page(AppPage::Explorer, cx);
             }
             ContextAction::ContainingFolder => {
-                self.navigate(parent, cx);
+                self.navigate(parent.clone(), cx);
                 self.set_page(AppPage::Explorer, cx);
+                self.pane_mut().selection = vec![target.clone()];
+                self.pane_mut().anchor = None;
+                self.refresh_visible();
             }
             ContextAction::OpenWith => open_with(&target),
             ContextAction::NewFile

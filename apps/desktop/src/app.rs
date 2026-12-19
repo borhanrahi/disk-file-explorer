@@ -1668,6 +1668,7 @@ impl ExplorerApp {
             let paths = self.pane().selection.clone();
             let mut deleted = 0;
             let mut failed = 0;
+            let mut first_error = None;
             for path in &paths {
                 let is_dir = self
                     .pane()
@@ -1677,7 +1678,12 @@ impl ExplorerApp {
                     .is_some_and(|entry| entry.kind == EntryKind::Directory);
                 match dfe_vfs::remote::delete_path(path, is_dir) {
                     Ok(()) => deleted += 1,
-                    Err(_) => failed += 1,
+                    Err(error) => {
+                        failed += 1;
+                        if first_error.is_none() {
+                            first_error = Some(error.to_string());
+                        }
+                    }
                 }
             }
             let _ = self.tab_mut().load();
@@ -1686,7 +1692,10 @@ impl ExplorerApp {
             self.notice = Some(if failed == 0 {
                 format!("Deleted {deleted} item(s)")
             } else {
-                format!("Deleted {deleted}, {failed} failed")
+                format!(
+                    "Deleted {deleted}, {failed} failed: {}",
+                    first_error.unwrap_or_default()
+                )
             });
             cx.notify();
             return;
@@ -1695,10 +1704,16 @@ impl ExplorerApp {
         let paths = self.pane().selection.clone();
         let mut deleted = 0;
         let mut failed = 0;
+        let mut first_error = None;
         for path in &paths {
             match trash::delete(path) {
                 Ok(()) => deleted += 1,
-                Err(_) => failed += 1,
+                Err(error) => {
+                    failed += 1;
+                    if first_error.is_none() {
+                        first_error = Some(error.to_string());
+                    }
+                }
             }
         }
         self.scan_cache.clear();
@@ -1714,7 +1729,10 @@ impl ExplorerApp {
         self.notice = Some(if failed == 0 {
             format!("Moved {deleted} item(s) to the Recycle Bin")
         } else {
-            format!("Moved {deleted}, {failed} failed")
+            format!(
+                "Moved {deleted}, {failed} failed: {}",
+                first_error.unwrap_or_default()
+            )
         });
         cx.notify();
     }

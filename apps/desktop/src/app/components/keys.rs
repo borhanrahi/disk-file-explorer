@@ -120,6 +120,12 @@ impl ExplorerApp {
             return;
         }
 
+        if self.context_menu.is_some() && key == "escape" {
+            self.context_menu = None;
+            cx.notify();
+            return;
+        }
+
         if self.organizer.is_some() {
             if self.organizer_key(key, typed.as_deref(), mod_key, modifiers.shift, cx) {
                 return;
