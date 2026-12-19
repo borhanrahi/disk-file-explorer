@@ -515,6 +515,9 @@ impl ExplorerApp {
         // ShellExecuteW pumps COM messages; running it on the UI thread would
         // re-enter GPUI and abort the app. Do it from a background task.
         self.elevate_task = Some(cx.spawn(async move |this, cx| {
+            // Hand the single-instance slot over first, so the elevated
+            // process starts at once instead of waiting for this one to exit.
+            dfe_vfs::release_single_instance();
             let launched = cx
                 .background_spawn(async move {
                     if junk_cleaner {
@@ -537,6 +540,8 @@ impl ExplorerApp {
                         std::process::exit(0);
                     });
                 } else {
+                    // The user declined: take the slot back.
+                    dfe_vfs::claim_single_instance(false);
                     this.relaunching = false;
                     this.notice = Some("Administrator restart was cancelled".to_string());
                     cx.notify();
@@ -1273,11 +1278,7 @@ impl ExplorerApp {
                 this.treemap_focus = None;
             }));
         }
-        let mut budget = TreemapBudget {
-            cells: 240,
-            next_id: 0,
-        };
-        let cells = self.treemap_cells(root, 0, &mut budget, cx);
+        let cells = treemap_layout(root, TREEMAP_WIDTH, TREEMAP_HEIGHT);
         let mut panel = div()
             .w_full()
             .rounded(px(theme::RADIUS_LG))
@@ -1287,7 +1288,7 @@ impl ExplorerApp {
             .flex_col()
             .gap_2()
             .child(header)
-            .child(div().h(px(340.)).w_full().child(cells));
+            .child(self.treemap_mosaic(cells, cx));
         if let Some(node) = self
             .treemap_focus
             .as_deref()
@@ -1325,50 +1326,32 @@ impl ExplorerApp {
         panel
     }
 
-    fn treemap_cells(
-        &mut self,
-        node: &ScanNode,
-        depth: usize,
-        budget: &mut TreemapBudget,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let total = node.size.max(1) as f32;
-        let row = depth % 2 == 0;
-        let mut container = div().size_full().flex().gap_0p5();
-        container = if row {
-            container.flex_row()
-        } else {
-            container.flex_col()
-        };
-        let mut children: Vec<&ScanNode> =
-            node.children.iter().filter(|child| child.size > 0).collect();
-        children.sort_by(|a, b| b.size.cmp(&a.size));
-        children.truncate(14);
-        for child in children {
-            if budget.cells == 0 {
-                break;
-            }
-            budget.cells -= 1;
-            let id = budget.next_id;
-            budget.next_id += 1;
-            let fraction = (child.size as f32 / total).clamp(0.02, 1.);
-            let color = PALETTE[(id + depth) % PALETTE.len()];
-            let is_dir = child.is_dir;
-            let path = child.path.clone();
-            let name = child.name.clone();
-            let size = child.size;
-            let mut cell = div()
-                .id(("tm-cell", id))
-                .flex_none()
+    fn treemap_mosaic(&mut self, cells: Vec<TreemapCell>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut mosaic = div()
+            .id("tm-mosaic")
+            .relative()
+            .w_full()
+            .h(px(TREEMAP_HEIGHT))
+            .rounded(px(theme::RADIUS_SM))
+            .overflow_hidden()
+            .bg(rgb(theme::PANEL));
+        for (index, cell) in cells.into_iter().enumerate() {
+            let path = cell.path;
+            let is_dir = cell.is_dir;
+            let name = cell.name;
+            let size = cell.size;
+            let mut tile = div()
+                .id(("tm-cell", index))
+                .absolute()
+                .left(relative(cell.x / TREEMAP_WIDTH))
+                .top(relative(cell.y / TREEMAP_HEIGHT))
+                .w(relative(cell.w / TREEMAP_WIDTH))
+                .h(relative(cell.h / TREEMAP_HEIGHT))
                 .overflow_hidden()
-                .rounded(px(theme::RADIUS_SM))
-                .bg(rgb(color))
+                .bg(rgb(cell.color))
                 .border_1()
-                .border_color(rgba(theme::BORDER_SOFT))
-                .p_1()
-                .flex()
-                .flex_col()
-                .gap_0p5()
+                .border_color(rgba((theme::TEXT << 8) | 0x24))
+                .p_0p5()
                 .cursor_pointer()
                 .hover(|style| style.border_color(rgba(theme::ACCENT)))
                 .tooltip(ui::tooltip(format!("{name} \u{b7} {}", format_bytes(size))))
@@ -1379,16 +1362,10 @@ impl ExplorerApp {
                         this.treemap_focus = Some(path.clone());
                         cx.notify();
                     }
-                    // The parent cell has its own click: only the deepest wins.
                     cx.stop_propagation();
                 }));
-            cell = if row {
-                cell.w(relative(fraction)).h_full()
-            } else {
-                cell.h(relative(fraction)).w_full()
-            };
-            if fraction > 0.04 {
-                cell = cell.child(
+            if cell.w > 72. {
+                tile = tile.child(
                     div()
                         .truncate()
                         .text_size(px(theme::FONT_TINY))
@@ -1397,8 +1374,8 @@ impl ExplorerApp {
                         .child(name),
                 );
             }
-            if fraction > 0.12 {
-                cell = cell.child(
+            if cell.w > 90. && cell.h > 42. {
+                tile = tile.child(
                     div()
                         .truncate()
                         .text_size(px(9.))
@@ -1406,23 +1383,9 @@ impl ExplorerApp {
                         .child(format_bytes(size)),
                 );
             }
-            if child.is_dir
-                && !child.children.is_empty()
-                && depth < 5
-                && budget.cells > 0
-                && fraction > 0.03
-            {
-                cell = cell.child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .min_w_0()
-                        .child(self.treemap_cells(child, depth + 1, budget, cx)),
-                );
-            }
-            container = container.child(cell);
+            mosaic = mosaic.child(tile);
         }
-        container
+        mosaic
     }
 
     fn tree_filter_field(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1878,11 +1841,82 @@ fn collect_extension_files(
     files
 }
 
-/// Bounded element count for a treemap render.
-struct TreemapBudget {
-    cells: usize,
-    next_id: usize,
+/// The logical size the treemap is laid out in; rendering uses fractions of
+/// this, so the mosaic fills whatever the panel really measures.
+const TREEMAP_WIDTH: f32 = 1000.;
+const TREEMAP_HEIGHT: f32 = 340.;
+
+/// One cell of the flat treemap mosaic.
+struct TreemapCell {
+    path: String,
+    name: String,
+    size: u64,
+    is_dir: bool,
+    color: u32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
 }
+
+/// Lay the whole tree out as nested squarified mosaics and flatten it into one
+/// paint order: a folder first, its children on top of it.
+fn treemap_layout(root: &ScanNode, width: f32, height: f32) -> Vec<TreemapCell> {
+    const BUDGET: usize = 420;
+    let mut cells = Vec::new();
+    let mut queue = std::collections::VecDeque::new();
+    queue.push_back((root, (0.0f32, 0.0f32, width, height), 0usize, 0usize));
+    while let Some((node, rect, depth, seed)) = queue.pop_front() {
+        if cells.len() >= BUDGET || rect.2 < 5. || rect.3 < 5. {
+            continue;
+        }
+        let children: Vec<&ScanNode> = node
+            .children
+            .iter()
+            .filter(|child| child.size > 0)
+            .collect();
+        if children.is_empty() {
+            continue;
+        }
+        let sizes: Vec<u64> = children.iter().map(|child| child.size).collect();
+        for item in dfe_core::treemap::squarify(&sizes, rect.2, rect.3) {
+            if cells.len() >= BUDGET {
+                break;
+            }
+            let child = children[item.index];
+            let cell = (rect.0 + item.x, rect.1 + item.y, item.w, item.h);
+            let branch = if depth == 0 { item.index } else { seed };
+            let subdivide =
+                child.is_dir && depth < 8 && cell.2 > 22. && cell.3 > 16.;
+            cells.push(TreemapCell {
+                path: child.path.clone(),
+                name: child.name.clone(),
+                size: child.size,
+                is_dir: child.is_dir,
+                color: shade(PALETTE[branch % PALETTE.len()], depth),
+                x: cell.0,
+                y: cell.1,
+                w: cell.2,
+                h: cell.3,
+            });
+            if subdivide {
+                queue.push_back((child, cell, depth + 1, branch));
+            }
+        }
+    }
+    cells
+}
+
+/// Darken a pastel by nesting depth so every level stays readable.
+fn shade(color: u32, depth: usize) -> u32 {
+    let amount = (depth as f32 * 0.05).min(0.35);
+    let channel = |shift: u32| -> u32 {
+        let value = ((color >> shift) & 0xff) as f32;
+        (value * (1.0 - amount)).round() as u32
+    };
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
 
 
 #[derive(Clone)]

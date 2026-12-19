@@ -11,6 +11,7 @@ pub mod location;
 pub mod nameindex;
 pub mod organize;
 pub mod startup;
+pub mod treemap;
 
 pub use apps::{
     InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverReport, LeftoverTier, ScanMode,
