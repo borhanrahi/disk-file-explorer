@@ -9,16 +9,38 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
-    RenderImage, Stateful, Styled, Window, div, img, prelude::*, px, rgb, rgba,
+    RenderImage, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, anchored, div,
+    img, point, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::media_engine::{self, MediaEvent, PlaybackState, VideoRect};
-use crate::app::ExplorerApp;
+use crate::app::{ExplorerApp, menu_divider};
 use crate::icons;
 use crate::theme;
 
 const WAVE_BARS: usize = 120;
 static SEEK_BOUNDS: Mutex<(f32, f32, f32, f32)> = Mutex::new((0., 0., 0., 0.));
+/// Screen origin (physical px) and scale factor of the app window, used to map
+/// right clicks on the native video window into GPUI window coordinates.
+static WINDOW_METRICS: Mutex<(f32, f32, f32)> = Mutex::new((0., 0., 1.));
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum TrackMenuPage {
+    Root,
+    Audio,
+    Subtitles,
+}
+
+#[derive(Clone)]
+pub(crate) struct TrackMenuUi {
+    pub x: f32,
+    pub y: f32,
+    pub page: TrackMenuPage,
+    /// True when the root panel is shown (right click); false for a header button.
+    pub root_visible: bool,
+    pub audio: Vec<media_engine::MediaTrack>,
+    pub subtitles: Vec<media_engine::MediaTrack>,
+}
 
 /// State of the media page while a file is loaded or playing.
 pub(crate) struct MediaPlayerUi {
@@ -33,6 +55,7 @@ pub(crate) struct MediaPlayerUi {
     pub playlist_index: usize,
     pub error: Option<String>,
     pub state: PlaybackState,
+    pub track_menu: Option<TrackMenuUi>,
 }
 
 #[cfg(windows)]
@@ -53,7 +76,21 @@ pub(crate) fn window_hwnd(_window: &Window) -> Option<isize> {
 pub(crate) fn remember_window(window: &Window) {
     if let Some(hwnd) = window_hwnd(window) {
         media_engine::remember_parent(hwnd);
+        let (x, y) = media_engine::client_screen_origin(hwnd);
+        let scale = window.scale_factor();
+        if let Ok(mut guard) = WINDOW_METRICS.lock() {
+            *guard = (x as f32, y as f32, if scale > 0.0 { scale } else { 1.0 });
+        }
     }
+}
+
+fn track_menu_empty(text: &str) -> Div {
+    div()
+        .px_2()
+        .py_2()
+        .text_size(px(theme::FONT_TINY))
+        .text_color(rgb(theme::FAINT))
+        .child(text.to_string())
 }
 
 fn format_clock(seconds: f64) -> String {
@@ -138,6 +175,9 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
+        if self.media.as_ref().is_some_and(|media| media.track_menu.is_some()) {
+            media_engine::set_menu_open(false);
+        }
         self.save_media_position();
         let is_video = dfe_vfs::is_video_file(&disk_path);
         let playlist = media_playlist(&disk_path);
@@ -209,6 +249,7 @@ impl ExplorerApp {
             playlist_index,
             error,
             state,
+            track_menu: None,
         });
         self.settings.remember_media(&self.media.as_ref().unwrap().path);
         dfe_vfs::settings::save(&self.settings);
@@ -345,6 +386,16 @@ impl ExplorerApp {
                         }
                         MediaEvent::DropPaths(paths) => {
                             this.handle_media_drop(paths, cx);
+                            changed = true;
+                        }
+                        MediaEvent::ContextMenu { screen_x, screen_y } => {
+                            let (ox, oy, scale) = WINDOW_METRICS
+                                .lock()
+                                .map(|guard| *guard)
+                                .unwrap_or((0., 0., 1.));
+                            let x = (screen_x as f32 - ox) / scale.max(0.1);
+                            let y = (screen_y as f32 - oy) / scale.max(0.1);
+                            this.open_track_menu(x, y, TrackMenuPage::Root, true, cx);
                             changed = true;
                         }
                     }
@@ -592,6 +643,282 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// Open the themed audio/subtitle menu. `root_visible` shows the root
+    /// panel with a flyout; false shows the track list panel only.
+    fn open_track_menu(
+        &mut self,
+        x: f32,
+        y: f32,
+        page: TrackMenuPage,
+        root_visible: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.media.is_none() {
+            return;
+        }
+        let audio = media_engine::list_tracks("audio");
+        let subtitles = media_engine::list_tracks("subtitle");
+        if let Some(media) = self.media.as_mut() {
+            media.track_menu = Some(TrackMenuUi {
+                x,
+                y,
+                page,
+                root_visible,
+                audio,
+                subtitles,
+            });
+        }
+        // The video is a native window above the page; hide it while the menu
+        // is open so the GPUI menu is visible.
+        media_engine::set_menu_open(true);
+        cx.notify();
+    }
+
+    pub(crate) fn close_track_menu(&mut self, cx: &mut Context<Self>) {
+        let was_open = self
+            .media
+            .as_mut()
+            .and_then(|media| media.track_menu.take())
+            .is_some();
+        if was_open {
+            media_engine::set_menu_open(false);
+            cx.notify();
+        }
+    }
+
+    fn set_track_menu_page(&mut self, page: TrackMenuPage, cx: &mut Context<Self>) {
+        if let Some(menu) = self.media.as_mut().and_then(|media| media.track_menu.as_mut()) {
+            menu.page = page;
+        }
+        cx.notify();
+    }
+
+    fn choose_audio_track(&mut self, id: String, cx: &mut Context<Self>) {
+        media_engine::select_audio(&id);
+        self.close_track_menu(cx);
+    }
+
+    fn choose_subtitle_track(&mut self, id: String, cx: &mut Context<Self>) {
+        media_engine::select_subtitle(&id);
+        if id != "no" {
+            self.settings.player.subtitles = true;
+            dfe_vfs::settings::save(&self.settings);
+            media_engine::apply_subtitles(
+                true,
+                self.settings.player.subtitle_size,
+                self.settings.player.subtitle_delay_ms,
+            );
+        }
+        self.close_track_menu(cx);
+    }
+
+    fn track_menu_row(
+        &mut self,
+        id: SharedString,
+        label: String,
+        icon: &'static [u8],
+        selected: bool,
+        trailing: Option<&'static [u8]>,
+        on_click: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let marker = if selected {
+            icons::icon(icons::CHECK, 14., theme::ACCENT).into_any_element()
+        } else {
+            icons::icon(icon, 14., theme::MUTED).into_any_element()
+        };
+        div()
+            .id(id)
+            .h(px(30.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::TEXT_SOFT))
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .active(|style| style.opacity(0.8))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| on_click(this, cx)))
+            .child(marker)
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .when_some(trailing, |row, trailing| {
+                row.child(icons::icon(trailing, 13., theme::FAINT))
+            })
+    }
+
+    /// The app-styled right-click menu for the player (audio/subtitle tracks).
+    pub(crate) fn media_track_menu_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(menu) = self.media.as_ref().and_then(|media| media.track_menu.clone()) else {
+            return div().id("media-track-empty");
+        };
+        let page = menu.page;
+        let mut wrap = div().id("media-track-wrap").flex().relative();
+        if menu.root_visible {
+            let mut root = div()
+                .id("media-track-root")
+                .w(px(232.))
+                .p_1()
+                .rounded(px(theme::RADIUS_LG))
+                .border_1()
+                .border_color(rgba(theme::BORDER_STRONG))
+                .bg(rgb(theme::POPOVER))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+            root = root
+                .child(self.track_menu_row(
+                    SharedString::from("media-menu-play"),
+                    "Play / Pause".to_string(),
+                    icons::VIDEO,
+                    false,
+                    None,
+                    |this, cx| {
+                        this.media_toggle_play(cx);
+                        this.close_track_menu(cx);
+                    },
+                    cx,
+                ))
+                .child(self.track_menu_row(
+                    SharedString::from("media-menu-stop"),
+                    "Stop".to_string(),
+                    icons::X,
+                    false,
+                    None,
+                    |this, cx| {
+                        media_engine::set_menu_open(false);
+                        this.media_stop(cx);
+                    },
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.track_menu_row(
+                    SharedString::from("media-menu-audio"),
+                    "Audio".to_string(),
+                    icons::MUSIC,
+                    page == TrackMenuPage::Audio,
+                    Some(icons::CHEVRON_RIGHT),
+                    |this, cx| this.set_track_menu_page(TrackMenuPage::Audio, cx),
+                    cx,
+                ))
+                .child(self.track_menu_row(
+                    SharedString::from("media-menu-subtitles"),
+                    "Subtitles".to_string(),
+                    icons::LIST,
+                    page == TrackMenuPage::Subtitles,
+                    Some(icons::CHEVRON_RIGHT),
+                    |this, cx| this.set_track_menu_page(TrackMenuPage::Subtitles, cx),
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(
+                    div()
+                        .px_2()
+                        .py_1()
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::FAINT))
+                        .whitespace_normal()
+                        .child("Drop an .srt / .ass / .vtt file here to add subtitles"),
+                );
+            wrap = wrap.child(root);
+        }
+        if page != TrackMenuPage::Root {
+            let mut list = div()
+                .id("media-track-list")
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .max_h(px(440.))
+                .overflow_y_scroll()
+                .scrollbar_width(px(8.));
+            if page == TrackMenuPage::Audio {
+                if menu.audio.is_empty() {
+                    list = list.child(track_menu_empty("No audio tracks found"));
+                }
+                for (index, track) in menu.audio.iter().enumerate() {
+                    let id = track.id.clone();
+                    list = list.child(self.track_menu_row(
+                        SharedString::from(format!("media-audio-{index}")),
+                        track.label.clone(),
+                        icons::MUSIC,
+                        track.selected,
+                        None,
+                        move |this, cx| this.choose_audio_track(id.clone(), cx),
+                        cx,
+                    ));
+                }
+            } else {
+                let none_selected = !menu.subtitles.iter().any(|track| track.selected);
+                list = list.child(self.track_menu_row(
+                    SharedString::from("media-sub-off"),
+                    "Off".to_string(),
+                    icons::EYE_OFF,
+                    none_selected,
+                    None,
+                    |this, cx| this.choose_subtitle_track("no".to_string(), cx),
+                    cx,
+                ));
+                if menu.subtitles.is_empty() {
+                    list = list.child(track_menu_empty("No subtitle tracks found"));
+                }
+                for (index, track) in menu.subtitles.iter().enumerate() {
+                    let id = track.id.clone();
+                    list = list.child(self.track_menu_row(
+                        SharedString::from(format!("media-sub-{index}")),
+                        track.label.clone(),
+                        icons::LIST,
+                        track.selected,
+                        None,
+                        move |this, cx| this.choose_subtitle_track(id.clone(), cx),
+                        cx,
+                    ));
+                }
+            }
+            let mut submenu = div()
+                .id("media-track-submenu")
+                .w(px(272.))
+                .p_1()
+                .rounded(px(theme::RADIUS_LG))
+                .border_1()
+                .border_color(rgba(theme::BORDER_STRONG))
+                .bg(rgb(theme::POPOVER))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+            if menu.root_visible {
+                submenu = submenu
+                    .absolute()
+                    .left(px(226.))
+                    .top(px(-4.))
+                    .w(px(296.));
+            }
+            wrap = wrap.child(submenu.child(list));
+        }
+        div()
+            .id("media-track-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .occlude()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_track_menu(cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _: &MouseDownEvent, _, cx| this.close_track_menu(cx)),
+            )
+            .child(
+                anchored()
+                    .position(point(px(menu.x.max(8.)), px(menu.y.max(8.))))
+                    .snap_to_window()
+                    .child(wrap),
+            )
+    }
+
     pub(crate) fn media_view(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         remember_window(window);
         let pip = media_engine::is_pip();
@@ -687,16 +1014,22 @@ impl ExplorerApp {
                             })),
                     )
                     .child(
-                        ui_pill("media-audio-tracks", "Audio", icons::MUSIC).on_click(
-                            cx.listener(|_this, _: &ClickEvent, _, _cx| {
-                                media_engine::show_menu(Some("audio"));
+                        ui_pill("media-audio-tracks", "Audio", icons::MUSIC).on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                                let x = f32::from(event.position.x);
+                                let y = f32::from(event.position.y);
+                                this.open_track_menu(x, y, TrackMenuPage::Audio, false, cx);
                             }),
                         ),
                     )
                     .child(
-                        ui_pill("media-subtitle-tracks", "Subtitles", icons::LIST).on_click(
-                            cx.listener(|_this, _: &ClickEvent, _, _cx| {
-                                media_engine::show_menu(Some("subtitle"));
+                        ui_pill("media-subtitle-tracks", "Subtitles", icons::LIST).on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                                let x = f32::from(event.position.x);
+                                let y = f32::from(event.position.y);
+                                this.open_track_menu(x, y, TrackMenuPage::Subtitles, false, cx);
                             }),
                         ),
                     )

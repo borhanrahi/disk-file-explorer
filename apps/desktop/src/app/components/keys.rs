@@ -127,6 +127,16 @@ impl ExplorerApp {
             return;
         }
 
+        if self
+            .media
+            .as_ref()
+            .is_some_and(|media| media.track_menu.is_some())
+            && key == "escape"
+        {
+            self.close_track_menu(cx);
+            return;
+        }
+
         if self.bulk_rename.is_some() {
             if self.bulk_rename_key(key, typed.as_deref(), mod_key, cx) {
                 return;

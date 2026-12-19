@@ -33,6 +33,16 @@ pub enum MediaEvent {
     VolumeChanged(f32, bool),
     /// Files dropped on the video window (subtitle or media files).
     DropPaths(Vec<std::path::PathBuf>),
+    /// Right click on the video picture, in screen pixels.
+    ContextMenu { screen_x: i32, screen_y: i32 },
+}
+
+/// One audio or subtitle track reported by mpv.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MediaTrack {
+    pub id: String,
+    pub label: String,
+    pub selected: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -78,13 +88,11 @@ mod imp {
     use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
     use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
     use windows::Win32::UI::WindowsAndMessaging::{
-        AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-        GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetCursorPos, HMENU, HWND_NOTOPMOST,
-        HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer, MENU_ITEM_FLAGS, MF_CHECKED, MF_GRAYED,
-        MF_POPUP, MF_SEPARATOR, MF_STRING, RegisterClassW, SW_HIDE, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow,
-        SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-        TrackPopupMenu, WINDOW_EX_STYLE, WM_DROPFILES, WM_ERASEBKGND,
+        CreateWindowExW, DefWindowProcW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
+        GetCursorPos, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer,
+        RegisterClassW, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
+        SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_DROPFILES, WM_ERASEBKGND,
         WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
         WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CLIPCHILDREN,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, CS_DBLCLKS,
@@ -121,6 +129,7 @@ mod imp {
         pip: bool,
         video_rect: Option<(isize, VideoRect)>,
         visible: bool,
+        menu_open: bool,
         last_placed: Option<(i32, i32, i32, i32)>,
         pip_close: isize,
         fullscreen: bool,
@@ -1599,7 +1608,19 @@ mod imp {
                 LRESULT(0)
             }
             WM_RBUTTONUP => {
-                open_track_menu(hwnd, None);
+                let show = lock_host()
+                    .as_ref()
+                    .is_some_and(|host| !host.pip && !host.fullscreen && host.player.is_some());
+                if show {
+                    let mut point = POINT::default();
+                    unsafe {
+                        let _ = GetCursorPos(&mut point);
+                    }
+                    push_event(MediaEvent::ContextMenu {
+                        screen_x: point.x,
+                        screen_y: point.y,
+                    });
+                }
                 LRESULT(0)
             }
             WM_DROPFILES => {
@@ -1699,6 +1720,7 @@ mod imp {
             pip: false,
             video_rect: None,
             visible: false,
+            menu_open: false,
             last_placed: None,
             pip_close: 0,
             fullscreen: false,
@@ -1846,6 +1868,7 @@ mod imp {
             let fullscreen = host.fullscreen;
             host.path = None;
             host.pending_play = 0;
+            host.menu_open = false;
             if !fullscreen {
                 host.video_rect = None;
                 host.visible = false;
@@ -1900,6 +1923,7 @@ mod imp {
             if host.pip || host.fullscreen {
                 return;
             }
+            let visible = visible && !host.menu_open;
             let mut reparent = None;
             if host.parent != parent {
                 reparent = Some((HWND(host.hwnd as *mut _), parent));
@@ -1952,6 +1976,54 @@ mod imp {
         apply_sound(volume, muted);
     }
 
+    /// Hide the video picture while the GPUI track menu is open above it, then
+    /// bring the video back when the menu closes.
+    pub fn set_menu_open(open: bool) {
+        let (hide, restore): (Option<HWND>, bool) = {
+            let mut guard = lock_host();
+            let Some(host) = guard.as_mut() else {
+                return;
+            };
+            if host.pip || host.fullscreen {
+                return;
+            }
+            host.menu_open = open;
+            if open {
+                let hide = host.visible || host.video_rect.is_some();
+                host.visible = false;
+                host.last_placed = None;
+                (hide.then_some(HWND(host.hwnd as *mut std::ffi::c_void)), false)
+            } else {
+                let restore = host.video_rect.is_some();
+                if restore {
+                    host.visible = true;
+                    host.last_placed = None;
+                }
+                (None, restore)
+            }
+        };
+        if let Some(hwnd) = hide {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+        }
+        if restore {
+            apply_attachment();
+        }
+    }
+
+    /// Screen position of the app window's client area, in physical pixels.
+    pub fn client_screen_origin(parent: isize) -> (i32, i32) {
+        if parent == 0 {
+            return (0, 0);
+        }
+        let mut point = POINT::default();
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::ClientToScreen(HWND(parent as *mut _), &mut point);
+        }
+        (point.x, point.y)
+    }
+
     /// Apply the player's subtitle settings to the live mpv instance.
     pub fn apply_subtitles(enabled: bool, size: u32, delay_ms: i32) {
         let Some(player) = current_player() else {
@@ -1972,21 +2044,8 @@ mod imp {
         player.command(&["sub-add", text.as_str(), "select"])
     }
 
-    struct TrackRow {
-        id: i64,
-        label: String,
-        selected: bool,
-    }
-
-    enum MenuAction {
-        PlayPause,
-        Stop,
-        Audio(String),
-        Subtitle(String),
-    }
-
     /// Read mpv's track list for one kind ("audio" or "sub").
-    fn read_tracks(player: &Mpv, wanted: &str) -> Vec<TrackRow> {
+    fn read_tracks(player: &Mpv, wanted: &str) -> Vec<super::MediaTrack> {
         let count = player
             .get_string("track-list/count")
             .and_then(|value| value.trim().parse::<usize>().ok())
@@ -2027,13 +2086,13 @@ mod imp {
             let mut label = if parts.is_empty() {
                 format!("Track {id}")
             } else {
-                format!("Track {id}  ·  {}", parts.join(" · "))
+                format!("Track {id} · {}", parts.join(" · "))
             };
             if external {
-                label.push_str("  (file)");
+                label.push_str(" · file");
             }
-            rows.push(TrackRow {
-                id,
+            rows.push(super::MediaTrack {
+                id: id.to_string(),
                 label,
                 selected,
             });
@@ -2041,163 +2100,28 @@ mod imp {
         rows
     }
 
-    fn menu_text(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain(std::iter::once(0)).collect()
+    /// List audio or subtitle tracks ("audio" / "subtitle") for the menu UI.
+    pub fn list_tracks(kind: &str) -> Vec<super::MediaTrack> {
+        let wanted = if kind == "audio" { "audio" } else { "sub" };
+        current_player()
+            .map(|player| read_tracks(&player, wanted))
+            .unwrap_or_default()
     }
 
-    fn append_item(
-        menu: HMENU,
-        actions: &mut Vec<MenuAction>,
-        text: &str,
-        action: Option<MenuAction>,
-        checked: bool,
-    ) {
-        let wide = menu_text(text);
-        let id = match action {
-            Some(action) => {
-                let id = 100 + actions.len();
-                actions.push(action);
-                id
-            }
-            None => 0,
-        };
-        let mut flags: MENU_ITEM_FLAGS = MF_STRING;
-        if checked {
-            flags |= MF_CHECKED;
-        }
-        if id == 0 {
-            flags |= MF_GRAYED;
-        }
-        unsafe {
-            let _ = AppendMenuW(menu, flags, id, PCWSTR(wide.as_ptr()));
+    pub fn select_audio(id: &str) {
+        if let Some(player) = current_player() {
+            player.set("aid", id);
         }
     }
 
-    fn append_submenu(menu: HMENU, text: &str, submenu: HMENU) {
-        let wide = menu_text(text);
-        unsafe {
-            let _ = AppendMenuW(menu, MF_POPUP, submenu.0 as usize, PCWSTR(wide.as_ptr()));
+    pub fn select_subtitle(id: &str) {
+        if let Some(player) = current_player() {
+            player.set("sid", id);
         }
-    }
-
-    /// Build a popup menu listing audio or subtitle tracks from mpv.
-    fn build_tracks_menu(
-        player: &Mpv,
-        wanted: &str,
-        actions: &mut Vec<MenuAction>,
-    ) -> Option<HMENU> {
-        let menu = unsafe { CreatePopupMenu().ok()? };
-        if wanted == "sub" {
-            let current_off = player
-                .get_string("sid")
-                .map(|value| value.trim() == "no")
-                .unwrap_or(false);
-            append_item(
-                menu,
-                actions,
-                "Off",
-                Some(MenuAction::Subtitle("no".to_string())),
-                current_off,
-            );
-        }
-        let rows = read_tracks(player, wanted);
-        if rows.is_empty() {
-            append_item(menu, actions, "(none found)", None, false);
-        }
-        for row in rows {
-            let action = if wanted == "audio" {
-                MenuAction::Audio(row.id.to_string())
-            } else {
-                MenuAction::Subtitle(row.id.to_string())
-            };
-            append_item(menu, actions, &row.label, Some(action), row.selected);
-        }
-        Some(menu)
-    }
-
-    /// Native right-click menu drawn over the video window.
-    fn open_track_menu(hwnd: HWND, kind: Option<&str>) {
-        let Some(player) = current_player() else {
-            return;
-        };
-        let mut actions: Vec<MenuAction> = Vec::new();
-        let popup = match kind {
-            Some("audio") => match build_tracks_menu(&player, "audio", &mut actions) {
-                Some(menu) => menu,
-                None => return,
-            },
-            Some(_) => match build_tracks_menu(&player, "sub", &mut actions) {
-                Some(menu) => menu,
-                None => return,
-            },
-            None => {
-                let Ok(menu) = (unsafe { CreatePopupMenu() }) else {
-                    return;
-                };
-                append_item(menu, &mut actions, "Play / Pause", Some(MenuAction::PlayPause), false);
-                append_item(menu, &mut actions, "Stop", Some(MenuAction::Stop), false);
-                unsafe {
-                    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-                }
-                if let Some(audio) = build_tracks_menu(&player, "audio", &mut actions) {
-                    append_submenu(menu, "Audio", audio);
-                }
-                if let Some(subs) = build_tracks_menu(&player, "sub", &mut actions) {
-                    append_submenu(menu, "Subtitles", subs);
-                }
-                unsafe {
-                    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-                }
-                append_item(
-                    menu,
-                    &mut actions,
-                    "Drop an .srt / .ass / .vtt file here to add subtitles",
-                    None,
-                    false,
-                );
-                menu
-            }
-        };
-        let mut point = POINT::default();
-        let command = unsafe {
-            let _ = GetCursorPos(&mut point);
-            let command = TrackPopupMenu(
-                popup,
-                TPM_RETURNCMD | TPM_RIGHTBUTTON,
-                point.x,
-                point.y,
-                Some(0),
-                hwnd,
-                None,
-            );
-            let _ = DestroyMenu(popup);
-            command
-        };
-        let command = command.0;
-        if command >= 100 {
-            if let Some(action) = actions.get((command - 100) as usize) {
-                match action {
-                    MenuAction::PlayPause => push_event(MediaEvent::TogglePlay),
-                    MenuAction::Stop => push_event(MediaEvent::StopPlayback),
-                    MenuAction::Audio(id) => player.set("aid", id),
-                    MenuAction::Subtitle(id) => player.set("sid", id),
-                }
-            }
-        }
-    }
-
-    /// Open the audio/subtitle track menu at the mouse cursor (header buttons).
-    pub fn show_menu(kind: Option<&str>) {
-        let hwnd = lock_host()
-            .as_ref()
-            .map(|host| HWND(host.hwnd as *mut std::ffi::c_void));
-        let Some(hwnd) = hwnd else {
-            return;
-        };
-        open_track_menu(hwnd, kind);
     }
 
     pub fn set_playing(playing: bool) {
+
         let Some(player) = current_player() else {
             return;
         };
@@ -2394,7 +2318,15 @@ mod imp {
     pub fn add_subtitle(_path: &Path) -> Result<(), String> {
         Err("Media playback is Windows-only".to_string())
     }
-    pub fn show_menu(_kind: Option<&str>) {}
+    pub fn set_menu_open(_open: bool) {}
+    pub fn client_screen_origin(_parent: isize) -> (i32, i32) {
+        (0, 0)
+    }
+    pub fn list_tracks(_kind: &str) -> Vec<super::MediaTrack> {
+        Vec::new()
+    }
+    pub fn select_audio(_id: &str) {}
+    pub fn select_subtitle(_id: &str) {}
     pub fn play(
         _path: &Path,
         _start_at: Option<f64>,

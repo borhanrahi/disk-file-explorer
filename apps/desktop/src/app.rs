@@ -2919,6 +2919,12 @@ impl Render for ExplorerApp {
             .when(self.context_menu.is_some(), |root| {
                 root.child(deferred(self.context_menu_view(cx)))
             })
+            .when(
+                self.media
+                    .as_ref()
+                    .is_some_and(|media| media.track_menu.is_some()),
+                |root| root.child(deferred(self.media_track_menu_view(cx))),
+            )
             .when(self.quick_look.is_some(), |root| {
                 root.child(deferred(self.quick_look_view(window, cx)))
             })

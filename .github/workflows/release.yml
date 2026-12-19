@@ -166,3 +166,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes
+
+      # Keep only the 5 newest releases. Older releases and their tags are removed.
+      - name: Remove old releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release list --limit 100 --exclude-drafts --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[5:][] | .tagName' > old-releases.txt
+          while IFS= read -r tag; do
+            if [ -n "$tag" ]; then
+              echo "Deleting old release $tag"
+              gh release delete "$tag" --yes --cleanup-tag
+            fi
+          done < old-releases.txt
