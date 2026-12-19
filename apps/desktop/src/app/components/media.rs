@@ -30,6 +30,7 @@ pub(crate) struct MediaPlayerUi {
     pub subtitles: Vec<dfe_vfs::SubtitleCue>,
     pub subtitle_name: Option<String>,
     pub settings_open: bool,
+    pub fullscreen: bool,
     pub playlist: Vec<String>,
     pub playlist_index: usize,
     pub error: Option<String>,
@@ -79,13 +80,7 @@ fn media_playlist(path: &Path) -> Vec<String> {
             entries
                 .flatten()
                 .map(|entry| entry.path())
-                .filter(|candidate| {
-                    candidate.is_file()
-                        && candidate
-                            .extension()
-                            .and_then(|ext| ext.to_str())
-                            .is_some_and(dfe_vfs::is_media_extension)
-                })
+                .filter(|candidate| candidate.is_file() && dfe_vfs::is_media_file(candidate))
                 .collect()
         })
         .unwrap_or_default();
@@ -140,18 +135,13 @@ impl ExplorerApp {
         } else {
             PathBuf::from(&path)
         };
-        let extension = disk_path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if !dfe_vfs::is_media_extension(&extension) {
+        if !dfe_vfs::is_media_file(&disk_path) {
             self.notice = Some("Not an audio or video file".to_string());
             cx.notify();
             return;
         }
         self.save_media_position();
-        let is_video = dfe_vfs::is_video_extension(&extension);
+        let is_video = dfe_vfs::is_video_file(&disk_path);
         let playlist = media_playlist(&disk_path);
         let playlist_index = playlist
             .iter()
@@ -183,6 +173,10 @@ impl ExplorerApp {
             .media
             .as_ref()
             .is_some_and(|media| media.settings_open);
+        let fullscreen = self
+            .media
+            .as_ref()
+            .is_some_and(|media| media.fullscreen);
         let autoplay = self.settings.player.autoplay;
         let result = media_engine::play(&disk_path, start_at, volume, muted);
         let (mut state, error) = match result {
@@ -205,6 +199,7 @@ impl ExplorerApp {
             subtitles,
             subtitle_name,
             settings_open,
+            fullscreen,
             playlist,
             playlist_index,
             error,
@@ -222,12 +217,8 @@ impl ExplorerApp {
 
     /// True when the selected row is an audio or video file.
     pub(crate) fn can_play_selected_media(&self) -> bool {
-        self.selected_entry().is_some_and(|entry| {
-            entry
-                .extension
-                .as_deref()
-                .is_some_and(dfe_vfs::is_media_extension)
-        })
+        self.selected_entry()
+            .is_some_and(|entry| dfe_vfs::is_media_file(Path::new(&entry.path)))
     }
 
     /// Context menu / keyboard: play the selected row in the Media Engine.
@@ -237,12 +228,7 @@ impl ExplorerApp {
             cx.notify();
             return;
         };
-        let extension = entry
-            .extension
-            .as_deref()
-            .unwrap_or_default()
-            .to_ascii_lowercase();
-        if !dfe_vfs::is_media_extension(&extension) {
+        if !dfe_vfs::is_media_file(Path::new(&entry.path)) {
             self.notice = Some("Not an audio or video file".to_string());
             cx.notify();
             return;
@@ -320,6 +306,16 @@ impl ExplorerApp {
                         MediaEvent::PipRestore => {
                             media_engine::exit_pip();
                             changed = true;
+                        }
+                        MediaEvent::PipClose => {
+                            media_engine::exit_pip();
+                            if this.page == crate::app::AppPage::Media {
+                                changed = true;
+                            } else {
+                                this.stop_media_playback();
+                                cx.notify();
+                                return false;
+                            }
                         }
                     }
                 }
@@ -409,13 +405,41 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    pub(crate) fn media_stop(&mut self, cx: &mut Context<Self>) {
+    fn stop_media_playback(&mut self) {
         self.save_media_position();
         dfe_vfs::settings::save(&self.settings);
         self.media_generation += 1;
         self.media_tick = None;
         self.media = None;
         media_engine::stop();
+    }
+
+    fn exit_media_fullscreen(&mut self, window: &mut Window) {
+        if let Some(media) = self.media.as_mut() {
+            if media.fullscreen {
+                media.fullscreen = false;
+                if window.is_fullscreen() {
+                    window.toggle_fullscreen();
+                }
+            }
+        }
+    }
+
+    pub(crate) fn toggle_media_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(media) = self.media.as_mut() else {
+            return;
+        };
+        media.fullscreen = !media.fullscreen;
+        let want = media.fullscreen;
+        if window.is_fullscreen() != want {
+            window.toggle_fullscreen();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn media_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.exit_media_fullscreen(window);
+        self.stop_media_playback();
         cx.notify();
     }
 
@@ -446,11 +470,22 @@ impl ExplorerApp {
         self.media_play_index(index, cx);
     }
 
-    pub(crate) fn media_enter_pip(&mut self, cx: &mut Context<Self>) {
-        if self.media.as_ref().is_some_and(|media| media.is_video) {
-            media_engine::enter_pip(self.settings.player.pip_on_top);
-            cx.notify();
+    pub(crate) fn media_enter_pip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.media.as_ref().is_some_and(|media| media.is_video) {
+            return;
         }
+        if media_engine::is_pip() {
+            media_engine::exit_pip();
+        } else {
+            self.exit_media_fullscreen(window);
+            media_engine::enter_pip(self.settings.player.pip_on_top);
+        }
+        if let Some(state) = media_engine::state() {
+            if let Some(media) = self.media.as_mut() {
+                media.state = state;
+            }
+        }
+        cx.notify();
     }
 
     fn change_player_setting(&mut self, _cx: &mut Context<Self>, change: impl FnOnce(&mut dfe_vfs::settings::PlayerSettings)) {
@@ -529,7 +564,24 @@ impl ExplorerApp {
                     .media
                     .as_ref()
                     .is_some_and(|media| media.settings_open);
+                let fullscreen = self
+                    .media
+                    .as_ref()
+                    .is_some_and(|media| media.fullscreen);
+                let pip = self.media.as_ref().is_some_and(|media| media.state.pip)
+                    || media_engine::is_pip();
+                let show_playlist = self.settings.player.show_playlist;
                 header
+                    .child(
+                        ui_pill("media-playlist-toggle", "Playlist", icons::PANEL_RIGHT)
+                            .when(show_playlist, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.settings.player.show_playlist =
+                                    !this.settings.player.show_playlist;
+                                dfe_vfs::settings::save(&this.settings);
+                                cx.notify();
+                            })),
+                    )
                     .child(
                         ui_pill("media-settings-toggle", "Settings", icons::LIST)
                             .when(settings_open, |button| button.bg(rgba(theme::ACCENT_WASH)))
@@ -541,13 +593,28 @@ impl ExplorerApp {
                             })),
                     )
                     .child(
-                        ui_pill("media-pip", "PiP", icons::PANEL_RIGHT).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.media_enter_pip(cx)),
-                        ),
+                        ui_pill(
+                            "media-fullscreen",
+                            if fullscreen { "Exit full" } else { "Fullscreen" },
+                            icons::MONITOR,
+                        )
+                        .when(fullscreen, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.toggle_media_fullscreen(window, cx);
+                        })),
+                    )
+                    .child(
+                        ui_pill("media-pip", "PiP", icons::EXTERNAL_LINK)
+                            .when(pip, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.media_enter_pip(window, cx);
+                            })),
                     )
                     .child(
                         ui_pill("media-stop", "Stop", icons::X).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.media_stop(cx)),
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.media_stop(window, cx)
+                            }),
                         ),
                     )
             })
@@ -632,6 +699,7 @@ impl ExplorerApp {
             return div().into_any_element();
         };
         let is_video = media.is_video;
+        let fullscreen = media.fullscreen;
         let error = media.error.clone();
         let state = media.state;
         let waveform = media.waveform.clone();
@@ -643,6 +711,7 @@ impl ExplorerApp {
         let playlist = media.playlist.clone();
         let playlist_index = media.playlist_index;
         let show_waveform = self.settings.player.show_waveform;
+        let show_playlist = self.settings.player.show_playlist && !fullscreen;
         let subtitles_on = self.settings.player.subtitles;
         let subtitle_size = self.settings.player.subtitle_size;
         let subtitle_delay = self.settings.player.subtitle_delay_ms;
@@ -987,6 +1056,7 @@ impl ExplorerApp {
                 ui_pill("media-vol-up", "+", icons::MUSIC).on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
                         this.change_player_setting(cx, |settings| {
+                            settings.muted = false;
                             settings.volume = (settings.volume + 0.1).clamp(0.0, 1.0);
                         });
                         cx.notify();
@@ -1079,7 +1149,7 @@ impl ExplorerApp {
             .flex()
             .flex_row()
             .child(column)
-            .child(list)
+            .when(show_playlist, |row| row.child(list))
             .into_any_element()
     }
 

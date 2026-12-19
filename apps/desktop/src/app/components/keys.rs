@@ -6,7 +6,7 @@ use crate::app::{AppChip, AppPage, ExplorerApp};
 use crate::app::media_engine;
 
 impl ExplorerApp {
-    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
@@ -263,6 +263,7 @@ impl ExplorerApp {
                 "left" => self.media_seek_by(-self.settings.player.wheel_step(), cx),
                 "right" => self.media_seek_by(self.settings.player.wheel_step(), cx),
                 "up" => {
+                    self.settings.player.muted = false;
                     self.settings.player.volume =
                         (self.settings.player.volume + 0.1).clamp(0.0, 1.0);
                     media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
@@ -276,8 +277,19 @@ impl ExplorerApp {
                     dfe_vfs::settings::save(&self.settings);
                     cx.notify();
                 }
-                "p" => self.media_enter_pip(cx),
-                "escape" => self.set_page(AppPage::Explorer, cx),
+                "p" => self.media_enter_pip(window, cx),
+                "f" => self.toggle_media_fullscreen(window, cx),
+                "escape" => {
+                    let fullscreen = self
+                        .media
+                        .as_ref()
+                        .is_some_and(|media| media.fullscreen);
+                    if fullscreen {
+                        self.toggle_media_fullscreen(window, cx);
+                    } else {
+                        self.set_page(AppPage::Explorer, cx);
+                    }
+                }
                 _ => {}
             }
             return;

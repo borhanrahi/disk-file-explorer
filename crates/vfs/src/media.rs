@@ -29,6 +29,41 @@ pub fn is_media_extension(extension: &str) -> bool {
     is_audio_extension(extension) || is_video_extension(extension)
 }
 
+/// A path-aware check: `.ts` is both TypeScript source and MPEG transport
+/// stream, so only treat it as video when the bytes look like muxed TS packets.
+pub fn is_video_file(path: &Path) -> bool {
+    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
+    if !is_video_extension(extension) {
+        return false;
+    }
+    if extension.eq_ignore_ascii_case("ts") {
+        return is_mpeg_transport_stream(path);
+    }
+    true
+}
+
+/// True for audio and video files only (never TypeScript `.ts` sources).
+pub fn is_media_file(path: &Path) -> bool {
+    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
+    is_audio_extension(extension) || is_video_file(path)
+}
+
+fn is_mpeg_transport_stream(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut probe = [0u8; 377];
+    let Ok(read) = file.read(&mut probe) else {
+        return false;
+    };
+    read >= 189 && probe[0] == 0x47 && probe[188] == 0x47
+}
+
 /// Loudness of a track along its length: `bars` values in 0..1, the loudest 1.
 /// WAV is read directly; every other format is decoded to PCM through Media
 /// Foundation on Windows. `None` when the file has no readable audio.
@@ -393,5 +428,24 @@ mod tests {
         assert!(is_media_extension("MKV"));
         assert!(is_media_extension("mp3"));
         assert!(!is_media_extension("jpg"));
+    }
+
+    #[test]
+    fn ts_typescript_sources_are_not_media_but_mpeg_ts_is() {
+        let dir = std::env::temp_dir().join(format!("dfe-ts-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("dataset.ts");
+        std::fs::write(&source, "export const rows = [1, 2, 3];\n").unwrap();
+        assert!(!is_media_file(&source));
+        assert!(!is_video_file(&source));
+        let transport = dir.join("clip.ts");
+        let mut bytes = vec![0u8; 377];
+        bytes[0] = 0x47;
+        bytes[188] = 0x47;
+        std::fs::write(&transport, &bytes).unwrap();
+        assert!(is_media_file(&transport));
+        assert!(is_video_file(&transport));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -89,6 +89,7 @@ pub struct PlayerSettings {
     pub pip_on_top: bool,
     pub remember_position: bool,
     pub show_waveform: bool,
+    pub show_playlist: bool,
 }
 
 impl Default for PlayerSettings {
@@ -105,6 +106,7 @@ impl Default for PlayerSettings {
             pip_on_top: true,
             remember_position: true,
             show_waveform: true,
+            show_playlist: true,
         }
     }
 }

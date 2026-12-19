@@ -78,7 +78,10 @@ pub use archive::{
     edit_archive, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
     list_archive_entries,
 };
-pub use media::{is_audio_extension, is_media_extension, is_video_extension, waveform};
+pub use media::{
+    is_audio_extension, is_media_extension, is_media_file, is_video_extension, is_video_file,
+    waveform,
+};
 pub use preview_extra::{
     CsvTable, EmailPreview, has_rtl, hex_head, hex_row, load_csv, parse_eml,
 };

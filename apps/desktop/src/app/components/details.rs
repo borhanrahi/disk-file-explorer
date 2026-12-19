@@ -313,7 +313,7 @@ impl ExplorerApp {
                     .as_deref()
                     .unwrap_or_default()
                     .to_ascii_lowercase();
-                let media = dfe_vfs::is_media_extension(&extension);
+                let media = dfe_vfs::is_media_file(std::path::Path::new(&entry.path));
                 let builtin = self.settings.uses_builtin_media_player(&extension);
                 let explicit = self.settings.open_with_choice(&extension).map(str::to_string);
                 let open_path_for_dialog = entry.path.clone();
