@@ -160,8 +160,7 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - `crates/vfs/src/archive.rs` browses `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz` and
   `.iso` images as read-only folders: `C:\backup.zip\docs\readme.txt` lists, sorts,
   searches and opens like a normal path. `ArchiveVfs` implements `VfsProvider`; `Tab::load`
-  picks it for archive paths.
-- Opening an archive row enters it; Up/Back/Breadcrumbs walk out through the archive root
+  picks it for archive paths.- Opening an archive row enters it; Up/Back/Breadcrumbs walk out through the archive root
   to its folder. Files inside an archive open through a temp copy; quick look previews
   text, Markdown, images, PDF, fonts and covers the same way.
 - "Extract here" in the right-click menu (on archive rows, analyzer targets and inside an
@@ -175,6 +174,38 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Tests: `cargo test -p dfe-vfs archive` covers zip, tar, tar.gz, 7z and ISO listing,
   reading and extraction, plus path traversal rejection. RAR builds and compiles against
   `unrar-rs`; it has no fixture archive in the repo, so try one real `.rar` by hand.
+
+### Organizer and Convert
+
+- `crates/core/src/organize/` - the pure rules model and dry-run planner: conditions on a
+  name substring, an extension list, kind (image/video/audio/document/archive/program/
+  other), min/max size in MB and older/newer than N days (all ANDed, empty ones ignored);
+  actions move to a folder, move into a folder built from a template
+  (`{name} {ext} {kind} {year} {month} {day}`), rename by template, or Recycle Bin.
+  Safety refuses invalid Windows names, reserved device names, templates that climb out
+  of the organized folder, the source itself and every existing target; collisions inside
+  one plan are refused too. A summary counts moves, renames, recycles, conflicts and bytes.
+- `crates/vfs/src/organize.rs` - collects the folder's files, applies only the plan's
+  ready steps (never overwriting; copy+delete fallback across volumes), and saves one undo
+  journal (`organizer-undo.json`) with the inverse moves. Undo runs in reverse, keeps
+  failed entries for a retry and reports Recycle Bin items that must be restored there.
+- `components/organizer.rs` - modal rule editor (name, extensions, kind chips, size/age
+  fields, action chips, destination/template), automatic preview on open, the full step
+  list with refusals, warnings and unmatched files, Apply and Undo. Rules persist in
+  `settings.json`. Opened from the folder context menu and the palette.
+- `crates/vfs/src/convert/` - Convert targets per file: pictures (PNG, JPEG, WebP, BMP,
+  GIF, ICO) and picture to PDF; tables (CSV, TSV, JSON, HTML, Markdown); documents
+  (TXT, Markdown, HTML, PDF, DOCX, DOCX back to text, PDF page to PNG); archives (any
+  browsable archive to ZIP, 7z or tar.gz); audio and video through `ffmpeg` when it is on
+  PATH. Every conversion writes a numbered file next to the original through a `.part`
+  temp, so nothing is overwritten and a failure or cancel leaves no partial output.
+  ffmpeg runs as a helper process with a 10-minute timeout and a cancel flag that kills it.
+- `components/convert.rs` - the Convert panel from the right-click menu and the palette:
+  target chips grouped by family, Cancel while running and per-file results. The CLI
+  `--convert --to <fmt> <file>...` converts without a window.
+- Remaining polish (Step 24-25 extras): middle-click format ring, Shift+click remembered
+  options, Status Center/dock progress, AVIF/JPEG XL/SVG/RAW picture inputs, XLSX/ODS
+  tables, PDF to text, watcher auto-run for the organizer (off by default, not built).
 
 ## In progress
 
@@ -309,11 +340,6 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 - **Name index and quick search** - per-volume struct-of-arrays index, MFT build when elevated,
   USN journal + watcher refresh, persisted, `Alt+Space` quick search over apps/files/folders/
   bookmarks/settings, recency and learned picks, calculator, global hotkey - Step 23.
-- **Rules-based organizer** - conditions on name/extension/kind/size/age, move/template/rename/
-  Recycle actions, preview every step before Apply, undoable, auto-run off by default - Step 24.
-- **Convert menu** - pictures, audio, video, documents, tables and archives converted next to
-  the original, never overwritten; per-file helper processes with timeout/cancel/cleanup;
-  middle-click format ring, Shift+click options, CLI - Step 25.
 - **Media engine and extended preview viewers** - hardware-decoded audio/video playback,
   waveform scrubber, PiP, DirectLook-style helper process for heavy previews/media; viewers for
   archive, CSV, email, hex, info card, RTL Markdown, zoom/compare, documents; bottom preview
@@ -424,4 +450,3 @@ Run them before calling a slice done. `cargo check --workspace` is the per-commi
 ----
 
 
-Del / Move to recycle bin not working on explorer  , open cntainting folder too 
