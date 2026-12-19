@@ -35,6 +35,7 @@ windows = { version = "0.101", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_Security",
     "Win32_UI_Shell",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
     "Win32_NetworkManagement_NetManagement",
     "Win32_Graphics_Gdi",

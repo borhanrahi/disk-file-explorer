@@ -3,12 +3,15 @@
 What actually exists in the tree today, what is half-built, and what still needs code.
 
 Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
--p dfe-vfs` (22 + 159 passing), `cargo build -p disk-file-explorer`, and launch smoke
+-p dfe-vfs` (27 + 164 passing), `cargo build -p disk-file-explorer`, and launch smoke
 tests on Windows: default launch lands on the Dashboard with one tab; the Organizer opened
 from the palette previews 68 files (67 ready, 1 refused) with the rule editor and Undo; the
 Convert panel lists picture and document targets for a selection; `--convert --to bmp`
 wrote `photo.bmp` then `photo (1).bmp` without overwriting and rejected an impossible
-target. Earlier passes cover two tabs with Disk Analyzer, dual-pane screenshots at
+target; quick search opened from the global Alt+Space hotkey and from `Ctrl+Shift+F`,
+answered `2+2*3` with 8, matched the installed calculator app and, after the 3.4M-name
+index build, returned file/folder hits for `report`; the saved index reloaded on the next
+launch. Earlier passes cover two tabs with Disk Analyzer, dual-pane screenshots at
 1040x720 and 900x640 and a hover-tooltip check.
 
 ## Shipping
@@ -209,6 +212,29 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   options, Status Center/dock progress, AVIF/JPEG XL/SVG/RAW picture inputs, XLSX/ODS
   tables, PDF to text, watcher auto-run for the organizer (off by default, not built).
 
+### Search and quick search
+
+- `crates/vfs/src/nameindex.rs` - one struct-of-arrays index per volume: names and paths
+  live once in a UTF-8 arena, with offsets, a kind flag and a size per entry. A drive is
+  read from the NTFS `$MFT` when the volume is readable (`mft::index_entries`, full flat
+  records rather than the analyzer's trimmed tree) or by a parallel folder walk, then saved
+  as one compact little-endian file under `name-index/` with an atomic write. A stored
+  index is reused when the NTFS journal mark still matches (elevated); without volume access
+  it is trusted and the folder watcher deletes it when the open folder changes.
+- `crates/core/src/nameindex.rs` - pure scoring (`exact > prefix > word start > contains`,
+  allocation-free so millions of names stay cheap), learned-pick and recency boosts, search
+  kinds and the arithmetic evaluator behind `2+3*4` answers.
+- `components/quick_search.rs` - the floating panel (`Ctrl+Shift+F`, and `Alt+Space`
+  system-wide through `crates/vfs/src/hotkey.rs`, which registers the key on its own
+  message-loop thread and falls back quietly when another app owns it). Drives
+  are indexed lazily in the background with a live name count; every query runs off the UI
+  thread with a generation token. Results cover the calculator, installed apps, quick
+  access/drives/saved servers/Shelf bookmarks, Windows settings pages and file/folder names.
+  Keyboard only: Up/Down, Enter opens, Ctrl+Enter reveals in a new tab, Esc closes. Opens
+  feed `searchRecents` and `searchPicks` in `settings.json`, which raise future results.
+- Remaining (Step 23): incremental USN delta application instead of a rebuild, and a web
+  search fallback.
+
 ## In progress
 
 ### Disk analyzer
@@ -304,8 +330,7 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   export - Step 7.
 - **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning;
   report which files were added or removed between scans (the reference's USN name-index path is
-  Step 23; analyzer-side delta application is not scheduled yet).
-- **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
+  Step 23; analyzer-side delta application is not scheduled yet).- **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
   helper, persisted provisional sizes - Step 11.
 - **Prune second-pass extras** - junk-files pattern scan, cookies to preserve, delete locked
   files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, start
@@ -339,9 +364,6 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   a lazy "Show more options" submenu, Send to on its own thread, `CF_HDROP` drag out/in with drag
   image, drop targets, `IDropTarget`, `IFileOperation`, properties dialog, set as default file
   manager (`Win+E`, This PC, `/select,`, `shell:`), restore on uninstall - Steps 21, 35.
-- **Name index and quick search** - per-volume struct-of-arrays index, MFT build when elevated,
-  USN journal + watcher refresh, persisted, `Alt+Space` quick search over apps/files/folders/
-  bookmarks/settings, recency and learned picks, calculator, global hotkey - Step 23.
 - **Media engine and extended preview viewers** - hardware-decoded audio/video playback,
   waveform scrubber, PiP, DirectLook-style helper process for heavy previews/media; viewers for
   archive, CSV, email, hex, info card, RTL Markdown, zoom/compare, documents; bottom preview

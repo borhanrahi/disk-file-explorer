@@ -229,6 +229,12 @@ impl ExplorerApp {
             command: PaletteCommand::ConnectRemote,
         });
         items.push(PaletteItem {
+            label: "Quick search\u{2026}".into(),
+            hint: "Alt Space - files, apps, settings".into(),
+            icon: icons::SEARCH,
+            command: PaletteCommand::QuickSearch,
+        });
+        items.push(PaletteItem {
             label: "Convert selected\u{2026}".into(),
             hint: "Pictures, tables, documents, archives, media".into(),
             icon: icons::ROTATE_CW,
@@ -357,6 +363,7 @@ impl ExplorerApp {
                     self.begin_tab_rename(active, cx);
                 }
                 PaletteCommand::ConnectRemote => self.open_remote_connect(cx),
+                PaletteCommand::QuickSearch => self.open_quick_search(cx),
                 PaletteCommand::Convert => self.open_convert(cx),
                 PaletteCommand::Organize => self.open_organizer(cx),
                 PaletteCommand::AddToShelf => self.shelf_add_selection(cx),

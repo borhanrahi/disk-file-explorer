@@ -147,6 +147,12 @@ impl ExplorerApp {
             return;
         }
 
+        if self.quick_search_open() {
+            if self.quick_search_key(key, typed.as_deref(), mod_key, cx) {
+                return;
+            }
+        }
+
         if self.sessions_open {
             match key {
                 "escape" => {
@@ -413,6 +419,11 @@ impl ExplorerApp {
             return;
         }
 
+        if modifiers.alt && key == "space" {
+            self.open_quick_search(cx);
+            return;
+        }
+
         if mod_key {
             if self.install_monitor_pick.is_some() && key != "l" {
                 return;
@@ -432,6 +443,10 @@ impl ExplorerApp {
                     return;
                 }
                 "a" if modifiers.shift => self.shelf_add_selection(cx),
+                "f" if modifiers.shift => {
+                    self.open_quick_search(cx);
+                    return;
+                }
                 "o" if modifiers.shift => {
                     let path = self.current_path();
                     self.open_new_window_at(path, cx);

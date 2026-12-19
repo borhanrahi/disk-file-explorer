@@ -60,6 +60,7 @@ enum PaletteCommand {
     PinTab,
     RenameTab,
     ConnectRemote,
+    QuickSearch,
     Convert,
     Organize,
     AddToShelf,
@@ -509,6 +510,15 @@ pub struct ExplorerApp {
     /// The organizer's rules, preview and undo panel.
     organizer: Option<components::organizer::OrganizerState>,
     organizer_task: Option<Task<()>>,
+    /// Quick search: the panel, the per-drive name indexes and the build state.
+    quick_search: Option<components::quick_search::QuickSearchState>,
+    search_indexes: HashMap<String, Arc<dfe_vfs::nameindex::NameIndex>>,
+    search_progress: HashMap<String, Arc<dfe_vfs::nameindex::IndexProgress>>,
+    search_building: HashSet<String>,
+    search_tasks: Vec<Task<()>>,
+    search_task: Option<Task<()>>,
+    /// Watches the process-wide Alt+Space hotkey.
+    hotkey_task: Option<Task<()>>,
     /// Nearby Send: the service, nearby devices, offers, pairing and transfers.
     nearby: components::nearby::NearbyState,
 }
@@ -678,6 +688,13 @@ impl ExplorerApp {
             convert_task: None,
             organizer: None,
             organizer_task: None,
+            quick_search: None,
+            search_indexes: HashMap::new(),
+            search_progress: HashMap::new(),
+            search_building: HashSet::new(),
+            search_tasks: Vec::new(),
+            search_task: None,
+            hotkey_task: None,
             tab_menu: None,
             tab_name_edit: None,
             tab_drag: None,
@@ -712,6 +729,20 @@ impl ExplorerApp {
         app.active_pane = 0;
         app.start_watcher(cx);
         app.start_nearby_if_enabled(cx);
+        // Alt+Space anywhere in Windows opens quick search. The listener is
+        // process-wide; each window polls the flag it sets.
+        static HOTKEY: std::sync::Once = std::sync::Once::new();
+        HOTKEY.call_once(|| {
+            let _ = dfe_vfs::hotkey::spawn_quick_search_hotkey();
+        });
+        app.hotkey_task = Some(cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(200))
+                .await;
+            if dfe_vfs::hotkey::take_pressed() {
+                this.update(cx, |this, cx| this.open_quick_search(cx)).ok();
+            }
+        }));
         app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
             if window.is_window_active() {
                 this.activated_at = Instant::now();
@@ -805,6 +836,14 @@ impl ExplorerApp {
                     let prefix = path.to_ascii_lowercase();
                     this.scan_cache
                         .retain(|key, _| !key.to_ascii_lowercase().starts_with(&prefix));
+                    // The name index for this volume no longer matches the disk:
+                    // drop it so quick search rebuilds it from the next read.
+                    if let Some(root) = volume_root(&path) {
+                        this.search_indexes.remove(&root);
+                        if let Some(index) = dfe_vfs::nameindex::index_path(&root) {
+                            let _ = std::fs::remove_file(index);
+                        }
+                    }
                     dfe_vfs::folder_cache::discard_all();
                     if auto_refresh {
                         this.notice = Some("Folder changed \u{b7} refreshing".to_string());
@@ -2430,6 +2469,9 @@ impl Render for ExplorerApp {
             .when(self.organizer.is_some(), |root| {
                 root.child(deferred(self.organizer_modal(cx)))
             })
+            .when(self.quick_search.is_some(), |root| {
+                root.child(deferred(self.quick_search_panel(cx)))
+            })
             .when(self.shelf_open, |root| {
                 root.child(deferred(self.shelf_panel(cx)))
             })
@@ -2623,6 +2665,16 @@ fn unique_target(dir: &Path, name: &str, is_dir: bool) -> PathBuf {
 fn same_path(a: &str, b: &str) -> bool {
     a.trim_end_matches(['\\', '/'])
         .eq_ignore_ascii_case(b.trim_end_matches(['\\', '/']))
+}
+
+/// "C:\" for any path on that volume, so per-drive state has one key.
+fn volume_root(path: &str) -> Option<String> {
+    match std::path::Path::new(path).components().next()? {
+        std::path::Component::Prefix(prefix) => {
+            Some(format!("{}\\", prefix.as_os_str().to_string_lossy()))
+        }
+        _ => None,
+    }
 }
 
 /// A launch target arrives as `C:`, `C:\` or `C:\"` depending on the shell

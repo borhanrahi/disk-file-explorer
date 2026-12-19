@@ -97,6 +97,69 @@ pub fn scan_mft(path: &str, progress: Option<std::sync::Arc<ScanProgress>>) -> O
     Some(result)
 }
 
+/// One named record from the MFT, flat, for the quick-search name index.
+#[derive(Clone, Debug)]
+pub struct MftNameEntry {
+    /// This record's number.
+    pub record: u64,
+    /// The parent folder's record number.
+    pub parent: u64,
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+}
+
+/// Read the whole MFT as a flat name list. `None` for non-NTFS volumes or
+/// when the volume cannot be read; the caller falls back to a folder walk.
+pub fn index_entries(path: &str) -> Option<Vec<MftNameEntry>> {
+    let drive = drive_root(path)?;
+    let mut volume = File::open(format!("\\\\.\\{drive}")).ok()?;
+    let mut boot = [0u8; 512];
+    volume.read_exact(&mut boot).ok()?;
+    let info = parse_boot_sector(&boot)?;
+    volume.seek(SeekFrom::Start(info.mft_offset())).ok()?;
+    let mut first = vec![0u8; MFT_RECORD_SIZE];
+    volume.read_exact(&mut first).ok()?;
+    if !apply_fixups(&mut first, info.bytes_per_sector as usize) {
+        return None;
+    }
+    let (data_size, extents) = data_attribute(&first)?;
+    let (mut records, _) = parse_extents(
+        &mut volume,
+        info.cluster_size(),
+        &extents,
+        data_size,
+        info.bytes_per_sector as usize,
+        None,
+    )?;
+    merge_extensions(&mut records);
+    let mut entries = Vec::new();
+    for (record_index, record) in records.into_iter().enumerate() {
+        let Some(record) = record else {
+            continue;
+        };
+        if record.base != 0 || record.name.is_empty() {
+            continue;
+        }
+        entries.push(MftNameEntry {
+            record: record_index as u64,
+            parent: record.parent,
+            name: record.name,
+            is_dir: record.is_dir,
+            size: record.size,
+        });
+    }
+    Some(entries)
+}
+
+/// The volume's current USN journal position, when it can be read. Lets a
+/// stored name index tell whether the disk changed since it was written.
+pub fn journal_mark(path: &str) -> Option<JournalMark> {
+    let drive = drive_root(path)?;
+    let volume = File::open(format!("\\\\.\\{drive}")).ok()?;
+    query_journal(&volume)
+}
+
 /// Fold `$ATTRIBUTE_LIST` extension records into their base record. Without
 /// this a file whose `$DATA` lives in an extension counts as zero bytes.
 fn merge_extensions(records: &mut [Option<Record>]) {
