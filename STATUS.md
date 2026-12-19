@@ -381,13 +381,18 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   including the taskbar, so video fills the entire screen with no app chrome. Moving the pointer
   to the top or bottom edge reveals a dark overlay; it hides again when the pointer moves away
   (both show briefly when entering fullscreen). The top bar shows the Kestrel brand, format
-  badge, filename and a close X. The bottom bar has a thin one-line seek track with a white knob,
-  a one-line yellow volume slider with speaker/mute, play/pause, Stop, previous/next, padded
-  `HH:MM:SS / HH:MM:SS` time, mute and exit-fullscreen buttons. Seek and volume can be clicked
-  or dragged, buttons work, the wheel still seeks, and Next/Prev keep fullscreen while switching
-  tracks. Overlays are separate Win32 GDI windows owned by the media host so they draw above the
-  video window; MFPlay is released after hiding the host window to avoid a fullscreen shutdown
-  hang. A fullscreen session restores the attached video window immediately on exit.
+  badge, filename, an explicit restore-to-window button and a close X (both leave fullscreen).
+  The bottom bar has a thin one-line seek track with a white knob, a one-line yellow volume
+  slider with speaker/mute, play/pause, Stop, previous/next, padded `HH:MM:SS / HH:MM:SS` time,
+  mute and exit-fullscreen buttons. Seek and volume can be clicked or dragged, buttons activate
+  on mouse-up with capture (no click-through when an overlay closes), the wheel still seeks, and
+  Next/Prev keep fullscreen while switching tracks. Overlays are separate Win32 GDI windows
+  owned by the media host so they draw above the video window; MFPlay is released after hiding
+  the host window to avoid a fullscreen shutdown hang. Leaving fullscreen keeps the video host
+  visible while restoring its owned-window style (no hide/show that could lose the video
+  surface), repositions it over the page, and refreshes the picture for a few frames; an
+  explicit visibility check also re-shows the host if it was hidden while its rect stayed the
+  same.
 - Picture-in-picture: borderless always-on-top popup at the bottom-right with a circular X close
   button (returns the video to the page; closes playback if another page is open), double-click or
   "Return to window" restores; the page shows a placeholder while PiP is active. The attached
