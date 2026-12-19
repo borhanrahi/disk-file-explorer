@@ -89,6 +89,10 @@ pub struct Settings {
     pub nearby_name: String,
     /// The organizer's saved rules, edited in the Organizer panel.
     pub organizer_rules: Vec<dfe_core::organize::OrganizerRule>,
+    /// Quick search: opened targets, newest first, for recency ranking.
+    pub search_recents: Vec<String>,
+    /// Quick search: how often each target was opened.
+    pub search_picks: BTreeMap<String, u64>,
 }
 
 impl Settings {
