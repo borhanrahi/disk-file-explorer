@@ -1116,8 +1116,14 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
   (left/right seek, up/down volume), picture-in-picture toggle with always-on-top option and a
   close X button on the small window, sidecar SRT/VTT/ASS subtitles with size and delay
   controls, and an in-player settings panel (wheel seek step default 5 s, subtitle, loop,
-  autoplay, position memory, waveform, PiP-on-top). Mouse wheel up seeks back and wheel down
-  seeks forward by the configured step; clicking the video toggles play. Only audio/video are
+  autoplay, position memory, waveform, PiP-on-top). Fullscreen covers the whole monitor
+  (taskbar included) with PotPlayer-style top/bottom overlays that appear on hovering the top
+  or bottom edge and auto-hide: top title/format/filename/close bar, bottom one-line seek track
+  with knob, one-line volume slider, play/pause, stop, prev/next, padded time, mute and exit
+  buttons; seek and volume drag, Next/Prev keep fullscreen, overlays are separate Win32 GDI
+  windows above the MFPlay host and the host is hidden before releasing the player. Mouse
+  wheel up seeks back and wheel down seeks forward by the configured step; clicking the video
+  toggles play. Only audio/video are
   listed as media (`.ts` TypeScript sources are filtered out by content sniffing). It is the
   default media player and Properties offers an Open With override remembered per extension
   (`settings.open_with`).

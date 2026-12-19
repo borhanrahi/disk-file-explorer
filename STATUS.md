@@ -374,9 +374,20 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   language suffix), parsed in `crates/vfs/src/subtitle.rs` and drawn under the video with the
   configured size/delay.
 - Header buttons: Playlist on/off (remembered in `player.show_playlist`), Settings, Fullscreen
-  (toggles the app window fullscreen, hides the shell so the video fills the screen; `F` toggles,
-  `Esc` leaves fullscreen first), PiP (toggles in/out; entering PiP leaves fullscreen) and Stop.
-  Keyboard: space/enter play/pause, left/right seek, up/down volume (±10%, unmutes on up), `P` PiP.
+  (video only), PiP (toggles in/out; entering PiP leaves fullscreen) and Stop. Keyboard:
+  space/enter play/pause, left/right seek, up/down volume (±10%, unmutes on up), `F` fullscreen,
+  `P` PiP; `Esc` leaves fullscreen first.
+- Fullscreen (PotPlayer-style): a topmost borderless host window covers the current monitor
+  including the taskbar, so video fills the entire screen with no app chrome. Moving the pointer
+  to the top or bottom edge reveals a dark overlay; it hides again when the pointer moves away
+  (both show briefly when entering fullscreen). The top bar shows the Kestrel brand, format
+  badge, filename and a close X. The bottom bar has a thin one-line seek track with a white knob,
+  a one-line yellow volume slider with speaker/mute, play/pause, Stop, previous/next, padded
+  `HH:MM:SS / HH:MM:SS` time, mute and exit-fullscreen buttons. Seek and volume can be clicked
+  or dragged, buttons work, the wheel still seeks, and Next/Prev keep fullscreen while switching
+  tracks. Overlays are separate Win32 GDI windows owned by the media host so they draw above the
+  video window; MFPlay is released after hiding the host window to avoid a fullscreen shutdown
+  hang. A fullscreen session restores the attached video window immediately on exit.
 - Picture-in-picture: borderless always-on-top popup at the bottom-right with a circular X close
   button (returns the video to the page; closes playback if another page is open), double-click or
   "Return to window" restores; the page shows a placeholder while PiP is active. The attached
