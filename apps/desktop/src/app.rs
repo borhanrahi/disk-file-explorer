@@ -538,14 +538,18 @@ pub struct ExplorerApp {
     organizer: Option<components::organizer::OrganizerState>,
     organizer_task: Option<Task<()>>,
     /// Quick search: the panel, the per-drive name indexes and the build state.
-    quick_search: Option<components::quick_search::QuickSearchState>,
-    search_indexes: HashMap<String, Arc<dfe_vfs::nameindex::NameIndex>>,
+    quick_search: Option<components::quick_search::QuickSearchState>,    search_indexes: HashMap<String, Arc<dfe_vfs::nameindex::NameIndex>>,
     search_progress: HashMap<String, Arc<dfe_vfs::nameindex::IndexProgress>>,
     search_building: HashSet<String>,
     search_tasks: Vec<Task<()>>,
     search_task: Option<Task<()>>,
     /// Watches the process-wide Alt+Space hotkey.
     hotkey_task: Option<Task<()>>,
+    /// Bulk rename over a multi-selection.
+    bulk_rename: Option<components::bulk_rename::BulkRenameState>,
+    bulk_rename_task: Option<Task<()>>,
+    /// The pairs an undo removed, for Ctrl+Y.
+    redo_moves: Option<Vec<(String, String)>>,
     /// Nearby Send: the service, nearby devices, offers, pairing and transfers.
     nearby: components::nearby::NearbyState,
 }
@@ -730,6 +734,9 @@ impl ExplorerApp {
             search_tasks: Vec::new(),
             search_task: None,
             hotkey_task: None,
+            bulk_rename: None,
+            bulk_rename_task: None,
+            redo_moves: None,
             tab_menu: None,
             tab_name_edit: None,
             tab_drag: None,
@@ -1209,6 +1216,48 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// Undo the last file batch (organizer, bulk rename) and keep it for redo.
+    pub(crate) fn undo_file_batch(&mut self, cx: &mut Context<Self>) {
+        if self.organizer_task.is_some() {
+            return;
+        }
+        let journal = dfe_vfs::organize::last_journal();
+        self.organizer_task = Some(cx.spawn(async move |this, cx| {
+            let outcome = cx
+                .background_spawn(async { dfe_vfs::organize::undo_last() })
+                .await;
+            this.update(cx, |this, cx| {
+                this.organizer_task = None;
+                match outcome {
+                    Some(outcome) => {
+                        if let Some(journal) = journal {
+                            this.redo_moves = Some(dfe_vfs::organize::net_pairs(&journal));
+                        }
+                        this.notice = Some(outcome.summary());
+                        this.reload_tabs();
+                    }
+                    None => this.notice = Some("Nothing to undo".to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    /// Put back the batch the last undo removed.
+    pub(crate) fn redo_file_batch(&mut self, cx: &mut Context<Self>) {
+        let Some(pairs) = self.redo_moves.take() else {
+            self.notice = Some("Nothing to redo".to_string());
+            cx.notify();
+            return;
+        };
+        let outcome = dfe_vfs::organize::apply_moves(&pairs);
+        self.notice = Some(outcome.summary());
+        self.reload_tabs();
+        cx.notify();
+    }
+
     /// Reload every tab's listing and repaint, after files changed on disk.
     pub(crate) fn reload_tabs(&mut self) {
         for pane in &mut self.panes {
@@ -1534,6 +1583,10 @@ impl ExplorerApp {
 
     fn begin_rename(&mut self, cx: &mut Context<Self>) {
         if self.read_only_here(cx) {
+            return;
+        }
+        if self.pane().selection.len() > 1 {
+            self.open_bulk_rename(cx);
             return;
         }
         let Some(entry) = self.selected_entry().cloned() else {
@@ -2538,6 +2591,9 @@ impl Render for ExplorerApp {
             })
             .when(self.quick_search.is_some(), |root| {
                 root.child(deferred(self.quick_search_panel(cx)))
+            })
+            .when(self.bulk_rename.is_some(), |root| {
+                root.child(deferred(self.bulk_rename_modal(cx)))
             })
             .when(self.shelf_open, |root| {
                 root.child(deferred(self.shelf_panel(cx)))

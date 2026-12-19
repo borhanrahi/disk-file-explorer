@@ -36,3 +36,4 @@ pub(crate) mod nearby;
 pub(crate) mod convert;
 pub(crate) mod organizer;
 pub(crate) mod quick_search;
+pub(crate) mod bulk_rename;

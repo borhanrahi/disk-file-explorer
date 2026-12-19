@@ -126,6 +126,12 @@ impl ExplorerApp {
             return;
         }
 
+        if self.bulk_rename.is_some() {
+            if self.bulk_rename_key(key, typed.as_deref(), mod_key, cx) {
+                return;
+            }
+        }
+
         if self.organizer.is_some() {
             if self.organizer_key(key, typed.as_deref(), mod_key, modifiers.shift, cx) {
                 return;
@@ -456,6 +462,8 @@ impl ExplorerApp {
                 "c" => self.copy_selection(false, cx),
                 "x" => self.copy_selection(true, cx),
                 "v" => self.paste(cx),
+                "z" => self.undo_file_batch(cx),
+                "y" => self.redo_file_batch(cx),
                 "k" => {
                     self.palette_open = true;
                     self.palette_query.clear();

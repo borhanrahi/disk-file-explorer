@@ -197,6 +197,39 @@ fn apply_plan_to(plan: &OrganizePlan, journal_path: Option<&Path>) -> OrganizeOu
     outcome
 }
 
+/// Run `from -> to` moves in a swap-safe order and journal what moved, so
+/// [`undo_last`] puts every file back.
+pub fn apply_moves(pairs: &[(String, String)]) -> OrganizeOutcome {
+    apply_moves_to(pairs, journal_path().as_deref())
+}
+
+fn apply_moves_to(pairs: &[(String, String)], journal_path: Option<&Path>) -> OrganizeOutcome {
+    let mut outcome = OrganizeOutcome::default();
+    let mut journal = OrganizeJournal {
+        id: now_ms(),
+        at: now_ms(),
+        ..Default::default()
+    };
+    for (from, to, temporary) in dfe_core::rename::order_moves(pairs) {
+        match move_file(Path::new(&from), Path::new(&to)) {
+            Ok(()) => {
+                journal.entries.push(JournalEntry { from, to });
+                if !temporary {
+                    outcome.moved += 1;
+                }
+            }
+            Err(error) => outcome.failed.push((from, error)),
+        }
+    }
+    if !journal.is_empty() {
+        if let Some(path) = journal_path {
+            let _ = save_journal(path, &journal);
+        }
+        outcome.journal = Some(journal);
+    }
+    outcome
+}
+
 /// Undo the last applied batch, when there is one.
 pub fn undo_last() -> Option<UndoOutcome> {
     let path = journal_path()?;
@@ -210,6 +243,21 @@ pub fn last_journal() -> Option<OrganizeJournal> {
     serde_json::from_str(&text).ok()
 }
 
+/// The net `original -> final` pairs of a journal, following its hops. A swap
+/// records three hops (a->temp, b->a, temp->b); the net pairs are a->b, b->a.
+pub fn net_pairs(journal: &OrganizeJournal) -> Vec<(String, String)> {
+    let mut map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for entry in &journal.entries {
+        let origin = map
+            .remove(&entry.from)
+            .unwrap_or_else(|| entry.from.clone());
+        map.insert(entry.to.clone(), origin);
+    }
+    map.into_iter()
+        .map(|(current, origin)| (origin, current))
+        .collect()
+}
+
 fn undo_from(path: &Path) -> Option<UndoOutcome> {
     let text = fs::read_to_string(path).ok()?;
     let journal: OrganizeJournal = serde_json::from_str(&text).ok()?;
@@ -217,42 +265,36 @@ fn undo_from(path: &Path) -> Option<UndoOutcome> {
         recycled: journal.recycled.len(),
         ..Default::default()
     };
-    let mut remaining = Vec::new();
-    for entry in journal.entries.iter().rev() {
-        let from = Path::new(&entry.from);
-        let to = Path::new(&entry.to);
-        if from.exists() {
-            outcome.failed.push((
-                entry.from.clone(),
-                "something already has that name".to_string(),
-            ));
-            remaining.push(entry.clone());
+    // Put every file back where it came from, in a swap-safe order: the
+    // forward batch may have swapped names.
+    let inverse: Vec<(String, String)> = net_pairs(&journal)
+        .into_iter()
+        .map(|(origin, current)| (current, origin))
+        .collect();
+    for (from, to, temporary) in dfe_core::rename::order_moves(&inverse) {
+        if !Path::new(&from).exists() {
+            outcome
+                .failed
+                .push((to.clone(), "the moved file is no longer there".to_string()));
             continue;
         }
-        if !to.exists() {
-            outcome.failed.push((
-                entry.from.clone(),
-                "the moved file is no longer there".to_string(),
-            ));
+        if Path::new(&to).exists() {
+            outcome
+                .failed
+                .push((to.clone(), "something already has that name".to_string()));
             continue;
         }
-        match move_file(to, from) {
-            Ok(()) => outcome.restored += 1,
-            Err(error) => {
-                outcome.failed.push((entry.from.clone(), error));
-                remaining.push(entry.clone());
+        match move_file(Path::new(&from), Path::new(&to)) {
+            Ok(()) => {
+                if !temporary {
+                    outcome.restored += 1;
+                }
             }
+            Err(error) => outcome.failed.push((to, error)),
         }
     }
-    if remaining.is_empty() {
+    if outcome.failed.is_empty() {
         let _ = fs::remove_file(path);
-    } else {
-        let left = OrganizeJournal {
-            entries: remaining,
-            recycled: Vec::new(),
-            ..journal
-        };
-        let _ = save_journal(path, &left);
     }
     Some(outcome)
 }
@@ -368,6 +410,30 @@ mod tests {
         apply_plan_to(&plan, Some(&journal));
         let saved = fs::read_to_string(&journal).unwrap();
         assert!(saved.contains("one"));
+    }
+
+    #[test]
+    fn apply_moves_swaps_names_and_undo_swaps_them_back() {
+        let dir = scratch("swap");
+        let a = dir.join("a.txt");
+        let b = dir.join("b.txt");
+        fs::write(&a, b"a").unwrap();
+        fs::write(&b, b"b").unwrap();
+        let journal = dir.join("journal.json");
+        let pairs = vec![
+            (a.to_string_lossy().to_string(), b.to_string_lossy().to_string()),
+            (b.to_string_lossy().to_string(), a.to_string_lossy().to_string()),
+        ];
+        let outcome = apply_moves_to(&pairs, Some(&journal));
+        assert_eq!(outcome.moved, 2);
+        assert_eq!(fs::read_to_string(&a).unwrap(), "b");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "a");
+        let undo = undo_from(&journal).unwrap();
+        assert_eq!(undo.restored, 2);
+        assert_eq!(fs::read_to_string(&a).unwrap(), "a");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "b");
+        assert!(!journal.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

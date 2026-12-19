@@ -10,6 +10,7 @@ pub mod entry;
 pub mod location;
 pub mod nameindex;
 pub mod organize;
+pub mod rename;
 pub mod startup;
 pub mod treemap;
 
