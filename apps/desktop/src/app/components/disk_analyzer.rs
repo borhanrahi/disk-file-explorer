@@ -2446,8 +2446,8 @@ mod tests {
     use crate::app::TreeSort;
 
     use super::{
-        TREE_CHILD_CAP, TreeRow, age_label, filtered_tree_rows, push_tree_rows, seconds_label,
-        shell_argument, sorted_folders,
+        TREE_CHILD_CAP, TreeRow, age_label, filtered_tree_rows, page_bounds, push_tree_rows,
+        seconds_label, shell_argument, sorted_folders,
     };
 
     fn file(name: &str, size: u64) -> ScanNode {
