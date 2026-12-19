@@ -78,6 +78,8 @@ impl ExplorerApp {
                 }
             }
             ContextAction::Extract => self.extract_selected(cx),
+            ContextAction::Convert => self.open_convert(cx),
+            ContextAction::Organize => self.open_organizer(cx),
             ContextAction::AddToShelf => self.shelf_add_selection(cx),
             ContextAction::SendToDevice => {
                 let paths = self.pane().selection.clone();
@@ -197,6 +199,8 @@ impl ExplorerApp {
             ContextAction::SendToDevice => self.open_nearby_send(vec![target], cx),
             ContextAction::Paste
             | ContextAction::NewFolder
+            | ContextAction::Convert
+            | ContextAction::Organize
             | ContextAction::Restore
             | ContextAction::Purge
             | ContextAction::EmptyRecycle
@@ -375,6 +379,15 @@ impl ExplorerApp {
                     cx,
                 ));
             }
+            if menu.target.is_none() && self.has_convertible_selection() {
+                panel = panel.child(self.context_item(
+                    "Convert\u{2026}",
+                    icons::ROTATE_CW,
+                    ContextAction::Convert,
+                    None,
+                    cx,
+                ));
+            }
             panel = panel
                 .child(menu_divider())
                 .child(self.context_item(
@@ -507,6 +520,18 @@ impl ExplorerApp {
                     "Extract here",
                     icons::FOLDER_OPEN,
                     ContextAction::Extract,
+                    None,
+                    cx,
+                ));
+            }
+            if !dfe_vfs::is_archive_path(&self.current_path())
+                && !dfe_vfs::is_remote_path(&self.current_path())
+                && !self.recycle_view()
+            {
+                panel = panel.child(menu_divider()).child(self.context_item(
+                    "Organize this folder\u{2026}",
+                    icons::LIST,
+                    ContextAction::Organize,
                     None,
                     cx,
                 ));

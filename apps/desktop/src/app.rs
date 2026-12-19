@@ -60,6 +60,8 @@ enum PaletteCommand {
     PinTab,
     RenameTab,
     ConnectRemote,
+    Convert,
+    Organize,
     AddToShelf,
     ToggleShelf,
     ClearShelf,
@@ -264,6 +266,8 @@ enum ContextAction {
     CopyPath,
     Reveal,
     Extract,
+    Convert,
+    Organize,
     AddToShelf,
     SendToDevice,
     NewFolder,
@@ -499,6 +503,12 @@ pub struct ExplorerApp {
     shelf_open: bool,
     /// The pane-compare report, when the user asked for one.
     compare: Option<Vec<CompareRow>>,
+    /// The Convert panel for the selected files.
+    convert: Option<components::convert::ConvertState>,
+    convert_task: Option<Task<()>>,
+    /// The organizer's rules, preview and undo panel.
+    organizer: Option<components::organizer::OrganizerState>,
+    organizer_task: Option<Task<()>>,
     /// Nearby Send: the service, nearby devices, offers, pairing and transfers.
     nearby: components::nearby::NearbyState,
 }
@@ -664,6 +674,10 @@ impl ExplorerApp {
             preview_open: false,
             shelf_open: false,
             compare: None,
+            convert: None,
+            convert_task: None,
+            organizer: None,
+            organizer_task: None,
             tab_menu: None,
             tab_name_edit: None,
             tab_drag: None,
@@ -1119,6 +1133,16 @@ impl ExplorerApp {
         self.notice = Some("Session restored".to_string());
         self.save_session();
         cx.notify();
+    }
+
+    /// Reload every tab's listing and repaint, after files changed on disk.
+    pub(crate) fn reload_tabs(&mut self) {
+        for pane in &mut self.panes {
+            for tab in &mut pane.tabs {
+                let _ = tab.load();
+            }
+        }
+        self.refresh_visible();
     }
 
     fn after_navigation(&mut self, cx: &mut Context<Self>) {
@@ -2381,6 +2405,12 @@ impl Render for ExplorerApp {
             })
             .when(self.sessions_open, |root| {
                 root.child(deferred(self.sessions_modal(cx)))
+            })
+            .when(self.convert.is_some(), |root| {
+                root.child(deferred(self.convert_modal(cx)))
+            })
+            .when(self.organizer.is_some(), |root| {
+                root.child(deferred(self.organizer_modal(cx)))
             })
             .when(self.shelf_open, |root| {
                 root.child(deferred(self.shelf_panel(cx)))

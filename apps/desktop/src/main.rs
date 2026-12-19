@@ -20,6 +20,9 @@ fn main() {
     if let Some(code) = health_helper() {
         std::process::exit(code);
     }
+    if let Some(code) = convert_cli() {
+        std::process::exit(code);
+    }
     let args: Vec<String> = std::env::args().collect();
     let replace = args.iter().any(|arg| arg == "--replace");
     if !dfe_vfs::claim_single_instance(replace) {
@@ -85,6 +88,55 @@ fn health_helper() -> Option<i32> {
     } else {
         1
     })
+}
+
+/// `--convert --to <fmt> <file>...`: convert files without a window and print
+/// each finished path. Exits 1 when any file failed.
+fn convert_cli() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let start = args.iter().position(|arg| arg == "--convert")?;
+    let mut target_ext: Option<String> = None;
+    let mut files: Vec<String> = Vec::new();
+    let mut index = start + 1;
+    while index < args.len() {
+        if args[index] == "--to" {
+            target_ext = args.get(index + 1).cloned();
+            index += 2;
+        } else {
+            files.push(args[index].clone());
+            index += 1;
+        }
+    }
+    let Some(target_ext) = target_ext else {
+        eprintln!("usage: disk-file-explorer --convert --to <fmt> <file>...");
+        return Some(2);
+    };
+    if files.is_empty() {
+        eprintln!("usage: disk-file-explorer --convert --to <fmt> <file>...");
+        return Some(2);
+    }
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut failed = 0usize;
+    for file in &files {
+        let formats = dfe_vfs::convert::targets_for(file);
+        let Some(format) = formats
+            .iter()
+            .find(|format| format.ext == target_ext)
+            .copied()
+        else {
+            eprintln!("{file}: cannot convert to {target_ext}");
+            failed += 1;
+            continue;
+        };
+        match dfe_vfs::convert::convert_one(std::path::Path::new(file), format, &cancel) {
+            Ok(target) => println!("{}", target.display()),
+            Err(error) => {
+                eprintln!("{file}: {error}");
+                failed += 1;
+            }
+        }
+    }
+    Some(if failed == 0 { 0 } else { 1 })
 }
 
 fn run(cx: &mut App) {

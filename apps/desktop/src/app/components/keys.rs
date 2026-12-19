@@ -120,6 +120,27 @@ impl ExplorerApp {
             return;
         }
 
+        if self.organizer.is_some() {
+            if self.organizer_key(key, typed.as_deref(), mod_key, modifiers.shift, cx) {
+                return;
+            }
+        }
+
+        if self.convert.is_some() {
+            if key == "escape" {
+                let running = self.convert.as_ref().is_some_and(|state| state.running);
+                if running {
+                    if let Some(cancel) = self.convert.as_ref().and_then(|state| state.cancel.clone()) {
+                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
+                } else {
+                    self.convert = None;
+                }
+                cx.notify();
+            }
+            return;
+        }
+
         if self.sessions_open {
             match key {
                 "escape" => {

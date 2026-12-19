@@ -87,6 +87,8 @@ pub struct Settings {
     pub nearby_auto_accept: bool,
     /// The name other devices show (empty uses the computer name).
     pub nearby_name: String,
+    /// The organizer's saved rules, edited in the Organizer panel.
+    pub organizer_rules: Vec<dfe_core::organize::OrganizerRule>,
 }
 
 impl Settings {

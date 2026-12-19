@@ -229,6 +229,18 @@ impl ExplorerApp {
             command: PaletteCommand::ConnectRemote,
         });
         items.push(PaletteItem {
+            label: "Convert selected\u{2026}".into(),
+            hint: "Pictures, tables, documents, archives, media".into(),
+            icon: icons::ROTATE_CW,
+            command: PaletteCommand::Convert,
+        });
+        items.push(PaletteItem {
+            label: "Organize this folder\u{2026}".into(),
+            hint: "Rules, preview, undo".into(),
+            icon: icons::LIST,
+            command: PaletteCommand::Organize,
+        });
+        items.push(PaletteItem {
             label: "Add selection to the Shelf".into(),
             hint: "Ctrl Shift A".into(),
             icon: icons::ARCHIVE,
@@ -345,6 +357,8 @@ impl ExplorerApp {
                     self.begin_tab_rename(active, cx);
                 }
                 PaletteCommand::ConnectRemote => self.open_remote_connect(cx),
+                PaletteCommand::Convert => self.open_convert(cx),
+                PaletteCommand::Organize => self.open_organizer(cx),
                 PaletteCommand::AddToShelf => self.shelf_add_selection(cx),
                 PaletteCommand::ToggleShelf => self.toggle_shelf(cx),
                 PaletteCommand::ClearShelf => self.shelf_clear(cx),
