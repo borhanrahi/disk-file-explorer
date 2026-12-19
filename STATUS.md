@@ -164,23 +164,35 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 
 ### Archive VFS
 
-- `crates/vfs/src/archive.rs` browses `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz` and
-  `.iso` images as read-only folders: `C:\backup.zip\docs\readme.txt` lists, sorts,
-  searches and opens like a normal path. `ArchiveVfs` implements `VfsProvider`; `Tab::load`
-  picks it for archive paths.- Opening an archive row enters it; Up/Back/Breadcrumbs walk out through the archive root
-  to its folder. Files inside an archive open through a temp copy; quick look previews
-  text, Markdown, images, PDF, fonts and covers the same way.
+- `crates/vfs/src/archive.rs` browses `.zip`, `.rar`, `.7z`, `.tar`, `.tar.gz`/`.tgz`,
+  `.tar.zst`/`.tzst` and `.iso` images as folders: `C:\backup.zip\docs\readme.txt` lists,
+  sorts, searches and opens like a normal path. `ArchiveVfs` implements `VfsProvider`;
+  `Tab::load` picks it for archive paths. Opening an archive row enters it; Up/Back/
+  Breadcrumbs walk out through the archive root to its folder. Files inside an archive
+  open through a temp copy; quick look previews text, Markdown, images, PDF, fonts and
+  covers the same way.
+- Create: right-click a selection and pick `Add to ZIP`, `Add to 7z` or `Add to tar.zst`
+  (`add_selection_to_archive`) - the archive lands next to the files with a unique name in
+  the background. `dfe_vfs::create_archive` writes ZIP, 7z, tar, tar.gz and tar.zst to a
+  temp file and swaps it in, so a failure leaves nothing half-written.
+- Edit inside an archive: rename (F2), delete, new folder, new text/note/JSON/bitmap file
+  and paste from disk all write back through `dfe_vfs::edit_archive` in the background:
+  changes go through `ArchiveChange` (`Add`, `CreateFolder`, `Write`, `Delete`, `Rename`),
+  are applied in a scratch folder, repacked in the same format and swapped in; entry names
+  are sanitised so `..`, absolute paths and drive letters are rejected. RAR and ISO stay
+  read-only; cut into an archive and terminal here are refused with a notice.
 - "Extract here" in the right-click menu (on archive rows, analyzer targets and inside an
   archive) unpacks the archive into its containing folder in the background and reports the
-  file count or the failed archives. Entry names are sanitised, so `..`, absolute paths
-  and drive letters never escape the destination.
+  file count or the failed archives.
 - Libraries: `zip` (zip), `unrar-rs` with pure-Rust crypto (rar), `sevenz-rust2` (7z),
-  `tar` + `flate2` (tar/tar.gz), and a small built-in ISO 9660 reader with Joliet names.
-- Mutating actions (rename, delete, copy/cut, paste, new folder/file, terminal) refuse
-  inside an archive with a read-only notice and banner.
-- Tests: `cargo test -p dfe-vfs archive` covers zip, tar, tar.gz, 7z and ISO listing,
-  reading and extraction, plus path traversal rejection. RAR builds and compiles against
-  `unrar-rs`; it has no fixture archive in the repo, so try one real `.rar` by hand.
+  `tar` + `flate2` + `zstd` (tar/tar.gz/tar.zst), and a small built-in ISO 9660 reader with
+  Joliet names. Convert also offers tar.zst for archives.
+- Tests: `cargo test -p dfe-vfs archive` covers zip, tar, tar.gz, tar.zst, 7z and ISO
+  listing, reading, extraction, creation and edit round-trips (add, write, folder, rename,
+  delete), traversal rejection, read-only refusal and failed writes leaving the original
+  untouched. RAR builds and compiles against `unrar-rs`; it has no fixture archive in the
+  repo, so try one real `.rar` by hand. Password-protected archives, drop-to-add and a
+  creation-options dialog are not built yet.
 
 ### Files, next (v1)
 

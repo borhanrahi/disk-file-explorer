@@ -1117,16 +1117,17 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 - Gate: Space preview content ready in the reference range; helper isolated; bottom/right pane
   position persisted; navigating cancels in-flight loads.
 
-### Step 27 - Archive editing and creation ⏳ (High)
-- Extend `crates/vfs/src/archive.rs`: create ZIP/7z/tar.zst; add, delete and rename entries
-  inside ZIP/7z/tar; read password-protected ZIP/7z/RAR where the libraries support it; ISO
-  stays read-only; write to a temporary archive then swap so a failure leaves the original
-  intact; sanitised entry names and path-traversal rejection; background jobs with progress and
-  cancel.
-- UI: context menu Add to archive / New archive / Extract here (exists), drop-to-add, archive
-  dialog for creation options.
-- Gate: round-trip tests for zip/7z/tar.zst create/edit; traversal rejected; failed write leaves
-  original untouched; password archive fixture.
+### Step 27 - Archive editing and creation ⏳ (High) - create/edit shipped, password + drop-to-add open
+- Done: `crates/vfs/src/archive.rs` creates ZIP/7z/tar/tar.gz/tar.zst and edits ZIP/7z/tar/
+  tar.gz/tar.zst (add, write, create folder, delete, rename) through a scratch folder and a
+  temporary archive that is swapped in only on success; names are sanitised and traversal is
+  rejected; ISO/RAR stay read-only; reads `.tar.zst`. Round-trip tests cover create/edit,
+  traversal, read-only refusal and failed writes leaving the original untouched.
+- UI: right-click Add to ZIP / Add to 7z / Add to tar.zst, Extract here, and rename/delete/
+  new folder/new file/paste inside an archive, all off the UI thread. Also offers tar.zst in
+  Convert.
+- Still open: password-protected ZIP/7z/RAR, drop-to-add, a creation-options dialog, and
+  byte progress/cancel for archive jobs.
 
 ### Step 28 - Properties window and Windows property columns ⏳ (High)
 - `components/properties.rs` window with tabs like the reference: General (name, type,
