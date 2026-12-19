@@ -143,9 +143,14 @@ impl NameIndex {
 
     /// Rank the whole volume by name and return the best `limit` hits.
     pub fn search(&self, query: &str, limit: usize) -> Vec<NameHit> {
+        self.search_counted(query, limit).0
+    }
+
+    /// Like [`search`], also reporting how many entries matched in total.
+    pub fn search_counted(&self, query: &str, limit: usize) -> (Vec<NameHit>, usize) {
         let query = query.trim();
         if query.is_empty() || limit == 0 {
-            return Vec::new();
+            return (Vec::new(), 0);
         }
         let mut scored: Vec<(i32, usize)> = Vec::new();
         for index in 0..self.len() {
@@ -153,20 +158,22 @@ impl NameIndex {
                 scored.push((score, index));
             }
         }
+        let matches = scored.len();
         scored.sort_by(|a, b| {
             b.0.cmp(&a.0)
                 .then_with(|| self.name(a.1).len().cmp(&self.name(b.1).len()))
                 .then_with(|| self.name(a.1).cmp(self.name(b.1)))
         });
         scored.truncate(limit);
-        scored
+        let hits = scored
             .into_iter()
             .map(|(_, index)| NameHit {
                 path: self.path(index).to_string(),
                 is_dir: self.is_dir(index),
                 size: self.size(index),
             })
-            .collect()
+            .collect();
+        (hits, matches)
     }
 
     /// Write the index as one compact little-endian file, atomically.
@@ -568,5 +575,8 @@ mod tests {
         assert_eq!(hits[0].path, r"C:\notes");
         assert_eq!(hits[1].path, r"C:\notes.txt");
         assert!(hits.len() == 3);
+        let (hits, total) = index.search_counted("notes", 2);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(total, 3);
     }
 }

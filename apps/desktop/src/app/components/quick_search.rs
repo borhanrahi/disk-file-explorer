@@ -28,6 +28,8 @@ pub(crate) struct QuickSearchState {
     /// Bumped on every query; a finished search only lands when it still matches.
     pub(crate) token: u64,
     pub(crate) searching: bool,
+    /// Every name that matched the last query, before the display cap.
+    pub(crate) matches: usize,
 }
 
 #[derive(Clone)]
@@ -66,6 +68,7 @@ impl ExplorerApp {
             active: 0,
             token: 0,
             searching: false,
+            matches: 0,
         });
         self.ensure_apps(cx);
         self.ensure_search_indexes(cx);
@@ -142,13 +145,14 @@ impl ExplorerApp {
             picks: self.settings.search_picks.clone().into_iter().collect(),
         };
         self.search_task = Some(cx.spawn(async move |this, cx| {
-            let results = cx
+            let (results, matches) = cx
                 .background_spawn(async move { compute_results(&indexes, &query, &snapshot) })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(state) = &mut this.quick_search {
                     if state.token == token {
                         state.results = results;
+                        state.matches = matches;
                         state.active = 0;
                         state.searching = false;
                     }
@@ -338,6 +342,7 @@ impl ExplorerApp {
         let results = state.results.clone();
         let active = state.active;
         let searching = state.searching;
+        let matches = state.matches;
 
         let mut rows = Vec::new();
         for (index, result) in results.iter().enumerate() {
@@ -416,6 +421,12 @@ impl ExplorerApp {
         }
         if searching {
             status.push_str(" · searching…");
+        } else if matches > 0 {
+            status.push_str(&format!(
+                " · {matches} name match{} · top {} shown",
+                if matches == 1 { "" } else { "es" },
+                results.len()
+            ));
         }
 
         let hint = if query.is_empty() {
@@ -553,10 +564,10 @@ fn compute_results(
     indexes: &[(String, Arc<NameIndex>)],
     query: &str,
     snapshot: &SearchSnapshot,
-) -> Vec<QuickResult> {
+) -> (Vec<QuickResult>, usize) {
     let query = query.trim();
     if query.is_empty() {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
     let mut results: Vec<(i32, QuickResult)> = Vec::new();
 
@@ -620,8 +631,11 @@ fn compute_results(
     }
 
     let mut file_hits: Vec<(i32, QuickResult)> = Vec::new();
+    let mut matches = 0usize;
     for (_root, index) in indexes {
-        for (position, hit) in index.search(query, 40).into_iter().enumerate() {
+        let (hits, total) = index.search_counted(query, 100);
+        matches += total;
+        for (position, hit) in hits.into_iter().enumerate() {
             let base = 90 - (position.min(60) as i32);
             let boost = (picks(&hit.path).min(20) as i32) * 8
                 + recency(&hit.path)
@@ -660,8 +674,11 @@ fn compute_results(
     }
 
     results.sort_by(|a, b| b.0.cmp(&a.0));
-    results.truncate(50);
-    results.into_iter().map(|(_, result)| result).collect()
+    results.truncate(100);
+    (
+        results.into_iter().map(|(_, result)| result).collect(),
+        matches,
+    )
 }
 
 /// Where opening an installed app goes: its executable from the icon path,
