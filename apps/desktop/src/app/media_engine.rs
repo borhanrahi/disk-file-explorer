@@ -81,8 +81,9 @@ mod imp {
     use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
-        GetCursorPos, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, KillTimer, RegisterClassW, SW_HIDE,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow,
+        GetCursorPos, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer,
+        RegisterClassW, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow,
         SetTimer, SetWindowLongPtrW, SetWindowPos,
         ShowWindow, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
         WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SIZE,
@@ -107,6 +108,7 @@ mod imp {
     const HIT_MUTE: u8 = 7;
     const HIT_FULLSCREEN: u8 = 8;
     const HIT_CLOSE: u8 = 9;
+    const HIT_RESTORE: u8 = 10;
 
     struct Host {
         hwnd: isize,
@@ -130,7 +132,9 @@ mod imp {
         bottom_visible: bool,
         overlay_hot: u8,
         overlay_drag: u8,
+        overlay_press: u8,
         reveal_until: Option<Instant>,
+        refresh_ticks: u8,
     }
 
     // SAFETY: every MFPlay call runs on the window's UI thread; the COM pointer is
@@ -237,7 +241,7 @@ mod imp {
             rect.height.max(9),
         );
         let first_show = last_placed.is_none();
-        if last_placed == Some(desired) && !first_show {
+        if last_placed == Some(desired) && !first_show && unsafe { IsWindowVisible(handle) }.as_bool() {
             return;
         }
         unsafe {
@@ -377,6 +381,15 @@ mod imp {
         }
     }
 
+    fn top_restore_rect(width: i32) -> RECT {
+        RECT {
+            left: width - 88,
+            top: 8,
+            right: width - 54,
+            bottom: 38,
+        }
+    }
+
     fn top_close_rect(width: i32) -> RECT {
         RECT {
             left: width - 50,
@@ -434,6 +447,10 @@ mod imp {
     }
 
     fn top_hit_at(x: i32, y: i32, width: i32) -> u8 {
+        let restore = top_restore_rect(width);
+        if x >= restore.left && x <= restore.right && y >= restore.top && y <= restore.bottom {
+            return HIT_RESTORE;
+        }
         let rect = top_close_rect(width);
         if x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom {
             HIT_CLOSE
@@ -610,6 +627,7 @@ mod imp {
                     DT_CENTER | DT_VCENTER | DT_SINGLELINE,
                 );
             }
+            let restore = top_restore_rect(width);
             let close = top_close_rect(width);
             let title_left = badge_right + 14;
             draw_text(
@@ -618,12 +636,40 @@ mod imp {
                 RECT {
                     left: title_left,
                     top: 0,
-                    right: (close.left - 12).max(title_left),
+                    right: (restore.left - 12).max(title_left),
                     bottom: height,
                 },
                 color(224, 228, 237),
                 text_font,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS,
+            );
+            if snap.hot == HIT_RESTORE {
+                fill_round(
+                    hdc,
+                    restore.left,
+                    restore.top,
+                    restore.right,
+                    restore.bottom,
+                    6,
+                    hover_bg,
+                );
+            }
+            draw_text(
+                hdc,
+                "\u{E73F}",
+                RECT {
+                    left: restore.left,
+                    top: restore.top,
+                    right: restore.right,
+                    bottom: restore.bottom,
+                },
+                if snap.hot == HIT_RESTORE {
+                    color(255, 255, 255)
+                } else {
+                    color(218, 222, 232)
+                },
+                icon_font,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
             );
             if snap.hot == HIT_CLOSE {
                 fill_round(
@@ -880,6 +926,22 @@ mod imp {
         (rect.right.max(1), rect.bottom.max(1))
     }
 
+    fn overlay_activate(hit: u8) {
+        match hit {
+            HIT_MUTE => toggle_overlay_mute(),
+            HIT_PLAY => {
+                toggle();
+            }
+            HIT_STOP => push_event(MediaEvent::StopPlayback),
+            HIT_PREV => push_event(MediaEvent::Previous),
+            HIT_NEXT => push_event(MediaEvent::Next),
+            HIT_FULLSCREEN | HIT_CLOSE | HIT_RESTORE => {
+                push_event(MediaEvent::FullscreenExit);
+            }
+            _ => {}
+        }
+    }
+
     fn overlay_mouse_down(hwnd: HWND, is_top: bool, x: i32, y: i32) {
         let (width, _) = client_size(hwnd);
         let hit = if is_top {
@@ -909,15 +971,15 @@ mod imp {
                 }
                 overlay_volume_at(x, width);
             }
-            HIT_MUTE => toggle_overlay_mute(),
-            HIT_PLAY => {
-                toggle();
+            other => {
+                if let Some(host) = lock_host().as_mut() {
+                    host.overlay_press = other;
+                    host.overlay_hot = other;
+                }
+                unsafe {
+                    let _ = SetCapture(hwnd);
+                }
             }
-            HIT_STOP => push_event(MediaEvent::StopPlayback),
-            HIT_PREV => push_event(MediaEvent::Previous),
-            HIT_NEXT => push_event(MediaEvent::Next),
-            HIT_FULLSCREEN | HIT_CLOSE => push_event(MediaEvent::FullscreenExit),
-            _ => {}
         }
         unsafe {
             let _ = InvalidateRect(Some(hwnd), None, false);
@@ -958,26 +1020,39 @@ mod imp {
         }
     }
 
-    fn overlay_mouse_up(hwnd: HWND, _is_top: bool) {
-        let drag = {
+    fn overlay_mouse_up(hwnd: HWND, is_top: bool, x: i32, y: i32) {
+        let (drag, press) = {
             let mut guard = lock_host();
             let Some(host) = guard.as_mut() else {
                 return;
             };
             let drag = host.overlay_drag;
+            let press = host.overlay_press;
             host.overlay_drag = 0;
-            drag
+            host.overlay_press = 0;
+            (drag, press)
         };
-        if drag != 0 {
-            unsafe {
-                let _ = ReleaseCapture();
-            }
-            if drag == 2 {
-                let (volume, muted) = lock_host()
-                    .as_ref()
-                    .map(|host| (host.volume, host.muted))
-                    .unwrap_or((1.0, false));
-                push_event(MediaEvent::VolumeChanged(volume, muted));
+        if drag == 0 && press == 0 {
+            return;
+        }
+        unsafe {
+            let _ = ReleaseCapture();
+        }
+        if drag == 2 {
+            let (volume, muted) = lock_host()
+                .as_ref()
+                .map(|host| (host.volume, host.muted))
+                .unwrap_or((1.0, false));
+            push_event(MediaEvent::VolumeChanged(volume, muted));
+        } else if drag == 0 && press != 0 {
+            let (width, _) = client_size(hwnd);
+            let hit = if is_top {
+                top_hit_at(x, y, width)
+            } else {
+                bottom_hit_at(x, y, width)
+            };
+            if hit == press {
+                overlay_activate(press);
             }
         }
         unsafe {
@@ -1012,7 +1087,9 @@ mod imp {
                 LRESULT(0)
             }
             WM_LBUTTONUP => {
-                overlay_mouse_up(hwnd, is_top);
+                let x = (lparam.0 & 0xFFFF) as i16 as i32;
+                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+                overlay_mouse_up(hwnd, is_top, x, y);
                 LRESULT(0)
             }
             WM_MOUSEWHEEL => {
@@ -1301,6 +1378,8 @@ mod imp {
             host.last_placed = None;
             host.overlay_hot = HIT_NONE;
             host.overlay_drag = 0;
+            host.overlay_press = 0;
+            host.refresh_ticks = 12;
             host.top_visible = false;
             host.bottom_visible = false;
             host.reveal_until = Some(Instant::now() + Duration::from_millis(1800));
@@ -1338,7 +1417,7 @@ mod imp {
     }
 
     pub fn exit_fullscreen() {
-        let (hwnd, parent, top, bottom, was_fullscreen) = {
+        let (hwnd, parent, top, bottom, was_fullscreen, has_rect) = {
             let mut guard = lock_host();
             let Some(host) = guard.as_mut() else {
                 return;
@@ -1350,10 +1429,19 @@ mod imp {
             host.bottom_visible = false;
             host.overlay_hot = HIT_NONE;
             host.overlay_drag = 0;
+            host.overlay_press = 0;
+            host.refresh_ticks = 12;
             host.reveal_until = None;
             host.visible = host.video_rect.is_some();
             host.last_placed = None;
-            (host.hwnd, host.parent, host.top_bar, host.bottom_bar, was_fullscreen)
+            (
+                host.hwnd,
+                host.parent,
+                host.top_bar,
+                host.bottom_bar,
+                was_fullscreen,
+                host.video_rect.is_some(),
+            )
         };
         if !was_fullscreen {
             return;
@@ -1367,7 +1455,9 @@ mod imp {
             }
             if hwnd != 0 {
                 let handle = HWND(hwnd as *mut _);
-                let _ = ShowWindow(handle, SW_HIDE);
+                if !has_rect {
+                    let _ = ShowWindow(handle, SW_HIDE);
+                }
                 SetWindowLongPtrW(handle, GWLP_HWNDPARENT, parent);
                 SetWindowLongPtrW(handle, GWL_STYLE, (WS_POPUP | WS_CLIPCHILDREN).0 as isize);
                 SetWindowLongPtrW(
@@ -1382,7 +1472,11 @@ mod imp {
                     0,
                     0,
                     0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                    SWP_NOACTIVATE
+                        | SWP_NOMOVE
+                        | SWP_NOSIZE
+                        | SWP_FRAMECHANGED
+                        | SWP_SHOWWINDOW,
                 );
             }
             if parent != 0 {
@@ -1526,6 +1620,24 @@ mod imp {
         match message {
             WM_TIMER if wparam.0 == ATTACH_TIMER => {
                 apply_attachment();
+                let refresh = {
+                    let mut guard = lock_host();
+                    guard.as_mut().is_some_and(|host| {
+                        if host.refresh_ticks > 0 {
+                            host.refresh_ticks -= 1;
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                };
+                if refresh {
+                    if let Some(player) = current_player() {
+                        unsafe {
+                            let _ = player.UpdateVideo();
+                        }
+                    }
+                }
                 LRESULT(0)
             }
             WM_TIMER if wparam.0 == OVERLAY_TIMER => {
@@ -1728,7 +1840,9 @@ mod imp {
             bottom_visible: false,
             overlay_hot: HIT_NONE,
             overlay_drag: 0,
+            overlay_press: 0,
             reveal_until: None,
+            refresh_ticks: 0,
         });
         Ok(handle)
     }
@@ -1844,6 +1958,9 @@ mod imp {
                 );
             }
             raise_overlays();
+        }
+        if let Some(host) = lock_host().as_mut() {
+            host.refresh_ticks = 12;
         }
         invalidate_overlays();
         Ok(())
