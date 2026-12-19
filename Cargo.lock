@@ -1756,6 +1756,7 @@ dependencies = [
  "windows 0.101.0",
  "winreg",
  "zip",
+ "zstd",
 ]
 
 [[package]]
