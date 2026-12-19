@@ -232,6 +232,7 @@ impl ExplorerApp {
                     .top(px(0.))
                     .left(px(0.))
                     .size_full()
+                    .occlude()
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.view_menu_open = false;
                         cx.notify();

@@ -432,6 +432,7 @@ impl ExplorerApp {
             .top(px(0.))
             .left(px(0.))
             .size_full()
+            .occlude()
             .flex()
             .justify_center()
             .items_start()
