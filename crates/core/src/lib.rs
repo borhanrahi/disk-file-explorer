@@ -8,6 +8,7 @@ pub mod apps;
 pub mod drive;
 pub mod entry;
 pub mod location;
+pub mod organize;
 pub mod startup;
 
 pub use apps::{
