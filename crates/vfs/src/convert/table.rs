@@ -395,7 +395,9 @@ mod tests {
 
     #[test]
     fn html_tables_parse_and_write() {
-        let table = parse_html("<table><tr><th>a</th><th>b</th></tr><tr><td>1 &amp; 2</td><td>x</td></tr></table>");
+        let table = parse_html(
+            "<table><tr><th>a</th><th>b</th></tr><tr><td>1 &amp; 2</td><td>x</td></tr></table>",
+        );
         assert_eq!(table.rows[0], vec!["a", "b"]);
         assert_eq!(table.rows[1], vec!["1 & 2", "x"]);
         let html = to_html(&table);

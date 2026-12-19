@@ -111,7 +111,10 @@ pub fn collect_inputs(root: &str) -> Result<Vec<OrganizeInput>, String> {
             continue;
         }
         let metadata = entry.metadata().ok();
-        let size = metadata.as_ref().map(|metadata| metadata.len()).unwrap_or(0);
+        let size = metadata
+            .as_ref()
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
         let modified_ms = metadata
             .and_then(|metadata| metadata.modified().ok())
             .and_then(system_ms);
@@ -159,7 +162,9 @@ fn apply_plan_to(plan: &OrganizePlan, journal_path: Option<&Path>) -> OrganizeOu
                     outcome.recycled += 1;
                     journal.recycled.push(step.source.clone());
                 }
-                Err(error) => outcome.failed.push((step.source.clone(), error.to_string())),
+                Err(error) => outcome
+                    .failed
+                    .push((step.source.clone(), error.to_string())),
             },
             PlanAction::Move | PlanAction::Rename => {
                 let Some(target) = step.target.as_deref() else {
@@ -217,9 +222,10 @@ fn undo_from(path: &Path) -> Option<UndoOutcome> {
         let from = Path::new(&entry.from);
         let to = Path::new(&entry.to);
         if from.exists() {
-            outcome
-                .failed
-                .push((entry.from.clone(), "something already has that name".to_string()));
+            outcome.failed.push((
+                entry.from.clone(),
+                "something already has that name".to_string(),
+            ));
             remaining.push(entry.clone());
             continue;
         }
@@ -253,6 +259,9 @@ fn undo_from(path: &Path) -> Option<UndoOutcome> {
 
 /// Move a file, falling back to copy-and-delete across volumes.
 fn move_file(from: &Path, to: &Path) -> Result<(), String> {
+    if to.exists() {
+        return Err(format!("{} already exists", to.display()));
+    }
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent)
             .map_err(|error| format!("Could not create {}: {error}", parent.display()))?;
@@ -260,8 +269,12 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
     match fs::rename(from, to) {
         Ok(()) => Ok(()),
         Err(rename_error) => {
-            fs::copy(from, to)
-                .map_err(|error| format!("Could not move {}: {rename_error} / {error}", from.display()))?;
+            fs::copy(from, to).map_err(|error| {
+                format!(
+                    "Could not move {}: {rename_error} / {error}",
+                    from.display()
+                )
+            })?;
             fs::remove_file(from)
                 .map_err(|error| format!("Copied but could not remove the original: {error}"))?;
             Ok(())

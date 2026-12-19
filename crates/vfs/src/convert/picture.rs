@@ -47,7 +47,11 @@ fn flatten_on_white(image: DynamicImage) -> DynamicImage {
             let value = u16::from(channel) * alpha + 255 * (255 - alpha);
             (value / 255) as u8
         };
-        rgb.put_pixel(x, y, Rgb([blend(pixel[0]), blend(pixel[1]), blend(pixel[2])]));
+        rgb.put_pixel(
+            x,
+            y,
+            Rgb([blend(pixel[0]), blend(pixel[1]), blend(pixel[2])]),
+        );
     }
     DynamicImage::ImageRgb8(rgb)
 }

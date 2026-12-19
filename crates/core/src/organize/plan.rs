@@ -82,7 +82,12 @@ impl OrganizePlan {
 /// Match every input against the first enabled rule that fits and compute its
 /// target. Collisions inside the plan and against the disk are refused, never
 /// resolved by overwriting.
-pub fn build_plan(root: &str, inputs: &[OrganizeInput], rules: &[OrganizerRule], now_ms: u64) -> OrganizePlan {
+pub fn build_plan(
+    root: &str,
+    inputs: &[OrganizeInput],
+    rules: &[OrganizerRule],
+    now_ms: u64,
+) -> OrganizePlan {
     let root_path = PathBuf::from(root);
     let mut plan = OrganizePlan {
         root: root.to_string(),
@@ -127,44 +132,51 @@ pub fn build_plan(root: &str, inputs: &[OrganizeInput], rules: &[OrganizerRule],
                     (Some(folder.join(&facts.name)), PlanAction::Move)
                 }
             }
-            RuleAction::MoveToTemplate(template) => match expand_template(template, &facts, input.modified_ms) {
-                Ok(expanded) if !expanded.is_empty() => {
-                    (Some(root_path.join(expanded).join(&facts.name)), PlanAction::Move)
-                }
-                Ok(_) => {
-                    plan.warnings.push(format!(
-                        "{}: the template is empty",
-                        rule.display_name(rule_index)
-                    ));
-                    (None, PlanAction::Move)
-                }
-                Err(error) => {
-                    plan.warnings.push(format!("{}: {error}", rule.display_name(rule_index)));
-                    (None, PlanAction::Move)
-                }
-            },
-            RuleAction::RenameTemplate(template) => match expand_template(template, &facts, input.modified_ms) {
-                Ok(expanded) if !expanded.is_empty() => {
-                    let mut name = expanded;
-                    if Path::new(&name).extension().is_none() && !facts.extension.is_empty() {
-                        name.push('.');
-                        name.push_str(&facts.extension);
+            RuleAction::MoveToTemplate(template) => {
+                match expand_template(template, &facts, input.modified_ms) {
+                    Ok(expanded) if !expanded.is_empty() => (
+                        Some(root_path.join(expanded).join(&facts.name)),
+                        PlanAction::Move,
+                    ),
+                    Ok(_) => {
+                        plan.warnings.push(format!(
+                            "{}: the template is empty",
+                            rule.display_name(rule_index)
+                        ));
+                        (None, PlanAction::Move)
                     }
-                    let parent = source.parent().map(Path::to_path_buf).unwrap_or_default();
-                    (Some(parent.join(name)), PlanAction::Rename)
+                    Err(error) => {
+                        plan.warnings
+                            .push(format!("{}: {error}", rule.display_name(rule_index)));
+                        (None, PlanAction::Move)
+                    }
                 }
-                Ok(_) => {
-                    plan.warnings.push(format!(
-                        "{}: the template is empty",
-                        rule.display_name(rule_index)
-                    ));
-                    (None, PlanAction::Rename)
+            }
+            RuleAction::RenameTemplate(template) => {
+                match expand_template(template, &facts, input.modified_ms) {
+                    Ok(expanded) if !expanded.is_empty() => {
+                        let mut name = expanded;
+                        if Path::new(&name).extension().is_none() && !facts.extension.is_empty() {
+                            name.push('.');
+                            name.push_str(&facts.extension);
+                        }
+                        let parent = source.parent().map(Path::to_path_buf).unwrap_or_default();
+                        (Some(parent.join(name)), PlanAction::Rename)
+                    }
+                    Ok(_) => {
+                        plan.warnings.push(format!(
+                            "{}: the template is empty",
+                            rule.display_name(rule_index)
+                        ));
+                        (None, PlanAction::Rename)
+                    }
+                    Err(error) => {
+                        plan.warnings
+                            .push(format!("{}: {error}", rule.display_name(rule_index)));
+                        (None, PlanAction::Rename)
+                    }
                 }
-                Err(error) => {
-                    plan.warnings.push(format!("{}: {error}", rule.display_name(rule_index)));
-                    (None, PlanAction::Rename)
-                }
-            },
+            }
         };
 
         let mut problem = None;
@@ -237,7 +249,12 @@ mod tests {
             },
             rule(2, RuleAction::MoveToTemplate("everything".to_string())),
         ];
-        let plan = build_plan(r"C:\Work", &[input(r"C:\Work\a.png"), input(r"C:\Work\b.txt")], &rules, 0);
+        let plan = build_plan(
+            r"C:\Work",
+            &[input(r"C:\Work\a.png"), input(r"C:\Work\b.txt")],
+            &rules,
+            0,
+        );
         assert_eq!(plan.steps.len(), 2);
         assert_eq!(plan.steps[0].rule_index, 0);
         assert_eq!(plan.steps[1].rule_index, 1);
@@ -247,7 +264,10 @@ mod tests {
 
     #[test]
     fn template_targets_are_under_the_root() {
-        let rules = vec![rule(1, RuleAction::MoveToTemplate("{kind}\\{name}".to_string()))];
+        let rules = vec![rule(
+            1,
+            RuleAction::MoveToTemplate("{kind}\\{name}".to_string()),
+        )];
         let plan = build_plan(r"C:\Work", &[input(r"C:\Work\a.png")], &rules, 0);
         let target = plan.steps[0].target.clone().unwrap();
         assert!(Path::new(&target).starts_with(r"C:\Work"));
@@ -256,9 +276,15 @@ mod tests {
 
     #[test]
     fn rename_keeps_the_extension_when_the_template_has_none() {
-        let rules = vec![rule(1, RuleAction::RenameTemplate("{name}-sorted".to_string()))];
+        let rules = vec![rule(
+            1,
+            RuleAction::RenameTemplate("{name}-sorted".to_string()),
+        )];
         let plan = build_plan(r"C:\Work", &[input(r"C:\Work\a.png")], &rules, 0);
-        assert_eq!(plan.steps[0].target.as_deref(), Some(r"C:\Work\a-sorted.png"));
+        assert_eq!(
+            plan.steps[0].target.as_deref(),
+            Some(r"C:\Work\a-sorted.png")
+        );
     }
 
     #[test]
@@ -282,6 +308,33 @@ mod tests {
         assert_eq!(plan.steps.len(), 1);
         assert!(plan.steps[0].target.is_none());
         assert_eq!(plan.warnings.len(), 1);
+    }
+
+    #[test]
+    fn an_existing_file_on_disk_is_a_conflict() {
+        let dir = std::env::temp_dir().join(format!("dfe-plan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a-sorted.png"), b"taken").unwrap();
+        let source = dir.join("a.png");
+        std::fs::write(&source, b"x").unwrap();
+        let rules = vec![rule(1, RuleAction::RenameTemplate("a-sorted".to_string()))];
+        let plan = build_plan(
+            &dir.to_string_lossy(),
+            &[input(&source.to_string_lossy())],
+            &rules,
+            0,
+        );
+        assert_eq!(plan.summary.ready, 0);
+        assert_eq!(plan.summary.conflicts, 1);
+        assert!(
+            plan.steps[0]
+                .problem
+                .as_deref()
+                .unwrap()
+                .contains("already exists")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

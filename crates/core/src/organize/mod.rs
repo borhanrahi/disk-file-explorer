@@ -8,6 +8,8 @@ pub mod safety;
 pub mod summary;
 
 pub use plan::{OrganizeInput, OrganizePlan, PlanAction, PlanStep, build_plan};
-pub use rule::{FileFacts, FileKind, OrganizerRule, RuleAction, RuleConditions, expand_template};
+pub use rule::{
+    FileFacts, FileKind, OrganizerRule, RuleAction, RuleConditions, expand_template, next_rule_id,
+};
 pub use safety::target_problem;
 pub use summary::PlanSummary;

@@ -72,7 +72,10 @@ fn docx_text(source: &Path) -> Result<String, String> {
         .map_err(|_| "The DOCX has no document.xml".to_string())?
         .read_to_string(&mut xml)
         .map_err(|error| error.to_string())?;
-    let xml = xml.replace("</w:p>", "\n").replace("<w:br/>", "\n").replace("<w:tab/>", "\t");
+    let xml = xml
+        .replace("</w:p>", "\n")
+        .replace("<w:br/>", "\n")
+        .replace("<w:tab/>", "\t");
     Ok(decode_entities(&strip_tags(&xml)))
 }
 
@@ -83,8 +86,12 @@ pub fn strip_html(html: &str) -> String {
     let mut cursor = 0usize;
     // Drop script and style bodies entirely.
     while cursor < html.len() {
-        let next_script = lower[cursor..].find("<script").map(|index| (cursor + index, "script"));
-        let next_style = lower[cursor..].find("<style").map(|index| (cursor + index, "style"));
+        let next_script = lower[cursor..]
+            .find("<script")
+            .map(|index| (cursor + index, "script"));
+        let next_style = lower[cursor..]
+            .find("<style")
+            .map(|index| (cursor + index, "style"));
         let next = match (next_script, next_style) {
             (Some(a), Some(b)) => Some(if a.0 <= b.0 { a } else { b }),
             (Some(a), None) => Some(a),
@@ -114,11 +121,31 @@ pub fn strip_html(html: &str) -> String {
             break;
         };
         let tag = rest[start + 1..start + end].to_lowercase();
-        let name = tag.trim_start_matches('/').split_whitespace().next().unwrap_or("");
+        let name = tag
+            .trim_start_matches('/')
+            .split_whitespace()
+            .next()
+            .unwrap_or("");
         if matches!(
             name,
-            "p" | "br" | "div" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "section"
-                | "article" | "header" | "footer" | "pre" | "blockquote" | "td" | "th"
+            "p" | "br"
+                | "div"
+                | "li"
+                | "tr"
+                | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "section"
+                | "article"
+                | "header"
+                | "footer"
+                | "pre"
+                | "blockquote"
+                | "td"
+                | "th"
         ) {
             with_breaks.push('\n');
         }
@@ -246,7 +273,8 @@ fn to_markdown(source: &Path) -> Result<String, String> {
 
 fn to_html(source: &Path) -> Result<String, String> {
     let plain = to_plain(source)?;
-    let mut html = String::from("<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body>\n");
+    let mut html =
+        String::from("<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body>\n");
     for paragraph in plain.split("\n\n") {
         let paragraph = paragraph.trim();
         if paragraph.is_empty() {
@@ -296,7 +324,9 @@ pub fn text_to_pdf(text: &str, target: &Path) -> Result<(), String> {
     let pages: Vec<&[String]> = lines.chunks(lines_per_page.max(1)).collect();
     let mut pdf = Pdf::new();
     let pages_object = pdf.reserve();
-    let font = pdf.add_dict("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>");
+    let font = pdf.add_dict(
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
+    );
     let mut kids = Vec::new();
     for page in pages {
         let mut content = String::from("BT\n");
@@ -375,7 +405,9 @@ fn sanitize_pdf_text(text: &str) -> String {
 }
 
 fn escape_pdf(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('(', "\\(").replace(')', "\\)")
+    text.replace('\\', "\\\\")
+        .replace('(', "\\(")
+        .replace(')', "\\)")
 }
 
 pub fn picture_to_pdf(source: &Path, target: &Path) -> Result<(), String> {
@@ -388,8 +420,8 @@ pub fn picture_to_pdf(source: &Path, target: &Path) -> Result<(), String> {
         })
         .unwrap_or(false);
     let (width, height, color_space, filter, data) = if jpeg {
-        let (width, height, components) = jpeg_info(&bytes)
-            .ok_or_else(|| "Could not read the JPEG size".to_string())?;
+        let (width, height, components) =
+            jpeg_info(&bytes).ok_or_else(|| "Could not read the JPEG size".to_string())?;
         let color_space = match components {
             1 => "/DeviceGray",
             4 => "/DeviceCMYK",
@@ -406,7 +438,9 @@ pub fn picture_to_pdf(source: &Path, target: &Path) -> Result<(), String> {
         let (width, height) = rgb.dimensions();
         let mut encoder =
             flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-        encoder.write_all(&rgb.into_raw()).map_err(|error| error.to_string())?;
+        encoder
+            .write_all(&rgb.into_raw())
+            .map_err(|error| error.to_string())?;
         let compressed = encoder.finish().map_err(|error| error.to_string())?;
         (width, height, "/DeviceRGB", "/FlateDecode", compressed)
     };
@@ -432,7 +466,10 @@ pub fn picture_to_pdf(source: &Path, target: &Path) -> Result<(), String> {
     let page_object = pdf.add_dict(format!(
         "<< /Type /Page /Parent {pages_object} 0 R /MediaBox [0 0 {PAGE_WIDTH} {PAGE_HEIGHT}] /Resources << /XObject << /Im0 {image_object} 0 R >> >> /Contents {content_object} 0 R >>"
     ));
-    pdf.fill(pages_object, format!("<< /Type /Pages /Kids [{page_object} 0 R] /Count 1 >>"));
+    pdf.fill(
+        pages_object,
+        format!("<< /Type /Pages /Kids [{page_object} 0 R] /Count 1 >>"),
+    );
     let catalog = pdf.add_dict(format!("<< /Type /Catalog /Pages {pages_object} 0 R >>"));
     pdf.finish(target, catalog)
 }
@@ -486,7 +523,9 @@ pub fn text_to_docx(text: &str, target: &Path) -> Result<(), String> {
         document.push_str(&escape_xml(line));
         document.push_str("</w:t></w:r></w:p>");
     }
-    document.push_str("<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:body></w:document>");
+    document.push_str(
+        "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/></w:sectPr></w:body></w:document>",
+    );
     let content_types = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>";
     let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>";
     for (name, content) in [
@@ -494,8 +533,10 @@ pub fn text_to_docx(text: &str, target: &Path) -> Result<(), String> {
         ("_rels/.rels", rels),
         ("word/document.xml", document.as_str()),
     ] {
-        zip.start_file(name, options).map_err(|error| error.to_string())?;
-        zip.write_all(content.as_bytes()).map_err(|error| error.to_string())?;
+        zip.start_file(name, options)
+            .map_err(|error| error.to_string())?;
+        zip.write_all(content.as_bytes())
+            .map_err(|error| error.to_string())?;
     }
     zip.finish().map_err(|error| error.to_string())?;
     Ok(())
@@ -521,7 +562,9 @@ struct Pdf {
 
 impl Pdf {
     fn new() -> Self {
-        Self { objects: Vec::new() }
+        Self {
+            objects: Vec::new(),
+        }
     }
 
     /// An object number to fill later (for forward references).

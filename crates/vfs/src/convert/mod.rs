@@ -144,7 +144,7 @@ pub fn families_of(path: &str) -> Vec<ConvertFamily> {
     if in_list(&extension, &DOCUMENT_EXTENSIONS) {
         families.push(ConvertFamily::Document);
     }
-    if in_list(&extension, &TABLE_EXTENSIONS) && extension != "md" && extension != "html" && extension != "htm" {
+    if in_list(&extension, &TABLE_EXTENSIONS) && extension != "md" {
         families.push(ConvertFamily::Table);
     }
     if in_list(&extension, &PICTURE_EXTENSIONS) {
@@ -277,7 +277,11 @@ impl ConvertOutcome {
 }
 
 /// Convert one file. The returned path is the finished file.
-pub fn convert_one(source: &Path, format: TargetFormat, cancel: &AtomicBool) -> Result<PathBuf, String> {
+pub fn convert_one(
+    source: &Path,
+    format: TargetFormat,
+    cancel: &AtomicBool,
+) -> Result<PathBuf, String> {
     if !source.is_file() {
         return Err("Not a file".to_string());
     }

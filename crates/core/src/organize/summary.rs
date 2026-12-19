@@ -24,10 +24,18 @@ impl PlanSummary {
         }
         let mut parts = Vec::new();
         if self.moves > 0 {
-            parts.push(format!("{} move", plural(self.moves)));
+            parts.push(format!(
+                "{} move{}",
+                self.moves,
+                if self.moves == 1 { "" } else { "s" }
+            ));
         }
         if self.renames > 0 {
-            parts.push(format!("{} rename", plural(self.renames)));
+            parts.push(format!(
+                "{} rename{}",
+                self.renames,
+                if self.renames == 1 { "" } else { "s" }
+            ));
         }
         if self.recycled > 0 {
             parts.push(format!("{} to the Recycle Bin", self.recycled));

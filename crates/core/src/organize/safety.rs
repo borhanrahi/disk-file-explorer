@@ -12,7 +12,12 @@ const RESERVED: [&str; 22] = [
 ///
 /// `must_stay_in_root` is set for template moves: the expanded folder may
 /// never climb out of the organized folder with `..`.
-pub fn target_problem(root: &str, source: &str, target: &Path, must_stay_in_root: bool) -> Option<String> {
+pub fn target_problem(
+    root: &str,
+    source: &str,
+    target: &Path,
+    must_stay_in_root: bool,
+) -> Option<String> {
     if target.as_os_str().is_empty() {
         return Some("The target name is empty".to_string());
     }
@@ -56,10 +61,9 @@ pub fn name_problem(name: &str) -> Option<String> {
     if name == "." || name == ".." {
         return Some("The name is not a real name".to_string());
     }
-    if let Some(character) = name
-        .chars()
-        .find(|character| matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*') || character.is_control())
-    {
+    if let Some(character) = name.chars().find(|character| {
+        matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*') || character.is_control()
+    }) {
         return Some(format!("The name contains {character:?}"));
     }
     if name.ends_with('.') || name.ends_with(' ') {
@@ -73,7 +77,8 @@ pub fn name_problem(name: &str) -> Option<String> {
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {
-    left.to_string_lossy().eq_ignore_ascii_case(&right.to_string_lossy())
+    left.to_string_lossy()
+        .eq_ignore_ascii_case(&right.to_string_lossy())
 }
 
 /// Resolve `.` and `..` lexically, without touching the disk.
@@ -127,7 +132,12 @@ mod tests {
 
     #[test]
     fn the_source_itself_is_not_a_target() {
-        let problem = target_problem(r"C:\Work", r"C:\Work\a.txt", Path::new(r"c:\work\A.txt"), false);
+        let problem = target_problem(
+            r"C:\Work",
+            r"C:\Work\a.txt",
+            Path::new(r"c:\work\A.txt"),
+            false,
+        );
         assert!(problem.is_some());
     }
 }

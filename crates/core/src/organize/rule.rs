@@ -156,7 +156,9 @@ impl RuleConditions {
     /// The extension condition as normalized lowercase names.
     pub fn extension_list(&self) -> Vec<String> {
         self.extensions
-            .split(|character: char| character == ',' || character == ';' || character.is_whitespace())
+            .split(|character: char| {
+                character == ',' || character == ';' || character.is_whitespace()
+            })
             .map(|part| part.trim().trim_start_matches('.').to_lowercase())
             .filter(|part| !part.is_empty())
             .collect()
@@ -313,7 +315,11 @@ pub fn next_rule_id(rules: &[OrganizerRule]) -> u64 {
 /// Fill `{name}`, `{ext}`, `{kind}`, `{year}`, `{month}` and `{day}`.
 /// `{{` and `}}` are literal braces. Unknown variables are an error so a typo
 /// never silently produces an odd folder name.
-pub fn expand_template(template: &str, file: &FileFacts, modified_ms: Option<u64>) -> Result<String, String> {
+pub fn expand_template(
+    template: &str,
+    file: &FileFacts,
+    modified_ms: Option<u64>,
+) -> Result<String, String> {
     let (year, month, day) = match modified_ms {
         Some(ms) => {
             let (year, month, day) = ymd_from_ms(ms);
@@ -443,10 +449,18 @@ mod tests {
         let modified = 1_709_596_800_000u64;
         let file = facts("Holiday.JPG", 1, Some(modified));
         assert_eq!(
-            expand_template("{kind}\\{year}-{month}\\{name}.{ext}", &file, Some(modified)).unwrap(),
+            expand_template(
+                "{kind}\\{year}-{month}\\{name}.{ext}",
+                &file,
+                Some(modified)
+            )
+            .unwrap(),
             "image\\2024-03\\Holiday.jpg"
         );
-        assert_eq!(expand_template("{{literal}}", &file, None).unwrap(), "{literal}");
+        assert_eq!(
+            expand_template("{{literal}}", &file, None).unwrap(),
+            "{literal}"
+        );
     }
 
     #[test]

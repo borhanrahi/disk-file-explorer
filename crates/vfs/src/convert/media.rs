@@ -31,17 +31,39 @@ fn codec_args(target_ext: &str) -> Option<Vec<&'static str>> {
         "opus" => vec!["-vn", "-c:a", "libopus", "-b:a", "160k"],
         "aac" => vec!["-vn", "-c:a", "aac", "-b:a", "192k"],
         "mp4" => vec![
-            "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-movflags",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "20",
+            "-c:a",
+            "aac",
+            "-movflags",
             "+faststart",
         ],
-        "webm" => vec!["-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-c:a", "libopus"],
+        "webm" => vec![
+            "-c:v",
+            "libvpx-vp9",
+            "-crf",
+            "32",
+            "-b:v",
+            "0",
+            "-c:a",
+            "libopus",
+        ],
         "gif" => vec!["-vf", "fps=12,scale=480:-1:flags=lanczos", "-loop", "0"],
         "png" => vec!["-frames:v", "1"],
         _ => return None,
     })
 }
 
-pub fn convert(source: &Path, target: &Path, target_ext: &str, cancel: &AtomicBool) -> Result<(), String> {
+pub fn convert(
+    source: &Path,
+    target: &Path,
+    target_ext: &str,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
     let Some(codec) = codec_args(target_ext) else {
         return Err(format!("Unsupported media format: {target_ext}"));
     };
