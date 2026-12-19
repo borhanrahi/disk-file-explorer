@@ -1,6 +1,6 @@
 //! The Media Engine page: playback, waveform scrubber, subtitles, PiP,
-//! playlist and the player's own settings. Playback is Windows Media
-//! Foundation (MFPlay, hardware decoding when available) in a child window
+//! playlist and the player's own settings. Playback uses libmpv (mpv + FFmpeg)
+//! libmpv embedded in an owned window
 //! drawn over the video area; everything else is GPUI.
 
 use std::path::{Path, PathBuf};
@@ -27,8 +27,6 @@ pub(crate) struct MediaPlayerUi {
     pub is_video: bool,
     pub cover: Option<Arc<RenderImage>>,
     pub waveform: Option<Arc<Vec<f32>>>,
-    pub subtitles: Vec<dfe_vfs::SubtitleCue>,
-    pub subtitle_name: Option<String>,
     pub settings_open: bool,
     pub fullscreen: bool,
     pub playlist: Vec<String>,
@@ -147,15 +145,6 @@ impl ExplorerApp {
             .iter()
             .position(|item| item.eq_ignore_ascii_case(&disk_path.to_string_lossy()))
             .unwrap_or(0);
-        let subtitle_path = dfe_vfs::find_sidecar(&disk_path);
-        let subtitles = subtitle_path
-            .as_deref()
-            .map(dfe_vfs::load_subtitles)
-            .unwrap_or_default();
-        let subtitle_name = subtitle_path
-            .as_ref()
-            .and_then(|path| path.file_name())
-            .map(|name| name.to_string_lossy().to_string());
         if !is_video {
             media_engine::exit_fullscreen();
             media_engine::hide_video();
@@ -187,6 +176,11 @@ impl ExplorerApp {
                     &self.settings.player.hdr_mode,
                     &self.settings.player.tone_mapping,
                 );
+                media_engine::apply_subtitles(
+                    self.settings.player.subtitles,
+                    self.settings.player.subtitle_size,
+                    self.settings.player.subtitle_delay_ms,
+                );
                 (media_engine::state().unwrap_or_default(), None)
             }
             Err(error) => (PlaybackState::default(), Some(error)),
@@ -209,8 +203,6 @@ impl ExplorerApp {
             is_video,
             cover: None,
             waveform: None,
-            subtitles,
-            subtitle_name,
             settings_open,
             fullscreen,
             playlist,
@@ -349,6 +341,10 @@ impl ExplorerApp {
                             this.settings.player.volume = volume;
                             this.settings.player.muted = muted;
                             dfe_vfs::settings::save(&this.settings);
+                            changed = true;
+                        }
+                        MediaEvent::DropPaths(paths) => {
+                            this.handle_media_drop(paths, cx);
                             changed = true;
                         }
                     }
@@ -542,6 +538,58 @@ impl ExplorerApp {
             &self.settings.player.hdr_mode,
             &self.settings.player.tone_mapping,
         );
+        media_engine::apply_subtitles(
+            self.settings.player.subtitles,
+            self.settings.player.subtitle_size,
+            self.settings.player.subtitle_delay_ms,
+        );
+    }
+
+    /// Handle files dropped onto the media page or the video window: subtitle
+    /// files are added to the current playback, media files open in the player.
+    pub(crate) fn handle_media_drop(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        for path in paths {
+            let ext = path
+                .extension()
+                .map(|ext| ext.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            let is_subtitle = matches!(
+                ext.as_str(),
+                "srt" | "ass" | "ssa" | "vtt" | "sub" | "lrc"
+            );
+            if is_subtitle {
+                if self.media.is_none() {
+                    self.notice = Some("Open a video before adding subtitles".to_string());
+                    continue;
+                }
+                match media_engine::add_subtitle(&path) {
+                    Ok(()) => {
+                        self.settings.player.subtitles = true;
+                        dfe_vfs::settings::save(&self.settings);
+                        media_engine::apply_subtitles(
+                            self.settings.player.subtitles,
+                            self.settings.player.subtitle_size,
+                            self.settings.player.subtitle_delay_ms,
+                        );
+                        self.notice = Some(format!(
+                            "Subtitle added: {}",
+                            path.file_name()
+                                .map(|name| name.to_string_lossy().to_string())
+                                .unwrap_or_default()
+                        ));
+                    }
+                    Err(error) => {
+                        self.notice = Some(format!("Could not load subtitle: {error}"));
+                    }
+                }
+            } else if dfe_vfs::is_media_file(&path) {
+                self.open_media_file(path.to_string_lossy().to_string(), cx);
+                break;
+            } else {
+                self.notice = Some("Drop a subtitle (.srt/.ass/.vtt) or a media file".to_string());
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn media_view(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -556,11 +604,16 @@ impl ExplorerApp {
         } else {
             self.media_body(pip, cx)
         };
+        let weak = cx.weak_entity();
         div()
             .id("media-page")
             .size_full()
             .flex()
             .flex_col()
+            .on_drop::<gpui::ExternalPaths>(move |paths, _window, cx| {
+                let dropped = paths.paths().to_vec();
+                let _ = weak.update(cx, |this, cx| this.handle_media_drop(dropped, cx));
+            })
             .child(header)
             .child(div().flex_1().min_h_0().flex().flex_row().child(body))
             .into_any_element()
@@ -632,6 +685,20 @@ impl ExplorerApp {
                                 dfe_vfs::settings::save(&this.settings);
                                 cx.notify();
                             })),
+                    )
+                    .child(
+                        ui_pill("media-audio-tracks", "Audio", icons::MUSIC).on_click(
+                            cx.listener(|_this, _: &ClickEvent, _, _cx| {
+                                media_engine::show_menu(Some("audio"));
+                            }),
+                        ),
+                    )
+                    .child(
+                        ui_pill("media-subtitle-tracks", "Subtitles", icons::LIST).on_click(
+                            cx.listener(|_this, _: &ClickEvent, _, _cx| {
+                                media_engine::show_menu(Some("subtitle"));
+                            }),
+                        ),
                     )
                     .child(
                         ui_pill("media-settings-toggle", "Settings", icons::LIST)
@@ -765,17 +832,12 @@ impl ExplorerApp {
         let state = media.state;
         let waveform = media.waveform.clone();
         let cover = media.cover.clone();
-        let subtitles = media.subtitles.clone();
-        let subtitle_name = media.subtitle_name.clone();
         let path = media.path.clone();
         let name = media.name.clone();
         let playlist = media.playlist.clone();
         let playlist_index = media.playlist_index;
         let show_waveform = self.settings.player.show_waveform;
         let show_playlist = self.settings.player.show_playlist && !fullscreen;
-        let subtitles_on = self.settings.player.subtitles;
-        let subtitle_size = self.settings.player.subtitle_size;
-        let subtitle_delay = self.settings.player.subtitle_delay_ms;
         let volume = self.settings.player.volume;
         let muted = self.settings.player.muted;
         let duration = state.duration.max(0.0);
@@ -785,13 +847,6 @@ impl ExplorerApp {
         } else {
             0.0
         };
-        let effective_ms = (position * 1000.0) as i64 - i64::from(subtitle_delay);
-        let subtitle_line = if subtitles_on && effective_ms >= 0 {
-            dfe_vfs::cue_at(&subtitles, effective_ms as u64).map(|text| text.to_string())
-        } else {
-            None
-        };
-
         let mut column = div()
             .flex_1()
             .min_w_0()
@@ -840,30 +895,6 @@ impl ExplorerApp {
                     media_engine::set_video_rect(rect, true);
                 });
             column = column.child(area);
-            if let Some(line) = subtitle_line {
-                column = column.child(
-                    div()
-                        .flex_none()
-                        .min_h(px(subtitle_size as f32 * 1.6))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .px_4()
-                        .text_size(px(subtitle_size as f32))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(theme::TEXT))
-                        .whitespace_normal()
-                        .child(line),
-                );
-            } else if let Some(name) = subtitle_name {
-                column = column.child(
-                    div()
-                        .flex_none()
-                        .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
-                        .child(format!("Subtitles: {name}")),
-                );
-            }
         } else if is_video && pip {
             column = column.child(
                 div()
@@ -947,16 +978,6 @@ impl ExplorerApp {
                         .text_color(rgb(theme::FAINT))
                         .child(path.clone()),
                 );
-            if let Some(line) = subtitle_line {
-                card = card.child(
-                    div()
-                        .px_6()
-                        .text_size(px(subtitle_size as f32))
-                        .text_color(rgb(theme::TEXT_SOFT))
-                        .whitespace_normal()
-                        .child(line),
-                );
-            }
             column = column.child(card);
         }
 
