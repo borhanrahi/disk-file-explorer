@@ -48,10 +48,22 @@ const COL_MODIFIED: f32 = 112.;
 
 impl ExplorerApp {
     pub(crate) fn open_disk_analyzer(&mut self, cx: &mut Context<Self>) {
+        self.analyzer_path = Some(self.current_path());
         self.set_page(AppPage::DiskAnalyzer, cx);
         self.start_scan(cx);
         self.start_junk_scan(cx);
         self.maybe_offer_elevation(cx);
+    }
+
+    /// The sidebar's Disk Analyzer entry: come back to where the analyzer
+    /// was, not to whatever folder the explorer last revealed.
+    pub(crate) fn open_disk_analyzer_from_sidebar(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) =
+            analyzer_entry_path(self.page, self.analyzer_path.as_deref(), &self.current_path())
+        {
+            self.navigate(path, cx);
+        }
+        self.open_disk_analyzer(cx);
     }
 
     /// Once per session, offer the elevated restart when the analyzer lands on
@@ -1309,15 +1321,9 @@ impl ExplorerApp {
                     .child(
                         ui::pill_button("tm-reveal", "Reveal", icons::FOLDER_OPEN).on_click(
                             cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                let parent = std::path::Path::new(&path)
-                                    .parent()
-                                    .map(|parent| parent.to_string_lossy().to_string())
-                                    .unwrap_or_default();
-                                this.navigate(parent, cx);
-                                this.pane_mut().selection = vec![path.clone()];
-                                this.pane_mut().anchor = None;
-                                this.set_page(AppPage::Explorer, cx);
-                                cx.notify();
+                                // Keep the analyzer tab as it is; the file
+                                // shows up in its own tab.
+                                this.reveal_in_new_tab(path.clone(), cx);
                             }),
                         ),
                     ),
@@ -1791,13 +1797,24 @@ fn extension_card(
 }
 
 /// Clamp a page index and return `(page, pages, start, end)` for a list.
-fn page_bounds(total: usize, page: usize, size: usize) -> (usize, usize, usize, usize) {
-    let size = size.max(1);
+fn page_bounds(total: usize, page: usize, size: usize) -> (usize, usize, usize, usize) {    let size = size.max(1);
     let pages = total.div_ceil(size).max(1);
     let page = page.min(pages - 1);
     let start = (page * size).min(total);
     let end = (start + size).min(total);
     (page, pages, start, end)
+}
+
+/// Where the sidebar's Disk Analyzer entry should land: the analyzer's own
+/// last folder, unless the analyzer is already the open page or the folder is
+/// the one already shown.
+fn analyzer_entry_path(page: AppPage, remembered: Option<&str>, current: &str) -> Option<String> {
+    if page == AppPage::DiskAnalyzer {
+        return None;
+    }
+    remembered
+        .filter(|path| !same_path(path, current))
+        .map(str::to_string)
 }
 
 fn node_at<'a>(root: &'a ScanNode, path: &str) -> Option<&'a ScanNode> {    let mut stack = vec![root];
@@ -2477,11 +2494,11 @@ mod tests {
 
     use dfe_vfs::ScanNode;
 
-    use crate::app::TreeSort;
+    use crate::app::{AppPage, TreeSort};
 
     use super::{
-        TREE_CHILD_CAP, TreeRow, age_label, filtered_tree_rows, page_bounds, push_tree_rows,
-        seconds_label, shell_argument, sorted_folders,
+        TREE_CHILD_CAP, TreeRow, age_label, analyzer_entry_path, filtered_tree_rows,
+        page_bounds, push_tree_rows, seconds_label, shell_argument, sorted_folders,
     };
 
     fn file(name: &str, size: u64) -> ScanNode {
@@ -2532,8 +2549,30 @@ mod tests {
     }
 
     #[test]
-    fn pages_clamp_and_never_run_past_the_rows() {
-        assert_eq!(page_bounds(0, 3, 30), (0, 1, 0, 0));
+    fn the_sidebar_returns_to_the_analyzers_own_folder() {
+        assert_eq!(
+            analyzer_entry_path(AppPage::Explorer, Some(r"C:\Work"), r"D:\Other"),
+            Some(r"C:\Work".to_string())
+        );
+        assert_eq!(
+            analyzer_entry_path(AppPage::Explorer, Some(r"c:\work"), r"C:\Work"),
+            None,
+            "already there"
+        );
+        assert_eq!(
+            analyzer_entry_path(AppPage::DiskAnalyzer, Some(r"C:\Work"), r"D:\Other"),
+            None,
+            "stay on the open page"
+        );
+        assert_eq!(
+            analyzer_entry_path(AppPage::Dashboard, None, r"C:\"),
+            None,
+            "nothing remembered yet"
+        );
+    }
+
+    #[test]
+    fn pages_clamp_and_never_run_past_the_rows() {        assert_eq!(page_bounds(0, 3, 30), (0, 1, 0, 0));
         assert_eq!(page_bounds(65, 0, 30), (0, 3, 0, 30));
         assert_eq!(page_bounds(65, 2, 30), (2, 3, 60, 65));
         assert_eq!(page_bounds(65, 9, 30), (2, 3, 60, 65));

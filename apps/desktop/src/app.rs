@@ -415,6 +415,8 @@ pub struct ExplorerApp {
     /// Treemap drill-down root and last clicked file.
     treemap_root: Option<String>,
     treemap_focus: Option<String>,
+    /// The folder the analyzer last worked on, restored from the sidebar.
+    analyzer_path: Option<String>,
     apps: Vec<InstalledApp>,
     apps_loaded: bool,
     /// The inventory is being read again in the background.
@@ -642,6 +644,7 @@ impl ExplorerApp {
             analyzer_ext_files: Vec::new(),
             treemap_root: None,
             treemap_focus: None,
+            analyzer_path: None,
             apps: Vec::new(),
             apps_loaded: false,
             apps_scanning: false,
@@ -1233,6 +1236,10 @@ impl ExplorerApp {
         self.sort_menu_open = false;
         self.view_menu_open = false;
         self.notice = None;
+        if self.page == AppPage::DiskAnalyzer {
+            // The analyzer remembers its own folder for the sidebar.
+            self.analyzer_path = Some(self.current_path());
+        }
         self.refresh_visible();
         // A page that reads the folder on its own follows the new path.
         if matches!(self.page, AppPage::DiskAnalyzer | AppPage::Storage) {

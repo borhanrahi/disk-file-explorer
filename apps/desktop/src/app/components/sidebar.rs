@@ -135,7 +135,7 @@ impl ExplorerApp {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
                 NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
                 NavAction::Dashboard => this.open_dashboard(cx),
-                NavAction::Disk => this.open_disk_analyzer(cx),
+                NavAction::Disk => this.open_disk_analyzer_from_sidebar(cx),
                 NavAction::Storage => this.open_storage(cx),
                 NavAction::JunkCleaner => this.open_junk_cleaner(cx),
                 NavAction::Media => this.open_quick_look(cx),
