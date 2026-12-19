@@ -35,7 +35,7 @@ const TREE_CHILD_CAP: usize = 100;
 /// Hard ceiling on rendered rows so a fully expanded drive cannot freeze the page.
 const TREE_ROW_CAP: usize = 1500;
 /// Folder rows shown per page; the treemap is not paged.
-const TREE_PAGE: usize = 30;
+const TREE_PAGE: usize = 20;
 /// Nodes the filter may visit before it gives up on a huge tree.
 const TREE_FILTER_VISIT_CAP: usize = 400_000;
 const COL_PERCENT: f32 = 52.;
