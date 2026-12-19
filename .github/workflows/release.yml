@@ -6,6 +6,8 @@ name: Release
 # The app version comes from [workspace.package] version in Cargo.toml.
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -153,19 +155,39 @@ jobs:
           path: dist/DiskFileExplorer-*-macos-arm64.dmg
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/') && vars.RELEASE_BUILD == 'true'
+    if: vars.RELEASE_BUILD == 'true'
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
 
+      # On a tag push use the tag name. On a push to main use v<Cargo version>:
+      # updating the same release replaces its files; bump the version for a new
+      # release.
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${APP_VERSION}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --generate-notes --target "$GITHUB_SHA"
+          fi
 
       # Keep only the 5 newest releases. Older releases and their tags are removed.
       - name: Remove old releases
