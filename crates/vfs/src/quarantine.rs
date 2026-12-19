@@ -121,6 +121,7 @@ fn take(root: &Path, items: &[QuarantineItem]) -> Result<QuarantineOutcome, Stri
     let created = now_seconds();
     let batch_dir = create_batch_dir(root, created)?;
     let files_dir = batch_dir.join("files");
+    #[cfg(windows)]
     let registry_dir = batch_dir.join("registry");
     std::fs::create_dir_all(&files_dir).map_err(|error| error.to_string())?;
 

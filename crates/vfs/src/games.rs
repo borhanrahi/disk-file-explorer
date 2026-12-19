@@ -8,6 +8,7 @@ use dfe_core::{InstallScope, InstalledApp};
 
 /// Every game found across the installed launchers.
 pub fn game_apps() -> Vec<InstalledApp> {
+    #[allow(unused_mut)]
     let mut out = Vec::new();
     #[cfg(windows)]
     {

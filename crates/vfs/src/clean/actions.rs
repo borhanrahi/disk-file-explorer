@@ -715,9 +715,10 @@ fn scan_winreg(keys: &[String]) -> RuleScan {
 }
 
 fn execute_winreg(keys: &[String], progress: &CleanProgress) -> (u64, u64) {
-    let mut failed = 0u64;
     #[cfg(windows)]
-    for key in keys {
+    {
+        let mut failed = 0u64;
+        for key in keys {
         use winreg::enums::{KEY_READ, KEY_WRITE};
         let Some((root, rest)) = split_hive(key) else {
             failed += 1;
@@ -737,13 +738,14 @@ fn execute_winreg(keys: &[String], progress: &CleanProgress) -> (u64, u64) {
             failed += 1;
             progress.failed.fetch_add(1, Ordering::Relaxed);
         }
+        }
+        (0, failed)
     }
     #[cfg(not(windows))]
     {
-        let _ = keys;
-        failed = 0;
+        let _ = (keys, progress);
+        (0, 0)
     }
-    (0, failed)
 }
 
 // ---------------------------------------------------------------- json

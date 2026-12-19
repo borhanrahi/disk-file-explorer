@@ -769,14 +769,12 @@ pub fn save_installed_apps(apps: &[InstalledApp]) {
 }
 
 /// Paths in the registry are often wrapped in quotes; the filesystem API is not.
-#[cfg(windows)]
 fn clean_path(value: Option<String>) -> Option<String> {
     clean(value)
         .map(|value| value.trim_matches('"').trim().to_string())
         .filter(|value| !value.is_empty())
 }
 
-#[cfg(windows)]
 fn clean(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_string())
