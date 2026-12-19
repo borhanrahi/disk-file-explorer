@@ -2,12 +2,14 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-vfs`,
-`cargo build -p disk-file-explorer`, and launch smoke tests on Windows: default launch lands
-on the Dashboard with one tab; two tabs with Disk Analyzer and closing one leaves the
-remaining tab's title and page correct; a cached analyzer revisit is instant and Rescan
-reads again. Earlier passes cover dual-pane screenshots at 1040x720 and 900x640 and a
-hover-tooltip check.
+Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
+-p dfe-vfs` (22 + 159 passing), `cargo build -p disk-file-explorer`, and launch smoke
+tests on Windows: default launch lands on the Dashboard with one tab; the Organizer opened
+from the palette previews 68 files (67 ready, 1 refused) with the rule editor and Undo; the
+Convert panel lists picture and document targets for a selection; `--convert --to bmp`
+wrote `photo.bmp` then `photo (1).bmp` without overwriting and rejected an impossible
+target. Earlier passes cover two tabs with Disk Analyzer, dual-pane screenshots at
+1040x720 and 900x640 and a hover-tooltip check.
 
 ## Shipping
 
