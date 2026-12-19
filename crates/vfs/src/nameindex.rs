@@ -148,6 +148,12 @@ impl NameIndex {
 
     /// Like [`search`], also reporting how many entries matched in total.
     pub fn search_counted(&self, query: &str, limit: usize) -> (Vec<NameHit>, usize) {
+        self.search_page(query, 0, limit)
+    }
+
+    /// One page of ranked hits, with the total match count. `offset` skips
+    /// the best-ranked matches before the page.
+    pub fn search_page(&self, query: &str, offset: usize, limit: usize) -> (Vec<NameHit>, usize) {
         let query = query.trim();
         if query.is_empty() || limit == 0 {
             return (Vec::new(), 0);
@@ -164,9 +170,10 @@ impl NameIndex {
                 .then_with(|| self.name(a.1).len().cmp(&self.name(b.1).len()))
                 .then_with(|| self.name(a.1).cmp(self.name(b.1)))
         });
-        scored.truncate(limit);
         let hits = scored
             .into_iter()
+            .skip(offset)
+            .take(limit)
             .map(|(_, index)| NameHit {
                 path: self.path(index).to_string(),
                 is_dir: self.is_dir(index),
@@ -578,5 +585,9 @@ mod tests {
         let (hits, total) = index.search_counted("notes", 2);
         assert_eq!(hits.len(), 2);
         assert_eq!(total, 3);
+        let (second, total) = index.search_page("notes", 2, 1);
+        assert_eq!(second.len(), 1);
+        assert_eq!(total, 3);
+        assert_eq!(second[0].path, r"C:\my-notes.txt");
     }
 }

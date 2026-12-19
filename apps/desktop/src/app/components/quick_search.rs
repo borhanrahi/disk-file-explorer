@@ -21,6 +21,9 @@ use crate::app::{AppPage, ExplorerApp, open_path};
 use crate::icons;
 use crate::{theme, ui};
 
+/// Rows of name matches per page.
+const PAGE_SIZE: usize = 50;
+
 pub(crate) struct QuickSearchState {
     pub(crate) query: String,
     pub(crate) results: Vec<QuickResult>,
@@ -30,6 +33,8 @@ pub(crate) struct QuickSearchState {
     pub(crate) searching: bool,
     /// Every name that matched the last query, before the display cap.
     pub(crate) matches: usize,
+    /// Which page of matches is shown, from 0.
+    pub(crate) page: usize,
 }
 
 #[derive(Clone)]
@@ -69,6 +74,7 @@ impl ExplorerApp {
             token: 0,
             searching: false,
             matches: 0,
+            page: 0,
         });
         self.ensure_apps(cx);
         self.ensure_search_indexes(cx);
@@ -126,6 +132,7 @@ impl ExplorerApp {
         };
         state.token = state.token.wrapping_add(1);
         let token = state.token;
+        let page = state.page;
         let query = state.query.clone();
         state.searching = true;
         let indexes: Vec<(String, Arc<NameIndex>)> = self
@@ -146,13 +153,17 @@ impl ExplorerApp {
         };
         self.search_task = Some(cx.spawn(async move |this, cx| {
             let (results, matches) = cx
-                .background_spawn(async move { compute_results(&indexes, &query, &snapshot) })
+                .background_spawn(async move { compute_results(&indexes, &query, &snapshot, page) })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(state) = &mut this.quick_search {
                     if state.token == token {
                         state.results = results;
                         state.matches = matches;
+                        if matches > 0 {
+                            let last_page = matches.saturating_sub(1) / PAGE_SIZE;
+                            state.page = state.page.min(last_page);
+                        }
                         state.active = 0;
                         state.searching = false;
                     }
@@ -161,6 +172,21 @@ impl ExplorerApp {
             })
             .ok();
         }));
+    }
+
+    /// Move one page through the name matches.
+    fn quick_search_page(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let Some(state) = &mut self.quick_search else {
+            return;
+        };
+        let pages = state.matches.div_ceil(PAGE_SIZE).max(1) as isize;
+        let next = (state.page as isize + delta).clamp(0, pages - 1) as usize;
+        if next == state.page {
+            return;
+        }
+        state.page = next;
+        self.quick_search_changed(cx);
+        cx.notify();
     }
 
     /// Paths the quick search offers as bookmarks: quick access, drives,
@@ -314,9 +340,18 @@ impl ExplorerApp {
             "backspace" => {
                 if let Some(state) = &mut self.quick_search {
                     state.query.pop();
+                    state.page = 0;
                 }
                 self.quick_search_changed(cx);
                 cx.notify();
+                return true;
+            }
+            "pagedown" => {
+                self.quick_search_page(1, cx);
+                return true;
+            }
+            "pageup" => {
+                self.quick_search_page(-1, cx);
                 return true;
             }
             _ => {}
@@ -325,6 +360,7 @@ impl ExplorerApp {
             if let Some(typed) = typed {
                 if let Some(state) = &mut self.quick_search {
                     state.query.push_str(typed);
+                    state.page = 0;
                 }
                 self.quick_search_changed(cx);
                 cx.notify();
@@ -343,6 +379,8 @@ impl ExplorerApp {
         let active = state.active;
         let searching = state.searching;
         let matches = state.matches;
+        let page = state.page;
+        let pages = matches.div_ceil(PAGE_SIZE).max(1);
 
         let mut rows = Vec::new();
         for (index, result) in results.iter().enumerate() {
@@ -423,9 +461,8 @@ impl ExplorerApp {
             status.push_str(" · searching…");
         } else if matches > 0 {
             status.push_str(&format!(
-                " · {matches} name match{} · top {} shown",
-                if matches == 1 { "" } else { "es" },
-                results.len()
+                " · {matches} name match{}",
+                if matches == 1 { "" } else { "es" }
             ));
         }
 
@@ -547,6 +584,34 @@ impl ExplorerApp {
                             .text_color(rgb(theme::FAINT))
                             .child(status)
                             .child(div().flex_1())
+                            .when(pages > 1, |footer| {
+                                footer
+                                    .child(
+                                        div()
+                                            .id("quick-prev")
+                                            .px_1()
+                                            .rounded(px(theme::RADIUS_XS))
+                                            .cursor_pointer()
+                                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                                this.quick_search_page(-1, cx);
+                                            }))
+                                            .child("\u{2039}"),
+                                    )
+                                    .child(format!("{} / {}", page + 1, pages))
+                                    .child(
+                                        div()
+                                            .id("quick-next")
+                                            .px_1()
+                                            .rounded(px(theme::RADIUS_XS))
+                                            .cursor_pointer()
+                                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                                this.quick_search_page(1, cx);
+                                            }))
+                                            .child("\u{203a}"),
+                                    )
+                            })
                             .child(ui::kbd("enter"))
                             .child("open")
                             .child(ui::kbd("ctrl enter"))
@@ -564,6 +629,7 @@ fn compute_results(
     indexes: &[(String, Arc<NameIndex>)],
     query: &str,
     snapshot: &SearchSnapshot,
+    page: usize,
 ) -> (Vec<QuickResult>, usize) {
     let query = query.trim();
     if query.is_empty() {
@@ -632,8 +698,10 @@ fn compute_results(
 
     let mut file_hits: Vec<(i32, QuickResult)> = Vec::new();
     let mut matches = 0usize;
+    let offset = page.saturating_mul(PAGE_SIZE);
+    let fetch = offset.saturating_add(PAGE_SIZE);
     for (_root, index) in indexes {
-        let (hits, total) = index.search_counted(query, 100);
+        let (hits, total) = index.search_page(query, 0, fetch);
         matches += total;
         for (position, hit) in hits.into_iter().enumerate() {
             let base = 90 - (position.min(60) as i32);
@@ -667,18 +735,22 @@ fn compute_results(
     }
     file_hits.sort_by(|a, b| b.0.cmp(&a.0));
     let mut seen = std::collections::HashSet::new();
-    for (score, hit) in file_hits {
-        if seen.insert(hit.target.to_lowercase()) {
-            results.push((score, hit));
-        }
-    }
+    let page_hits: Vec<QuickResult> = file_hits
+        .into_iter()
+        .filter(|(_, hit)| seen.insert(hit.target.to_lowercase()))
+        .skip(offset)
+        .take(PAGE_SIZE)
+        .map(|(_, hit)| hit)
+        .collect();
 
-    results.sort_by(|a, b| b.0.cmp(&a.0));
-    results.truncate(100);
-    (
-        results.into_iter().map(|(_, result)| result).collect(),
-        matches,
-    )
+    // The calculator, apps, bookmarks and settings head the first page only.
+    let mut final_results: Vec<QuickResult> = Vec::new();
+    if page == 0 {
+        results.sort_by(|a, b| b.0.cmp(&a.0));
+        final_results.extend(results.into_iter().map(|(_, result)| result));
+    }
+    final_results.extend(page_hits);
+    (final_results, matches)
 }
 
 /// Where opening an installed app goes: its executable from the icon path,

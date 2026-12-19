@@ -110,6 +110,7 @@ cargo build --release -p disk-file-explorer
 | `Ctrl Shift N` / `Ctrl Shift T`                  | New folder / terminal here                   |
 | `Ctrl Shift J` / `Ctrl Shift U` / `Ctrl Shift D` | Junk Cleaner / Uninstaller / Disk Analyzer   |
 | `Ctrl Shift F` / `Alt Space`                     | Quick search (Alt+Space works system-wide)    |
+| `Page Up` / `Page Down`                          | Previous / next page of quick search results |
 | `Ctrl Shift B` / `Ctrl Shift E`                  | Dual pane / preview pane                     |
 | `Ctrl Shift S` / `Ctrl Shift O`                  | Saved sessions / open folder in a new window |
 | `Ctrl Shift A`                                   | Add selection to the Shelf                   |
