@@ -1,4 +1,4 @@
-# MUST Folloow
+# MUST Follow
 DO NOT PUSH  TO GITHUB
 
 # Component rules
