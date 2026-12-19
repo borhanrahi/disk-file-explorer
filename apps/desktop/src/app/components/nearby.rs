@@ -654,6 +654,36 @@ impl ExplorerApp {
                 ),
             );
 
+        let preview_bottom = self.settings.preview_bottom;
+        page = page.child(nearby_card(
+            icons::PANEL_RIGHT,
+            "Preview pane",
+            "Dock the live preview beside the file list or under it. Audio, video, CSV, e-mail, hex, archive contents and Word documents all preview here.",
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    ui::pill_button("preview-side", "Right side", icons::PANEL_RIGHT)
+                        .when(!preview_bottom, |b| b.bg(rgba(theme::ACCENT_WASH)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.settings.preview_bottom = false;
+                            dfe_vfs::settings::save(&this.settings);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    ui::pill_button("preview-bottom-pos", "Bottom", icons::LIST)
+                        .when(preview_bottom, |b| b.bg(rgba(theme::ACCENT_WASH)))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.settings.preview_bottom = true;
+                            dfe_vfs::settings::save(&this.settings);
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        ));
+
         if !enabled {
             return page;
         }

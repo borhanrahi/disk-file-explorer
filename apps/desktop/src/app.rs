@@ -306,6 +306,11 @@ enum ContextAction {
 enum QuickLookBody {
     Text(String),
     Markdown(String),
+    Csv(dfe_vfs::CsvTable),
+    Email(dfe_vfs::EmailPreview),
+    Hex { bytes: Arc<Vec<u8>>, total: u64 },
+    Archive(Vec<dfe_vfs::ArchiveEntryInfo>),
+    Document(String),
     Image(ImageState),
     Pdf {
         image: ImageState,

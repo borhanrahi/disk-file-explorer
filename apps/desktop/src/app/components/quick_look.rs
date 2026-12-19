@@ -9,10 +9,13 @@ use std::sync::Arc;
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, ParentElement, RenderImage,
-    ScrollDelta, ScrollWheelEvent, Stateful, Styled, StyledText, Window, div, img, prelude::*, px,
-    relative, rgb, rgba,
+    ScrollDelta, ScrollWheelEvent, Stateful, Styled, StyledText, TextAlign, Window, div, img,
+    prelude::*, px, relative, rgb, rgba,
 };
 
+use super::preview_extended::{
+    archive_body, csv_body, document_body, email_body, hex_body,
+};
 use crate::app::{ExplorerApp, ImageState, QuickLook, QuickLookBody};
 use crate::icons;
 use crate::state::{format_bytes, format_date};
@@ -41,6 +44,12 @@ const VIDEO_EXTENSIONS: &[&str] = &[
 ];
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"];
+const TABLE_EXTENSIONS: &[&str] = &["csv", "tsv", "tab", "psv"];
+const ARCHIVE_EXTENSIONS: &[&str] = &[
+    "zip", "rar", "7z", "tar", "gz", "tgz", "tar.zst", "tzst", "iso",
+];
+const DOCUMENT_EXTENSIONS: &[&str] = &["docx"];
+const HEX_HEAD: usize = 256 * 1024;
 const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd"];
 const CODE_EXTENSIONS: &[&str] = &[
     "rs", "py", "pyw", "js", "jsx", "mjs", "cjs", "ts", "tsx", "c", "h", "cc", "cpp",
@@ -536,6 +545,11 @@ pub(crate) fn preview_body_for(
             quick_look_text_body(text, is_code, id_base)
         }
         QuickLookBody::Markdown(text) => markdown_preview(text, id_base),
+        QuickLookBody::Csv(table) => csv_body(table, id_base),
+        QuickLookBody::Email(mail) => email_body(mail, id_base),
+        QuickLookBody::Hex { bytes, total } => hex_body(bytes.clone(), *total, id_base),
+        QuickLookBody::Archive(entries) => archive_body(entries, id_base),
+        QuickLookBody::Document(text) => document_body(text, id_base),
         QuickLookBody::Image(state) => image_state_body(state, zoom, view_w, view_h, id_base),
         QuickLookBody::Pdf { image, .. } => image_state_body(image, zoom, view_w, view_h, id_base),
         QuickLookBody::Font { family, style, glyphs } => {
@@ -657,7 +671,10 @@ fn quick_look_text_body(text: &str, is_code: bool, id_base: &'static str) -> Any
         .text_size(px(theme::FONT_META))
         .line_height(relative(1.55))
         .text_color(rgb(theme::TEXT_SOFT))
-        .whitespace_normal();
+        .whitespace_normal()
+        .when(dfe_vfs::has_rtl(text), |body| {
+            body.rtl().text_align(TextAlign::Right)
+        });
     body = if is_code {
         body.child(StyledText::new(text.to_string()).with_highlights(highlight_code(text)))
     } else {
@@ -764,6 +781,38 @@ fn quick_look_body(
         };
         return (body, None);
     }
+    if TABLE_EXTENSIONS.contains(&extension) {
+        return match dfe_vfs::load_csv(&disk_path) {
+            Ok(table) => (QuickLookBody::Csv(table), None),
+            Err(error) => (QuickLookBody::Error(error), None),
+        };
+    }
+    if extension == "eml" {
+        use std::io::Read;
+        const MAIL_MAX: u64 = 4 << 20;
+        let mut bytes = Vec::new();
+        let outcome = std::fs::File::open(&disk_path)
+            .and_then(|file| file.take(MAIL_MAX).read_to_end(&mut bytes));
+        return match outcome.map_err(|error| error.to_string()).and_then(|_| dfe_vfs::parse_eml(&bytes)) {
+            Ok(mail) => (QuickLookBody::Email(mail), None),
+            Err(error) => (QuickLookBody::Error(error), None),
+        };
+    }
+    if DOCUMENT_EXTENSIONS.contains(&extension) {
+        return match std::fs::read(&disk_path)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| dfe_vfs::preview_extra::docx_text(&bytes))
+        {
+            Ok(text) => (QuickLookBody::Document(text), None),
+            Err(error) => (QuickLookBody::Error(error), None),
+        };
+    }
+    if ARCHIVE_EXTENSIONS.contains(&extension) {
+        let disk = disk_path.to_string_lossy().to_string();
+        if let Ok(entries) = dfe_vfs::archive::list_archive_entries(&disk, 5000) {
+            return (QuickLookBody::Archive(entries), None);
+        }
+    }
     if AUDIO_EXTENSIONS.contains(&extension) {
         return (
             QuickLookBody::Audio(ImageState::Loading),
@@ -803,7 +852,16 @@ fn quick_look_body(
         }
     };
     if bytes.iter().take(8192).any(|byte| *byte == 0) {
-        return (QuickLookBody::Binary, None);
+        return match dfe_vfs::hex_head(&disk_path, HEX_HEAD) {
+            Ok((head, total)) => (
+                QuickLookBody::Hex {
+                    bytes: Arc::new(head),
+                    total,
+                },
+                None,
+            ),
+            Err(_) => (QuickLookBody::Binary, None),
+        };
     }
     let body = match String::from_utf8(bytes) {
         Ok(mut text) => {
@@ -816,7 +874,13 @@ fn quick_look_body(
                 QuickLookBody::Text(text)
             }
         }
-        Err(_) => QuickLookBody::Binary,
+        Err(_) => match dfe_vfs::hex_head(&disk_path, HEX_HEAD) {
+            Ok((head, total)) => QuickLookBody::Hex {
+                bytes: Arc::new(head),
+                total,
+            },
+            Err(_) => QuickLookBody::Binary,
+        },
     };
     (body, None)
 }
@@ -951,6 +1015,7 @@ enum MdBlock {
 }
 
 fn markdown_preview(text: &str, id_base: &'static str) -> AnyElement {
+    let rtl = dfe_vfs::has_rtl(text);
     let blocks = parse_markdown(text);
     if blocks.is_empty() {
         return scroll_body(
@@ -968,7 +1033,8 @@ fn markdown_preview(text: &str, id_base: &'static str) -> AnyElement {
         .gap_2()
         .text_color(rgb(theme::TEXT_SOFT))
         .text_size(px(theme::FONT_BODY))
-        .line_height(relative(1.5));
+        .line_height(relative(1.5))
+        .when(rtl, |column| column.rtl().text_align(TextAlign::Right));
     for block in blocks {
         column = column.child(markdown_block(block));
     }

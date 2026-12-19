@@ -32,6 +32,9 @@ impl ExplorerApp {
         self.active_pane = index;
         let show_details = self.details_open && focused;
         let show_preview = self.preview_open;
+        let preview_bottom = self.settings.preview_bottom;
+        let side_preview = show_preview && !preview_bottom;
+        let bottom_preview = show_preview && preview_bottom;
         let mut pane = div()
             .id(("explorer-pane", index))
             .flex_1()
@@ -69,8 +72,19 @@ impl ExplorerApp {
                     .flex_1()
                     .min_h_0()
                     .flex()
-                    .child(self.file_pane(cx))
-                    .when(show_preview, |row| row.child(self.preview_pane(cx)))
+                    .when(preview_bottom, |container| container.flex_col())
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .flex()
+                            .child(self.file_pane(cx))
+                            .when(side_preview, |row| row.child(self.preview_pane(cx))),
+                    )
+                    .when(bottom_preview, |container| {
+                        container.child(self.preview_pane(cx))
+                    })
                     .when(show_details, |row| row.child(self.details_panel(cx))),
             );
         if index > 0 {

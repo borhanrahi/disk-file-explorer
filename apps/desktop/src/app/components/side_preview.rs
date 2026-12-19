@@ -32,13 +32,22 @@ impl ExplorerApp {
     pub(crate) fn preview_pane(&mut self, cx: &mut Context<Self>) -> Div {
         let look = self.side_preview.clone();
         let preview_width = self.preview_width();
+        let bottom = self.settings.preview_bottom;
+        let body_width = if bottom {
+            (self.window_width - self.sidebar_width() - 48.).max(200.)
+        } else {
+            preview_width - 24.
+        };
+        let body_height = if bottom { 170. } else { 420. };
         let mut pane = div()
-            .w(px(preview_width))
-            .flex_none()
-            .h_full()
+            .when(bottom, |pane| {
+                pane.w_full().h(px(250.)).flex_none().border_t_1()
+            })
+            .when(!bottom, |pane| {
+                pane.w(px(preview_width)).h_full().flex_none().border_l_1()
+            })
             .flex()
             .flex_col()
-            .border_l_1()
             .border_color(rgba(theme::BORDER_SOFT))
             .bg(rgb(theme::POPOVER))
             .child(
@@ -99,8 +108,8 @@ impl ExplorerApp {
                     &entry,
                     &look.body,
                     1.0,
-                    preview_width - 24.,
-                    420.,
+                    body_width,
+                    body_height,
                     "side-preview",
                 );
                 pane = pane

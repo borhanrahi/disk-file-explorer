@@ -7,6 +7,7 @@ mod dashboard;
 mod storage;
 mod uninstaller;
 mod quick_look;
+mod preview_extended;
 mod palette;
 mod context_menu;
 mod archive;
