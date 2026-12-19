@@ -189,6 +189,11 @@ impl ExplorerApp {
             media_engine::set_playing(false);
             state.playing = false;
         }
+        // Settings may be open from the last file: keep the video window hidden
+        // so it does not cover the panel.
+        if settings_open && error.is_none() {
+            media_engine::hide_video();
+        }
         self.media = Some(MediaPlayerUi {
             path: disk_path.to_string_lossy().to_string(),
             name: disk_path
@@ -622,8 +627,16 @@ impl ExplorerApp {
                         ui_pill("media-settings-toggle", "Settings", icons::LIST)
                             .when(settings_open, |button| button.bg(rgba(theme::ACCENT_WASH)))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                if let Some(media) = this.media.as_mut() {
+                                let open = if let Some(media) = this.media.as_mut() {
                                     media.settings_open = !media.settings_open;
+                                    media.settings_open
+                                } else {
+                                    false
+                                };
+                                // The video is a native child window drawn above the
+                                // page; hide it so the Settings panel is visible.
+                                if open {
+                                    media_engine::hide_video();
                                 }
                                 cx.notify();
                             })),

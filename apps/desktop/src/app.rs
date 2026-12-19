@@ -1093,12 +1093,41 @@ impl ExplorerApp {
         self.listing_task = None;
     }
 
-    /// Read the folder on a worker thread and paint it in as batches arrive,
-    /// so a 100k-entry folder shows its first rows at once and a navigation
-    /// away simply drops the rest.
+    /// Paint the first batch of the folder on the UI thread, so an ordinary
+    /// folder is complete in the same frame as the navigation with no empty
+    /// flash. A huge folder then streams the rest on a worker thread, and a
+    /// navigation away simply drops the remaining batches.
     fn start_listing(&mut self, path: String, cx: &mut Context<Self>) {
         self.listing_generation = self.listing_generation.wrapping_add(1);
         let generation = self.listing_generation;
+        let first = match dfe_vfs::local::list_first_batch(&path, 512) {
+            Ok(batch) => batch,
+            Err(error) => {
+                let pane = self.pane_mut();
+                if let Some(tab) = pane.tabs.get_mut(pane.active) {
+                    tab.error = Some(error.to_string());
+                }
+                self.refresh_visible();
+                cx.notify();
+                return;
+            }
+        };
+        let skip = first.entries.len();
+        let done = first.done;
+        {
+            let pane = self.pane_mut();
+            if let Some(tab) = pane.tabs.get_mut(pane.active) {
+                if let Some(listing) = &mut tab.listing {
+                    listing.entries.extend(first.entries);
+                    listing.read_errors += first.read_errors;
+                }
+            }
+        }
+        self.refresh_visible();
+        cx.notify();
+        if done {
+            return;
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         self.listing_cancel = Some(cancel.clone());
         self.listing_task = Some(cx.spawn(async move |this, cx| {
@@ -1108,9 +1137,20 @@ impl ExplorerApp {
             let error_sender = sender.clone();
             let error_path = path.clone();
             let worker = cx.background_spawn(async move {
-                let result = dfe_vfs::local::list_streaming(&worker_path, 512, |batch| {
+                let mut skip = skip;
+                let result = dfe_vfs::local::list_streaming(&worker_path, 512, |mut batch| {
                     if worker_cancel.load(Ordering::Relaxed) {
                         return false;
+                    }
+                    // The first batch was already painted on the UI thread.
+                    if skip > 0 {
+                        if skip >= batch.entries.len() {
+                            skip -= batch.entries.len();
+                            batch.entries.clear();
+                        } else {
+                            batch.entries.drain(..skip);
+                            skip = 0;
+                        }
                     }
                     sender.send(batch).is_ok()
                 });
