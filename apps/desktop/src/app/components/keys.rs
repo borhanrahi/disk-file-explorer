@@ -6,7 +6,7 @@ use crate::app::{AppChip, AppPage, ExplorerApp};
 use crate::app::media_engine;
 
 impl ExplorerApp {
-    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
@@ -277,15 +277,15 @@ impl ExplorerApp {
                     dfe_vfs::settings::save(&self.settings);
                     cx.notify();
                 }
-                "p" => self.media_enter_pip(window, cx),
-                "f" => self.toggle_media_fullscreen(window, cx),
+                "p" => self.media_enter_pip(cx),
+                "f" => self.toggle_media_fullscreen(cx),
                 "escape" => {
                     let fullscreen = self
                         .media
                         .as_ref()
                         .is_some_and(|media| media.fullscreen);
                     if fullscreen {
-                        self.toggle_media_fullscreen(window, cx);
+                        self.toggle_media_fullscreen(cx);
                     } else {
                         self.set_page(AppPage::Explorer, cx);
                     }

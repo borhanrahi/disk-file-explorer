@@ -2758,52 +2758,6 @@ impl Render for ExplorerApp {
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
             AppPage::Settings => self.settings_view(cx).into_any_element(),
         };
-        let media_fullscreen = self.page == AppPage::Media
-            && self
-                .media
-                .as_ref()
-                .is_some_and(|media| media.fullscreen);
-        let shell: AnyElement = if media_fullscreen {
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .bg(rgb(theme::POPOVER))
-                .child(canvas)
-                .into_any_element()
-        } else {
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .child(self.tab_strip(cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .gap_3()
-                        .px_3()
-                        .pb_3()
-                        .child(self.sidebar(cx))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .min_h_0()
-                                .flex()
-                                .flex_col()
-                                .overflow_hidden()
-                                .rounded(px(theme::RADIUS_XL))
-                                .border_1()
-                                .border_color(rgba(theme::BORDER_SOFT))
-                                .bg(rgb(theme::POPOVER))
-                                .child(canvas),
-                        ),
-                )
-                .into_any_element()
-        };
         div()
             .id("root")
             .relative()
@@ -2816,7 +2770,31 @@ impl Render for ExplorerApp {
             .font_family(theme::UI_FONT)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key_down))
-            .child(shell)
+            .child(self.tab_strip(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .gap_3()
+                    .px_3()
+                    .pb_3()
+                    .child(self.sidebar(cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .overflow_hidden()
+                            .rounded(px(theme::RADIUS_XL))
+                            .border_1()
+                            .border_color(rgba(theme::BORDER_SOFT))
+                            .bg(rgb(theme::POPOVER))
+                            .child(canvas),
+                    ),
+            )
             .when_some(self.notice.clone(), |root, notice| {
                 let key = notice.bytes().fold(0u64, |acc, byte| {
                     acc.wrapping_mul(31).wrapping_add(u64::from(byte))

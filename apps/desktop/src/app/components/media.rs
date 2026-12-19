@@ -157,6 +157,7 @@ impl ExplorerApp {
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().to_string());
         if !is_video {
+            media_engine::exit_fullscreen();
             media_engine::hide_video();
         }
         let settings = &self.settings.player;
@@ -173,10 +174,11 @@ impl ExplorerApp {
             .media
             .as_ref()
             .is_some_and(|media| media.settings_open);
-        let fullscreen = self
-            .media
-            .as_ref()
-            .is_some_and(|media| media.fullscreen);
+        let fullscreen = is_video
+            && self
+                .media
+                .as_ref()
+                .is_some_and(|media| media.fullscreen);
         let autoplay = self.settings.player.autoplay;
         let result = media_engine::play(&disk_path, start_at, volume, muted);
         let (mut state, error) = match result {
@@ -317,6 +319,27 @@ impl ExplorerApp {
                                 return false;
                             }
                         }
+                        MediaEvent::FullscreenExit => {
+                            media_engine::exit_fullscreen();
+                            if let Some(media) = this.media.as_mut() {
+                                media.fullscreen = false;
+                            }
+                            changed = true;
+                        }
+                        MediaEvent::StopPlayback => {
+                            media_engine::exit_fullscreen();
+                            this.stop_media_playback();
+                            cx.notify();
+                            return false;
+                        }
+                        MediaEvent::Previous => this.media_step(false, cx),
+                        MediaEvent::Next => this.media_step(true, cx),
+                        MediaEvent::VolumeChanged(volume, muted) => {
+                            this.settings.player.volume = volume;
+                            this.settings.player.muted = muted;
+                            dfe_vfs::settings::save(&this.settings);
+                            changed = true;
+                        }
                     }
                 }
                 let new_state = media_engine::state();
@@ -406,6 +429,7 @@ impl ExplorerApp {
     }
 
     fn stop_media_playback(&mut self) {
+        media_engine::exit_fullscreen();
         self.save_media_position();
         dfe_vfs::settings::save(&self.settings);
         self.media_generation += 1;
@@ -414,31 +438,40 @@ impl ExplorerApp {
         media_engine::stop();
     }
 
-    fn exit_media_fullscreen(&mut self, window: &mut Window) {
+    fn exit_media_fullscreen(&mut self) {
+        media_engine::exit_fullscreen();
         if let Some(media) = self.media.as_mut() {
-            if media.fullscreen {
-                media.fullscreen = false;
-                if window.is_fullscreen() {
-                    window.toggle_fullscreen();
-                }
-            }
+            media.fullscreen = false;
         }
     }
 
-    pub(crate) fn toggle_media_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_media_fullscreen(&mut self, cx: &mut Context<Self>) {
         let Some(media) = self.media.as_mut() else {
             return;
         };
-        media.fullscreen = !media.fullscreen;
-        let want = media.fullscreen;
-        if window.is_fullscreen() != want {
-            window.toggle_fullscreen();
+        if !media.is_video {
+            return;
+        }
+        let want = !media.fullscreen;
+        if want {
+            if media_engine::is_pip() {
+                media_engine::exit_pip();
+            }
+            media_engine::enter_fullscreen();
+        } else {
+            media_engine::exit_fullscreen();
+        }
+        media.fullscreen = want;
+        if let Some(state) = media_engine::state() {
+            if let Some(media) = self.media.as_mut() {
+                media.state = state;
+            }
         }
         cx.notify();
     }
 
-    pub(crate) fn media_stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.exit_media_fullscreen(window);
+    pub(crate) fn media_stop(&mut self, cx: &mut Context<Self>) {
+        self.exit_media_fullscreen();
         self.stop_media_playback();
         cx.notify();
     }
@@ -470,14 +503,16 @@ impl ExplorerApp {
         self.media_play_index(index, cx);
     }
 
-    pub(crate) fn media_enter_pip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn media_enter_pip(&mut self, cx: &mut Context<Self>) {
         if !self.media.as_ref().is_some_and(|media| media.is_video) {
             return;
         }
         if media_engine::is_pip() {
             media_engine::exit_pip();
         } else {
-            self.exit_media_fullscreen(window);
+            if self.media.as_ref().is_some_and(|media| media.fullscreen) {
+                self.exit_media_fullscreen();
+            }
             media_engine::enter_pip(self.settings.player.pip_on_top);
         }
         if let Some(state) = media_engine::state() {
@@ -570,6 +605,7 @@ impl ExplorerApp {
                     .is_some_and(|media| media.fullscreen);
                 let pip = self.media.as_ref().is_some_and(|media| media.state.pip)
                     || media_engine::is_pip();
+                let is_video = self.media.as_ref().is_some_and(|media| media.is_video);
                 let show_playlist = self.settings.player.show_playlist;
                 header
                     .child(
@@ -592,28 +628,30 @@ impl ExplorerApp {
                                 cx.notify();
                             })),
                     )
-                    .child(
-                        ui_pill(
-                            "media-fullscreen",
-                            if fullscreen { "Exit full" } else { "Fullscreen" },
-                            icons::MONITOR,
+                    .when(is_video, |header| {
+                        header.child(
+                            ui_pill(
+                                "media-fullscreen",
+                                if fullscreen { "Exit full" } else { "Fullscreen" },
+                                icons::MONITOR,
+                            )
+                            .when(fullscreen, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.toggle_media_fullscreen(cx);
+                            })),
                         )
-                        .when(fullscreen, |button| button.bg(rgba(theme::ACCENT_WASH)))
-                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.toggle_media_fullscreen(window, cx);
-                        })),
-                    )
+                    })
                     .child(
                         ui_pill("media-pip", "PiP", icons::EXTERNAL_LINK)
                             .when(pip, |button| button.bg(rgba(theme::ACCENT_WASH)))
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.media_enter_pip(window, cx);
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.media_enter_pip(cx);
                             })),
                     )
                     .child(
                         ui_pill("media-stop", "Stop", icons::X).on_click(
-                            cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.media_stop(window, cx)
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.media_stop(cx)
                             }),
                         ),
                     )
