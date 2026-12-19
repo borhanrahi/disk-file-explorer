@@ -182,6 +182,25 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   reading and extraction, plus path traversal rejection. RAR builds and compiles against
   `unrar-rs`; it has no fixture archive in the repo, so try one real `.rar` by hand.
 
+### Files, next (v1)
+
+- `crates/vfs/src/local.rs` - the Windows listing is one `FindFirstFileExW` pass with
+  `FindExInfoBasic` and `FIND_FIRST_EX_LARGE_FETCH`: name, attributes, size and times come
+  back per entry, so a folder no longer costs an extra stat per file. Reparse points keep
+  the careful metadata path, and other platforms keep the std walk.
+- `crates/core/src/rename.rs` - bulk rename planning: one pattern over a selection with
+  `{name} {ext} {n} {date} {created} {parent}`, optional find/replace on the stem, padding,
+  validation (invalid names, duplicate targets, existing files) and `order_moves`, which
+  orders the moves and parks swaps/cycles on a temporary name.
+- `components/bulk_rename.rs` - F2 on a multi-selection opens the pattern dialog with a
+  live preview of every step (temporary hops marked) and Apply.
+- Undo/redo - `dfe_vfs::organize::apply_moves`, `undo_last` and `net_pairs` keep one batch
+  journal that follows hops to the net mapping, so swaps undo correctly. `Ctrl+Z` undoes
+  the last batch and `Ctrl+Y` redoes it; the Organizer shares the same journal.
+- Still planned for this row: the disk-aware `CopyFile2` engine with resume/verify, the
+  fast Recycle Bin, folder sizes on demand, the full Explorer context menu with Send to,
+  drag and drop with Explorer/desktop/browsers, and set-as-default file manager.
+
 ### Organizer and Convert
 
 - `crates/core/src/organize/` - the pure rules model and dry-run planner: conditions on a
@@ -342,16 +361,18 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   optional features/updates, i18n (40 languages) - section 8.12, Step 36.
 
 ### File-manager reference gaps (sections 11, 12, 14)
-- **Fast listing pipeline** - Win32 `FindFirstFileExW` (basic info + large fetch), ~512-entry
-  batches from a worker thread, cancel on navigate, read-ahead handover - Step 13.
+- **Fast listing pipeline** - the Win32 `FindFirstFileExW` listing ships; streamed
+  ~512-entry batches from a worker thread, cancel on navigate and read-ahead handover
+  remain - Step 13.
 - **Copy engine v2** - `CopyFile2` parallel with `threads_for_kind` (NVMe 4-16, SATA SSD 4-8,
   network 2, HDD/USB 1), largest first, per-folder write locks, rename-on-same-volume moves,
   temp-and-swap replace, conflict list UI, synced job journal + resume, Quick/Full verify, shell
   fallback, fast Recycle Bin (`$R`/`$I`), parallel permanent delete - Step 14.
-- **Undo/redo history** - inverse of rename, copy, move, Recycle Bin delete and bulk rename;
-  `Ctrl+Z` / `Ctrl+Y` - Step 15.
-- **Bulk rename** - pure plan/validation in core, swap-safe two-phase rename with rollback,
-  dialog with live preview - Step 16.
+- **Undo/redo depth** - batches through the organizer journal undo and redo (`Ctrl+Z` /
+  `Ctrl+Y`); the inverse of copy, move, Recycle Bin delete and single renames is not
+  journaled yet - Step 15.
+- **Bulk rename tokens** - in-place F2 multi-selection live mirroring, number/date/created/
+  modified tokens, swap-safe plan + undo - Step 30 (the pattern dialog ships).
 - **Views polish** - multi-column sort (Shift+click), automatic column widths, justified Photos
   rows with month headers, grouping by tag/property, property columns, full off-UI-thread
   preview reads - Steps 17, 28.
