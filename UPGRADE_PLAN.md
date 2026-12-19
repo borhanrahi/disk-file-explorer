@@ -1104,16 +1104,22 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 - Gate: per-family fixtures convert round-trip; no overwrite; cancel/timeout removes partial
   output; UI never blocks.
 
-### Step 26 - Extended preview viewers and media engine ⏳ (High)
-- Extend `quick_look.rs` / `preview.rs` viewers: archive contents, CSV/table, email (.eml), hex,
-  info card, RTL Markdown, text selection/zoom, image zoom/pan, compare two files, documents;
-  PDF page control already ships; font already ships.
-- DirectLook-style helper process (`--look-helper`) for heavy previews and media playback so a
-  video never stalls the file manager: hardware-decoded audio/video playback, waveform scrubber,
-  PiP, first frame for videos, cover art, lyrics; helper failure/timeout shows a note.
-- Preview pane: bottom dock position with splitter rules (pure layout in
-  `crates/core/src/previewpane.rs`), content loads fully off the UI thread; LRU memory cache +
-  on-disk thumbnail cache (JPEG/QOI) for repeat opens; cancelled loads on navigation.
+### Step 26 - Extended preview viewers and media engine ⏳ (High) - viewers + media engine shipped, cache + helper open
+- Done: `components/preview_extended.rs` and `crates/vfs/src/preview_extra.rs` cover archive
+  contents, CSV/TSV separator tables, `.eml` mail, hex dumps and `.docx` text; Markdown/code
+  previews follow RTL text; preview pane supports right and bottom positions (`settings.preview_bottom`,
+  Settings page). PDF pages and fonts already ship.
+- Done: Media Engine page (`components/media.rs`, `app/media_engine.rs`) with MFPlay
+  hardware-decoded audio/video into an owned popup video window, waveform scrubber with
+  click-to-seek, playlist, cover art, resume/recents, volume/mute, picture-in-picture with
+  always-on-top option, sidecar SRT/VTT/ASS subtitles with size and delay controls, and an
+  in-player settings panel (wheel seek step default 5 s, subtitle, loop, autoplay, position
+  memory, waveform, PiP-on-top). Mouse wheel up seeks back and wheel down seeks forward by the
+  configured step; clicking the video toggles play. It is the default media player and
+  Properties offers an Open With override remembered per extension (`settings.open_with`).
+- Still open: DirectLook-style helper process (`--look-helper`) so heavy previews/media run
+  out of process; info card, text/image zoom and compare viewers; LRU memory cache and on-disk
+  thumbnail cache (JPEG/QOI) with cancelled loads on navigation; optional lyrics.
 - Gate: Space preview content ready in the reference range; helper isolated; bottom/right pane
   position persisted; navigating cancels in-flight loads.
 

@@ -3,8 +3,11 @@
 What actually exists in the tree today, what is half-built, and what still needs code.
 
 Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
--p dfe-vfs` (27 + 164 passing), `cargo build -p disk-file-explorer`, and launch smoke
-tests on Windows: default launch lands on the Dashboard with one tab; the Organizer opened
+-p dfe-vfs` (39 + 192 passing, 1 ignored), `cargo build -p disk-file-explorer`, and launch smoke
+tests on Windows: `--play` opened a test MP4 in the Media Engine and played real video with
+the duration, waveform, playlist, wheel seek (-5 s / +5 s checked), click pause/resume,
+picture-in-picture floating frame and sidecar subtitles all working; default launch lands on
+the Dashboard with one tab; the Organizer opened
 from the palette previews 68 files (67 ready, 1 refused) with the rule editor and Undo; the
 Convert panel lists picture and document targets for a selection; `--convert --to bmp`
 wrote `photo.bmp` then `photo (1).bmp` without overwriting and rejected an impossible
@@ -341,7 +344,39 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   thumbnail provider (`IShellItemImageFactory`); files without a picture get a note card.
   Folders get a folder note; binary files get a note instead of a preview. The panel shows type,
   size, modified time and full path.
-- Remaining: audio/video playback and the extended viewers (media engine — `UPGRADE_PLAN.md` Step 26).
+- Extended viewers (`components/preview_extended.rs`, `crates/vfs/src/preview_extra.rs`): CSV/TSV
+  tables with automatic separator detection, `.eml` mail (MIME parts, encodings, attachments),
+  hex dump with offsets and ASCII, archive contents through `list_archive_entries`, and
+  `.docx` document text. Markdown and code previews follow RTL text direction, and the preview
+  pane can sit on the right or at the bottom (`settings.preview_bottom`, Settings page).
+- Still open: info card, text/image zoom and side-by-side compare viewers, and the on-disk
+  thumbnail cache + LRU memory cache.
+
+### Media Engine
+
+- Built-in player page (`components/media.rs`, `app/media_engine.rs`) with its own sidebar entry
+  and `--play <file>` launch flag. Double-clicking audio/video opens it by default; Properties
+  has an OPENS WITH section (Kestrel Media Engine, Windows default, Choose another app) and the
+  per-extension choice is stored in `settings.open_with`.
+- Video and audio play through Windows Media Foundation MFPlay (`IMFPMediaPlayer`) into an owned
+  popup window positioned over the page's video area (it stays above GPUI's swapchain and
+  follows the host window); hardware decode comes from the platform pipeline.
+- Controls: play/pause, ±5 s buttons, waveform scrubber (pure-Rust WAV parser + Media Foundation
+  peaks fallback) with click-to-seek, playlist of sibling media files, volume/mute, cover art,
+  resume position and recents.
+- Media Engine settings panel inside the player: wheel seek step (default 5 s, choices 1/3/5/10/
+  30 s), volume, subtitle on/off, size and ±100 ms delay, loop, autoplay, remember position,
+  waveform toggle and PiP-on-top. Mouse wheel over the video seeks backward on wheel up and
+  forward on wheel down by the configured step; clicking the video toggles play.
+- Subtitles: sidecar `.srt`, `.vtt`, `.ass`/`.ssa` lookup next to the media file (same stem, then
+  language suffix), parsed in `crates/vfs/src/subtitle.rs` and drawn under the video with the
+  configured size/delay.
+- Picture-in-picture: borderless always-on-top popup at the bottom-right, double-click or
+  "Return to window" restores; the page shows a placeholder while PiP is active.
+- Still open: DirectLook-style out-of-process helper for heavy previews (playback currently runs
+  in-process), and thumbnail cache for the file list (the shared LRU/disk cache work above).
+  Verified paths: MFPlay duration reads both `VT_I8` and `VT_UI8`, and the popup host is
+  created as an owned `WS_POPUP` window after a `WS_CHILD` host was covered by GPUI.
 
 ### Uninstaller remaining
 
@@ -407,12 +442,11 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   a lazy "Show more options" submenu, Send to on its own thread, `CF_HDROP` drag out/in with drag
   image, drop targets, `IDropTarget`, `IFileOperation`, properties dialog, set as default file
   manager (`Win+E`, This PC, `/select,`, `shell:`), restore on uninstall - Steps 21, 35.
-- **Media engine and extended preview viewers** - hardware-decoded audio/video playback,
-  waveform scrubber, PiP, DirectLook-style helper process for heavy previews/media; viewers for
-  archive, CSV, email, hex, info card, RTL Markdown, zoom/compare, documents; bottom preview
-  position; LRU + on-disk thumbnail cache - Step 26.
-- **Archive editing and creation** - create ZIP/7z/tar.zst, add/delete/rename inside ZIP/7z/tar,
-  password-protected archive reading, atomic swap, traversal guards - Step 27.
+- **Media engine and extended preview viewers (remaining)** - DirectLook-style helper process for
+  heavy previews/media; info card, text/image zoom and compare viewers; LRU + on-disk thumbnail
+  cache with cancelled loads on navigation; optional lyrics - Step 26.
+- **Archive editing and creation (remaining)** - password-protected ZIP/7z/RAR, drop-to-add onto an
+  archive, creation-options dialog, byte progress/cancel for archive jobs - Step 27.
 - **Properties window and Windows property columns** - tabbed Properties sheet
   (General/Shortcut/Compatibility/Security/Details/Digital signatures/Sharing/Customize/Hashes)
   and header "More columns" chooser with sort/group by property - Step 28.
