@@ -1,8 +1,9 @@
 //! Right-click menu for files, folders and empty space.
 
 use gpui::{
-    ClickEvent, Context, Div, MouseButton, MouseDownEvent, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, anchored, div, point, prelude::*, px, rgb, rgba,
+    ClickEvent, Context, Div, InteractiveElement, MouseButton, MouseDownEvent, ParentElement,
+    Stateful, StatefulInteractiveElement, Styled, anchored, div, point, prelude::*, px, rgb,
+    rgba,
 };
 
 use crate::app::{
@@ -92,6 +93,9 @@ impl ExplorerApp {
             }
             ContextAction::AddToTarZst => {
                 self.add_selection_to_archive(dfe_vfs::ArchiveFormat::TarZst, cx)
+            }
+            ContextAction::AddToRar => {
+                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::Rar, cx)
             }
             ContextAction::Convert => self.open_convert(cx),
             ContextAction::Organize => self.open_organizer(cx),
@@ -218,6 +222,7 @@ impl ExplorerApp {
             ContextAction::AddToZip
             | ContextAction::AddTo7z
             | ContextAction::AddToTarZst
+            | ContextAction::AddToRar
             | ContextAction::Paste
             | ContextAction::NewFolder
             | ContextAction::Convert
@@ -271,6 +276,148 @@ impl ExplorerApp {
             .child(icons::icon(icon, 14., theme::MUTED))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(shortcut, |item, shortcut| item.child(ui::kbd(shortcut)))
+    }
+
+    /// A menu row that opens a flyout panel to its right on hover or click.
+    /// The flyout is positioned against the row, so it lines up with it.
+    fn context_submenu_parent(
+        &mut self,
+        label: &'static str,
+        icon: &'static [u8],
+        open: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let row = div()
+            .id("ctx-add-archive")
+            .h(px(30.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::TEXT_SOFT))
+            .when(open, |item| item.bg(rgba(theme::HOVER)))
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .active(|style| style.opacity(0.8))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if *hovered {
+                    if let Some(menu) = this.context_menu.as_mut() {
+                        if !menu.archive_open {
+                            menu.archive_open = true;
+                            cx.notify();
+                        }
+                    }
+                }
+            }))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                if let Some(menu) = this.context_menu.as_mut() {
+                    menu.archive_open = !menu.archive_open;
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }))
+            .child(icons::icon(icon, 14., theme::MUTED))
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::FAINT));
+        let mut wrap = div()
+            .id("ctx-add-archive-wrap")
+            .relative()
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if !*hovered {
+                    if let Some(menu) = this.context_menu.as_mut() {
+                        if menu.archive_open {
+                            menu.archive_open = false;
+                            cx.notify();
+                        }
+                    }
+                }
+            }))
+            .child(row);
+        if open {
+            let mut submenu = div()
+                .id("context-archive-submenu")
+                .absolute()
+                .left(px(214.))
+                .top(px(-4.))
+                .w(px(212.))
+                .p_1()
+                .rounded(px(theme::RADIUS_LG))
+                .border_1()
+                .border_color(rgba(theme::BORDER_STRONG))
+                .bg(rgb(theme::POPOVER))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+            submenu = submenu
+                .child(self.context_archive_item(
+                    "Add to ZIP",
+                    ".zip",
+                    ContextAction::AddToZip,
+                    cx,
+                ))
+                .child(self.context_archive_item(
+                    "Add to 7z",
+                    ".7z",
+                    ContextAction::AddTo7z,
+                    cx,
+                ))
+                .child(self.context_archive_item(
+                    "Add to tar.zst",
+                    ".tar.zst",
+                    ContextAction::AddToTarZst,
+                    cx,
+                ))
+                .child(self.context_archive_item(
+                    "Add to RAR",
+                    if dfe_vfs::can_create_rar() {
+                        ".rar"
+                    } else {
+                        "needs WinRAR"
+                    },
+                    ContextAction::AddToRar,
+                    cx,
+                ));
+            wrap = wrap.child(submenu);
+        }
+        wrap
+    }
+
+    /// One archive format in the "Add to archive" flyout.
+    fn context_archive_item(
+        &mut self,
+        label: &'static str,
+        hint: &'static str,
+        action: ContextAction,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(("ctx-archive", action as usize))
+            .h(px(30.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::TEXT_SOFT))
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .active(|style| style.opacity(0.8))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.run_context_action(action, cx);
+            }))
+            .child(icons::icon(icons::ARCHIVE, 14., theme::MUTED))
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::FAINT))
+                    .child(hint),
+            )
     }
 
     pub(crate) fn context_menu_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -401,29 +548,12 @@ impl ExplorerApp {
                 ));
             }
             if self.can_add_to_archive() {
-                panel = panel
-                    .child(menu_divider())
-                    .child(self.context_item(
-                        "Add to ZIP",
-                        icons::ARCHIVE,
-                        ContextAction::AddToZip,
-                        None,
-                        cx,
-                    ))
-                    .child(self.context_item(
-                        "Add to 7z",
-                        icons::ARCHIVE,
-                        ContextAction::AddTo7z,
-                        None,
-                        cx,
-                    ))
-                    .child(self.context_item(
-                        "Add to tar.zst",
-                        icons::ARCHIVE,
-                        ContextAction::AddToTarZst,
-                        None,
-                        cx,
-                    ));
+                panel = panel.child(menu_divider()).child(self.context_submenu_parent(
+                    "Add to archive",
+                    icons::ARCHIVE,
+                    menu.archive_open,
+                    cx,
+                ));
             }
             if menu.target.is_none() && self.has_convertible_selection() {
                 panel = panel.child(self.context_item(

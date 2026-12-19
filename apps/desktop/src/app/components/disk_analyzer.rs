@@ -237,6 +237,7 @@ impl ExplorerApp {
             y: f32::from(event.position.y),
             has_target: true,
             target: Some(path),
+            archive_open: false,
         });
         cx.notify();
     }

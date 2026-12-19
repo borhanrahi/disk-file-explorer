@@ -259,6 +259,8 @@ struct ContextMenuState {
     /// Set when the menu acts on an item outside the current listing
     /// (for example a row in the disk analyzer).
     target: Option<String>,
+    /// The "Add to archive" flyout is open.
+    archive_open: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -283,6 +285,7 @@ enum ContextAction {
     AddToZip,
     AddTo7z,
     AddToTarZst,
+    AddToRar,
     Convert,
     Organize,
     AddToShelf,
