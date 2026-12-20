@@ -107,12 +107,24 @@ impl ExplorerApp {
     }
 
     pub(crate) fn file_pane(&mut self, cx: &mut Context<Self>) -> Div {
+        let drop_weak = cx.weak_entity();
         let mut pane = div()
             .flex_1()
             .min_w_0()
             .h_full()
             .flex()
             .flex_col()
+            .on_drop::<gpui::ExternalPaths>(move |paths, _window, cx| {
+                let dropped: Vec<String> = paths
+                    .paths()
+                    .iter()
+                    .map(|path| path.to_string_lossy().to_string())
+                    .collect();
+                let _ = drop_weak.update(cx, |this, cx| {
+                    let destination = this.current_path();
+                    this.send_copy_to(destination, dropped, cx);
+                });
+            })
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {

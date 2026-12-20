@@ -572,7 +572,12 @@ impl ExplorerApp {
     }
 
     /// Copy the selection into another folder, with a notice when it ends.
-    fn send_copy_to(&mut self, destination: String, sources: Vec<String>, cx: &mut Context<Self>) {
+    pub(crate) fn send_copy_to(
+        &mut self,
+        destination: String,
+        sources: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.notice = Some(format!("Sending {} item(s)…", sources.len()));
         cx.notify();
         cx.spawn(async move |this, cx| {
