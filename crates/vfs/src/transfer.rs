@@ -1,7 +1,10 @@
 //! Fast, cancellable file transfers with byte progress.
 //!
 //! Files are copied in parallel with rayon while the kernel does the actual
-//! copy. Progress lives in atomics so a UI thread can poll it without locking.
+//! copy (`CopyFile2` on Windows, restartable so an interrupted file resumes
+//! on the next attempt). Every finished file is verified by size before it
+//! counts as copied. Progress lives in atomics so a UI thread can poll it
+//! without locking.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -129,7 +132,9 @@ pub fn move_tree(
 fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::io::Result<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Storage::FileSystem::{
-        COPYFILE_FLAGS, CopyFileExW, PROGRESS_CANCEL, PROGRESS_CONTINUE,
+        COPYFILE2_CALLBACK_CHUNK_FINISHED, COPYFILE2_EXTENDED_PARAMETERS, COPYFILE2_MESSAGE,
+        COPYFILE2_MESSAGE_ACTION, COPYFILE2_PROGRESS_CANCEL, COPYFILE2_PROGRESS_CONTINUE,
+        COPY_FILE_RESTARTABLE, CopyFile2,
     };
     use windows::core::PCWSTR;
 
@@ -140,28 +145,24 @@ fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::
     }
 
     unsafe extern "system" fn callback(
-        _total: i64,
-        transferred: i64,
-        _stream_size: i64,
-        _stream_transferred: i64,
-        _stream: u32,
-        _reason: windows::Win32::Storage::FileSystem::LPPROGRESS_ROUTINE_CALLBACK_REASON,
-        _source: windows::Win32::Foundation::HANDLE,
-        _destination: windows::Win32::Foundation::HANDLE,
+        message: *const COPYFILE2_MESSAGE,
         data: *const std::ffi::c_void,
-    ) -> windows::Win32::Storage::FileSystem::COPYPROGRESSROUTINE_PROGRESS {
-        if data.is_null() {
-            return PROGRESS_CONTINUE;
+    ) -> COPYFILE2_MESSAGE_ACTION {
+        if data.is_null() || message.is_null() {
+            return COPYFILE2_PROGRESS_CONTINUE;
         }
         let data = unsafe { &*(data as *const Callback) };
         if data.cancelled.load(Ordering::Relaxed) {
-            return PROGRESS_CANCEL;
+            return COPYFILE2_PROGRESS_CANCEL;
         }
-        let transferred = transferred.max(0) as u64;
-        let last = data.last.swap(transferred, Ordering::Relaxed);
-        data.done
-            .fetch_add(transferred.saturating_sub(last), Ordering::Relaxed);
-        PROGRESS_CONTINUE
+        let message = unsafe { &*message };
+        if message.Type == COPYFILE2_CALLBACK_CHUNK_FINISHED {
+            let transferred = unsafe { message.Info.ChunkFinished.uliTotalBytesTransferred };
+            let last = data.last.swap(transferred, Ordering::Relaxed);
+            data.done
+                .fetch_add(transferred.saturating_sub(last), Ordering::Relaxed);
+        }
+        COPYFILE2_PROGRESS_CONTINUE
     }
 
     let source_wide: Vec<u16> = source
@@ -179,29 +180,43 @@ fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::
         done: progress.done.clone(),
         cancelled: progress.cancelled.clone(),
     };
+    // RESTARTABLE keeps a partial target on failure, so calling again with
+    // the same names resumes the copy where it stopped.
+    let parameters = COPYFILE2_EXTENDED_PARAMETERS {
+        dwSize: std::mem::size_of::<COPYFILE2_EXTENDED_PARAMETERS>() as u32,
+        dwCopyFlags: COPY_FILE_RESTARTABLE,
+        pfCancel: std::ptr::null_mut(),
+        pProgressRoutine: Some(callback),
+        pvCallbackContext: &data as *const Callback as *mut std::ffi::c_void,
+    };
     let result = unsafe {
-        CopyFileExW(
+        CopyFile2(
             PCWSTR(source_wide.as_ptr()),
             PCWSTR(target_wide.as_ptr()),
-            Some(callback),
-            Some(&data as *const Callback as *const std::ffi::c_void),
-            None,
-            COPYFILE_FLAGS(0),
+            Some(&parameters),
         )
     };
-    if result.is_err() {
+    if let Err(error) = result {
         if progress.cancelled.load(Ordering::Relaxed) {
             return Err(std::io::Error::new(ErrorKind::Interrupted, "cancelled"));
         }
-        return Err(std::io::Error::last_os_error());
+        return Err(std::io::Error::other(error.message().to_string()));
     }
-    let size = std::fs::metadata(target)
-        .map(|metadata| metadata.len())
-        .unwrap_or(0);
+    // Verify what landed: the kernel copied the bytes, but a short or stale
+    // target must never pass as success.
+    let source_size = std::fs::metadata(source).map(|md| md.len()).unwrap_or(0);
+    let target_size = std::fs::metadata(target).map(|md| md.len()).unwrap_or(0);
+    if source_size != target_size {
+        let _ = std::fs::remove_file(target);
+        return Err(std::io::Error::other(format!(
+            "copy verification failed: {target_size} of {source_size} bytes"
+        )));
+    }
     let last = data.last.load(Ordering::Relaxed);
-    data.done
-        .fetch_add(size.saturating_sub(last), Ordering::Relaxed);
-    Ok(size)
+    progress
+        .done
+        .fetch_add(source_size.saturating_sub(last), Ordering::Relaxed);
+    Ok(source_size)
 }
 
 #[cfg(not(windows))]
