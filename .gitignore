@@ -11,6 +11,9 @@
 /target/
 **/target/
 
+# Local mpv runtime DLL (fetched by hand, never committed)
+/apps/desktop/native/mpv/
+
 # Env
 .env
 .env.*
