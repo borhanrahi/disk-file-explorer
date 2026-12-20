@@ -1,5 +1,7 @@
 //! Right-click menu for files, folders and empty space.
 
+use std::path::Path;
+
 use gpui::{
     ClickEvent, Context, Div, InteractiveElement, MouseButton, MouseDownEvent, ParentElement,
     Stateful, StatefulInteractiveElement, Styled, anchored, div, point, prelude::*, px, rgb,
@@ -7,8 +9,8 @@ use gpui::{
 };
 
 use crate::app::{
-    AppPage, ContextAction, ExplorerApp, FileClipboard, FileClipboardMode, blank_bitmap,
-    menu_divider, open_path, same_path,
+    AppPage, ContextAction, ContextSubmenu, ExplorerApp, FileClipboard, FileClipboardMode,
+    blank_bitmap, menu_divider, open_path, same_path,
 };
 use crate::icons;
 use crate::{theme, ui};
@@ -306,8 +308,8 @@ impl ExplorerApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered {
                     if let Some(menu) = this.context_menu.as_mut() {
-                        if !menu.archive_open {
-                            menu.archive_open = true;
+                        if menu.submenu != Some(ContextSubmenu::Archive) {
+                            menu.submenu = Some(ContextSubmenu::Archive);
                             cx.notify();
                         }
                     }
@@ -315,7 +317,11 @@ impl ExplorerApp {
             }))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 if let Some(menu) = this.context_menu.as_mut() {
-                    menu.archive_open = !menu.archive_open;
+                    menu.submenu = if menu.submenu == Some(ContextSubmenu::Archive) {
+                        None
+                    } else {
+                        Some(ContextSubmenu::Archive)
+                    };
                     cx.notify();
                 }
                 cx.stop_propagation();
@@ -329,8 +335,8 @@ impl ExplorerApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if !*hovered {
                     if let Some(menu) = this.context_menu.as_mut() {
-                        if menu.archive_open {
-                            menu.archive_open = false;
+                        if menu.submenu == Some(ContextSubmenu::Archive) {
+                            menu.submenu = None;
                             cx.notify();
                         }
                     }
@@ -420,6 +426,191 @@ impl ExplorerApp {
                     .text_color(rgb(theme::FAINT))
                     .child(hint),
             )
+    }
+
+    /// The "Send to" flyout: the same entries Explorer shows, read from the
+    /// user's SendTo folder.
+    fn context_sendto_parent(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let open = self
+            .context_menu
+            .as_ref()
+            .is_some_and(|menu| menu.submenu == Some(ContextSubmenu::SendTo));
+        let targets = dfe_vfs::send_to_targets();
+        let row = div()
+            .id("ctx-sendto")
+            .h(px(30.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::TEXT_SOFT))
+            .when(open, |item| item.bg(rgba(theme::HOVER)))
+            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .active(|style| style.opacity(0.8))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if *hovered {
+                    if let Some(menu) = this.context_menu.as_mut() {
+                        if menu.submenu != Some(ContextSubmenu::SendTo) {
+                            menu.submenu = Some(ContextSubmenu::SendTo);
+                            cx.notify();
+                        }
+                    }
+                }
+            }))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                if let Some(menu) = this.context_menu.as_mut() {
+                    menu.submenu = if menu.submenu == Some(ContextSubmenu::SendTo) {
+                        None
+                    } else {
+                        Some(ContextSubmenu::SendTo)
+                    };
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }))
+            .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::MUTED))
+            .child(div().flex_1().min_w_0().truncate().child("Send to"))
+            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::FAINT));
+        let mut wrap = div()
+            .id("ctx-sendto-wrap")
+            .relative()
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if !*hovered {
+                    if let Some(menu) = this.context_menu.as_mut() {
+                        if menu.submenu == Some(ContextSubmenu::SendTo) {
+                            menu.submenu = None;
+                            cx.notify();
+                        }
+                    }
+                }
+            }))
+            .child(row);
+        if open {
+            let mut submenu = div()
+                .id("context-sendto-submenu")
+                .absolute()
+                .left(px(214.))
+                .top(px(-4.))
+                .w(px(212.))
+                .p_1()
+                .rounded(px(theme::RADIUS_LG))
+                .border_1()
+                .border_color(rgba(theme::BORDER_STRONG))
+                .bg(rgb(theme::POPOVER))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+            if targets.is_empty() {
+                submenu = submenu.child(
+                    div()
+                        .px_2()
+                        .py_1p5()
+                        .text_size(px(theme::FONT_META))
+                        .text_color(rgb(theme::FAINT))
+                        .child("Nothing in SendTo"),
+                );
+            }
+            for (label, path) in targets {
+                submenu = submenu.child(
+                    div()
+                        .id(format!("ctx-sendto-{label}"))
+                        .h(px(30.))
+                        .px_2()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::TEXT_SOFT))
+                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .active(|style| style.opacity(0.8))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.context_menu = None;
+                            this.send_selection_to(path.clone(), cx);
+                        }))
+                        .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::MUTED))
+                        .child(div().flex_1().min_w_0().truncate().child(label)),
+                );
+            }
+            wrap = wrap.child(submenu);
+        }
+        wrap
+    }
+
+    /// Explorer's "Send to": copy the selection into a folder target, or hand
+    /// it to the target program.
+    fn send_selection_to(&mut self, destination: String, cx: &mut Context<Self>) {
+        let selection = self.pane().selection.clone();
+        if selection.is_empty() {
+            return;
+        }
+        let path = Path::new(&destination);
+        let resolved = if path.is_dir() {
+            Some(destination.clone())
+        } else {
+            dfe_vfs::properties::shortcut_target(path)
+        };
+        if let Some(folder) = resolved
+            .as_deref()
+            .filter(|target| Path::new(target).is_dir())
+        {
+            self.send_copy_to(folder.to_string(), selection, cx);
+            return;
+        }
+        match resolved {
+            Some(program) => {
+                let _ = std::process::Command::new(program).args(&selection).spawn();
+            }
+            None => open_path(&destination),
+        }
+    }
+
+    /// Copy the selection into another folder, with a notice when it ends.
+    fn send_copy_to(&mut self, destination: String, sources: Vec<String>, cx: &mut Context<Self>) {
+        self.notice = Some(format!("Sending {} item(s)…", sources.len()));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let (done, failed) = cx
+                .background_spawn(async move {
+                    let progress = dfe_vfs::TransferProgress::default();
+                    let mut done = 0usize;
+                    let mut failed = 0usize;
+                    for source in &sources {
+                        let path = Path::new(source);
+                        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                            failed += 1;
+                            continue;
+                        };
+                        let target = crate::app::unique_target(
+                            Path::new(&destination),
+                            name,
+                            path.is_dir(),
+                        );
+                        match dfe_vfs::copy_tree(path, &target, &progress) {
+                            Ok(outcome) if !outcome.cancelled => done += 1,
+                            _ => failed += 1,
+                        }
+                    }
+                    (done, failed)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(if failed == 0 {
+                    format!("Sent {done} item(s)")
+                } else {
+                    format!("Sent {done}, {failed} failed")
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(crate) fn context_menu_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -547,6 +738,9 @@ impl ExplorerApp {
                     None,
                     cx,
                 ));
+            if !self.pane().selection.is_empty() {
+                panel = panel.child(self.context_sendto_parent(cx));
+            }
             if menu.target.is_none() {
                 panel = panel.child(self.tag_row(cx));
             }
@@ -563,7 +757,7 @@ impl ExplorerApp {
                 panel = panel.child(menu_divider()).child(self.context_submenu_parent(
                     "Add to archive",
                     icons::ARCHIVE,
-                    menu.archive_open,
+                    menu.submenu == Some(ContextSubmenu::Archive),
                     cx,
                 ));
             }

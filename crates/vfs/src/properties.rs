@@ -1390,6 +1390,19 @@ pub fn signatures(path: &Path) -> Vec<Signature> {
     }
 }
 
+/// Where a shortcut points, when the file is one.
+pub fn shortcut_target(path: &Path) -> Option<String> {
+    #[cfg(windows)]
+    {
+        platform::shortcut(path).map(|shortcut| shortcut.target)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 /// Remember (or clear, with `None`) the compatibility flags for `path`.
 pub fn set_compatibility(path: &Path, raw: Option<&str>) -> Result<(), String> {
     #[cfg(windows)]

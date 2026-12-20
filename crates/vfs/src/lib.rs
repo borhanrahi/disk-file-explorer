@@ -135,6 +135,30 @@ pub fn has_volume_access(path: &str) -> bool {
     mft::has_volume_access(path)
 }
 
+/// Entries of the user's SendTo folder, as (label, path). The folder is how
+/// Explorer's "Send to" menu is extended, so the app reads the same list.
+pub fn send_to_targets() -> Vec<(String, String)> {
+    let Some(appdata) = std::env::var_os("APPDATA") else {
+        return Vec::new();
+    };
+    let dir = std::path::PathBuf::from(appdata)
+        .join("Microsoft")
+        .join("Windows")
+        .join("SendTo");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut items: Vec<(String, String)> = entries
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let label = path.file_stem()?.to_string_lossy().to_string();
+            Some((label, path.to_string_lossy().to_string()))
+        })
+        .collect();
+    items.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    items
+}
+
 /// Anything that can be browsed like a folder.
 pub trait VfsProvider: Send + Sync {
     fn list(&self, path: &str) -> Result<DirListing, VfsError>;

@@ -257,6 +257,13 @@ enum ImageState {
     Failed(String),
 }
 
+/// Which flyout of the right-click menu is open.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ContextSubmenu {
+    Archive,
+    SendTo,
+}
+
 #[derive(Clone)]
 struct ContextMenuState {
     x: f32,
@@ -265,8 +272,8 @@ struct ContextMenuState {
     /// Set when the menu acts on an item outside the current listing
     /// (for example a row in the disk analyzer).
     target: Option<String>,
-    /// The "Add to archive" flyout is open.
-    archive_open: bool,
+    /// Which flyout is open, if any.
+    submenu: Option<ContextSubmenu>,
 }
 
 #[derive(Clone, Copy)]
