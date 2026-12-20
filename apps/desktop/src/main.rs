@@ -1,3 +1,8 @@
+// Release builds are a GUI app on Windows: no console window behind the
+// window. Debug builds keep the console for logs. The helper/CLI modes still
+// print when started from a terminal because they inherit its handles.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod icons;
 mod state;
