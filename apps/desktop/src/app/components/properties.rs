@@ -210,9 +210,7 @@ impl ExplorerApp {
         let path = state.target.path.clone();
         state.signature_task = Some(cx.spawn(async move |this, cx| {
             let signatures = cx
-                .background_spawn(async move {
-                    dfe_vfs::properties::signatures(Path::new(&path))
-                })
+                .background_spawn(async move { dfe_vfs::properties::signatures(Path::new(&path)) })
                 .await;
             this.update(cx, |this, cx| {
                 if let Some(state) = this.properties.as_mut() {
@@ -704,8 +702,9 @@ impl ExplorerApp {
         cx: &mut Context<Self>,
     ) -> Div {
         let path = data.path.clone();
+        let shares = data.sharing.clone();
         let mut page = div().flex().flex_col().gap_3();
-        if data.sharing.is_empty() {
+        if shares.is_empty() {
             page = page.child(ui::section_label("NETWORK SHARING")).child(
                 div()
                     .text_size(px(theme::FONT_UI))
@@ -714,44 +713,120 @@ impl ExplorerApp {
             );
         } else {
             page = page.child(ui::section_label("SHARED AS"));
-            for share in &data.sharing {
-                page = page.child(
-                    div()
-                        .rounded(px(theme::RADIUS_SM))
-                        .border_1()
-                        .border_color(rgba(theme::BORDER))
-                        .p_3()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .text_size(px(theme::FONT_UI))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(theme::TEXT))
-                                        .child(format!("\\\\{}\\{}", "this computer", share.name)),
-                                )
-                                .child(ui::badge(format!("{} open", share.current_uses))),
-                        )
-                        .child(ui::meta_row_mono("Path", share.path.clone()))
-                        .when(!share.remark.is_empty(), |card| {
-                            card.child(ui::meta_row("Comment", share.remark.clone()))
-                        }),
-                );
-            }
         }
-        page.child(
-            ui::pill_button("sharing-open", "Open Windows sharing…", icons::MONITOR).on_click(
-                cx.listener(move |_, _: &ClickEvent, _, _| {
-                    dfe_vfs::properties::open_sharing_properties(Path::new(&path));
-                }),
-            ),
-        )
+        for share in &shares {
+            let name = share.name.clone();
+            page = page.child(
+                div()
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_UI))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child(format!("\\\\{}\\{}", "this computer", share.name)),
+                            )
+                            .child(ui::badge(format!("{} open", share.current_uses))),
+                    )
+                    .child(ui::meta_row_mono("Path", share.path.clone()))
+                    .when(!share.remark.is_empty(), |card| {
+                        card.child(ui::meta_row("Comment", share.remark.clone()))
+                    })
+                    .child(
+                        ui::pill_button(format!("stop-sharing-{name}"), "Stop sharing", icons::X)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.stop_sharing(name.clone(), cx);
+                            })),
+                    ),
+            );
+        }
+        if shares.is_empty() && data.is_dir {
+            let share_path = path.clone();
+            page = page.child(
+                ui::pill_button("share-folder", "Share this folder", icons::MONITOR).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.share_folder(share_path.clone(), cx);
+                    }),
+                ),
+            );
+        }
+        if data.is_dir {
+            page = page.child(
+                div()
+                    .id("sharing-open")
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .cursor_pointer()
+                    .hover(|style| style.text_color(rgb(theme::ACCENT)))
+                    .on_click(cx.listener(move |_, _: &ClickEvent, _, _| {
+                        dfe_vfs::properties::open_sharing_properties(Path::new(&path));
+                    }))
+                    .child("Advanced sharing in Windows…"),
+            );
+        }
+        page
+    }
+
+    /// Share the folder under its own name, readable on the network.
+    fn share_folder(&mut self, path: String, cx: &mut Context<Self>) {
+        let name = default_share_name(&path);
+        self.run_share_helper(path, Some(name), cx);
+    }
+
+    /// Remove one share by name.
+    fn stop_sharing(&mut self, share: String, cx: &mut Context<Self>) {
+        self.run_share_helper(share, None, cx);
+    }
+
+    /// Run the elevated share helper, then re-read the shares. The UAC prompt
+    /// is the only thing the user sees from the helper process.
+    fn run_share_helper(
+        &mut self,
+        value: String,
+        share_name: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let launched = cx
+                .background_spawn(async move {
+                    let Ok(exe) = std::env::current_exe() else {
+                        return false;
+                    };
+                    let mut args = vec!["--share-helper".to_string()];
+                    match share_name {
+                        Some(name) => {
+                            args.push("add".to_string());
+                            args.push(value);
+                            args.push(name);
+                        }
+                        None => {
+                            args.push("remove".to_string());
+                            args.push(value);
+                        }
+                    }
+                    dfe_vfs::run_elevated(&exe.to_string_lossy(), &args)
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if !launched {
+                    this.notice = Some("Sharing was not changed".to_string());
+                }
+                this.reload_properties(cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn customize_tab(
@@ -1064,6 +1139,23 @@ fn row(label: &'static str, value: impl Into<gpui::SharedString>) -> Div {
     ui::meta_row(label, value)
 }
 
+/// A share name from the folder name, without characters Windows rejects.
+fn default_share_name(path: &str) -> String {
+    let name = Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Shared".to_string());
+    let cleaned: String = name
+        .chars()
+        .map(|character| match character {
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            other => other,
+        })
+        .collect();
+    cleaned.chars().take(60).collect()
+}
+
 fn general_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
     let general = &data.general;
     let mut page = div().flex().flex_col().gap_1();
@@ -1240,5 +1332,3 @@ fn details_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
     }
     page
 }
-
-

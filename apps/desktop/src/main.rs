@@ -16,6 +16,9 @@ use gpui::{
 };
 
 fn main() {
+    if let Some(code) = share_helper() {
+        std::process::exit(code);
+    }
     if let Some(code) = scan_helper() {
         std::process::exit(code);
     }
@@ -37,6 +40,28 @@ fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(run);
+}
+
+/// `--share-helper add <folder> <name>` or `--share-helper remove <name>`:
+/// create or drop a network share with the rights the UAC prompt grants.
+/// Runs elevated and exits without opening a window.
+fn share_helper() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let index = args.iter().position(|arg| arg == "--share-helper")?;
+    let result = match args.get(index + 1).map(String::as_str) {
+        Some("add") => match (args.get(index + 2), args.get(index + 3)) {
+            (Some(path), Some(name)) => {
+                dfe_vfs::properties::add_share(std::path::Path::new(path), name)
+            }
+            _ => return Some(2),
+        },
+        Some("remove") => match args.get(index + 2) {
+            Some(name) => dfe_vfs::properties::remove_share(name),
+            None => return Some(2),
+        },
+        _ => return Some(2),
+    };
+    Some(if result.is_ok() { 0 } else { 1 })
 }
 
 /// `--mft-helper <target> <out>`: read the volume as a short-lived elevated
@@ -64,11 +89,9 @@ fn clean_helper() -> Option<i32> {
         let (Some(job), Some(out)) = (args.get(index + 1), args.get(index + 2)) else {
             return Some(1);
         };
-        let ok = dfe_vfs::clean::run_worker_job(
-            std::path::Path::new(job),
-            std::path::Path::new(out),
-        )
-        .is_ok();
+        let ok =
+            dfe_vfs::clean::run_worker_job(std::path::Path::new(job), std::path::Path::new(out))
+                .is_ok();
         return Some(if ok { 0 } else { 1 });
     }
     if let Some(index) = args.iter().position(|arg| arg == "--clean-wipe") {

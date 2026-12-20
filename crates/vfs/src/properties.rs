@@ -877,6 +877,49 @@ mod platform {
         }
     }
 
+    /// Create a network share for `path`, readable by everyone on the LAN.
+    /// Needs administrator rights, so the app runs it through its helper.
+    pub(super) fn add_share(path: &Path, name: &str) -> Result<(), String> {
+        use windows::Win32::Storage::FileSystem::{
+            NetShareAdd, SHARE_INFO_2, SHARE_INFO_PERMISSIONS, STYPE_DISKTREE,
+        };
+        use windows::core::{PCWSTR, PWSTR};
+
+        let mut name_wide = wide(name);
+        let mut path_wide = wide_path(path);
+        let info = SHARE_INFO_2 {
+            shi2_netname: PWSTR(name_wide.as_mut_ptr()),
+            shi2_type: STYPE_DISKTREE,
+            shi2_remark: PWSTR::null(),
+            shi2_permissions: SHARE_INFO_PERMISSIONS(0),
+            shi2_max_uses: u32::MAX,
+            shi2_current_uses: 0,
+            shi2_path: PWSTR(path_wide.as_mut_ptr()),
+            shi2_passwd: PWSTR::null(),
+        };
+        let status =
+            unsafe { NetShareAdd(PCWSTR::null(), 2, &info as *const _ as *const u8, None) };
+        match status {
+            0 => Ok(()),
+            2118 => Err(format!("A share named \"{name}\" already exists")),
+            other => Err(format!("Could not share the folder (error {other})")),
+        }
+    }
+
+    /// Stop sharing a folder by share name. Needs administrator rights.
+    pub(super) fn remove_share(name: &str) -> Result<(), String> {
+        use windows::Win32::Storage::FileSystem::NetShareDel;
+        use windows::core::PCWSTR;
+
+        let name_wide = wide(name);
+        let status = unsafe { NetShareDel(PCWSTR::null(), PCWSTR(name_wide.as_ptr()), None) };
+        if status == 0 {
+            Ok(())
+        } else {
+            Err(format!("Could not stop sharing (error {status})"))
+        }
+    }
+
     pub(super) fn open_sharing_properties(path: &Path) -> bool {
         use windows::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
         use windows::core::PCWSTR;
@@ -1234,6 +1277,33 @@ pub fn open_sharing_properties(path: &Path) -> bool {
     {
         let _ = path;
         false
+    }
+}
+
+/// Create a network share named `name` for `path`. Needs administrator
+/// rights; the app runs it in an elevated helper.
+pub fn add_share(path: &Path, name: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        platform::add_share(path, name)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, name);
+        Err("Network sharing is Windows-only".to_string())
+    }
+}
+
+/// Stop sharing a folder by share name. Needs administrator rights.
+pub fn remove_share(name: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        platform::remove_share(name)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = name;
+        Err("Network sharing is Windows-only".to_string())
     }
 }
 
