@@ -585,6 +585,11 @@ pub struct ExplorerApp {
     update_task: Option<Task<()>>,
     /// The open tabbed Properties sheet, if any.
     properties: Option<components::properties::PropertiesState>,
+    /// Folder sizes computed on demand, keyed by path.
+    folder_sizes: std::collections::HashMap<String, u64>,
+    /// The folder whose size is being computed right now.
+    folder_size_calculating: Option<String>,
+    folder_size_task: Option<Task<()>>,
 }
 
 impl ExplorerApp {
@@ -802,6 +807,9 @@ impl ExplorerApp {
             update: components::update::UpdateState::default(),
             update_task: None,
             properties: None,
+            folder_sizes: std::collections::HashMap::new(),
+            folder_size_calculating: None,
+            folder_size_task: None,
         };
         app.network_task = Some(cx.spawn(async move |this, cx| {
             let hosts = cx

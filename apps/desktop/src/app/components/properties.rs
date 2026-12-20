@@ -534,7 +534,7 @@ impl ExplorerApp {
             return div().into_any_element();
         };
         match tab {
-            PropertyTab::General => general_tab(&data).into_any_element(),
+            PropertyTab::General => self.general_tab(&data, cx).into_any_element(),
             PropertyTab::Shortcut => shortcut_tab(&data).into_any_element(),
             PropertyTab::Compatibility => self.compatibility_tab(&data, cx).into_any_element(),
             PropertyTab::Security => security_tab(&data).into_any_element(),
@@ -974,6 +974,88 @@ impl ExplorerApp {
         .detach();
     }
 
+    fn general_tab(
+        &mut self,
+        data: &dfe_vfs::properties::PropertiesData,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let general = &data.general;
+        let path = data.path.clone();
+        let folder_size = self.folder_sizes.get(&path).copied();
+        let busy = self.folder_size_calculating.as_deref() == Some(path.as_str());
+        let mut page = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(ui::section_label("GENERAL"))
+            .child(row("Type", general.type_label.clone()))
+            .child(row("Location", general.location.clone()));
+        if data.is_dir {
+            page = page.child(match folder_size {
+                Some(size) => row("Size", format_bytes(size)),
+                None => div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .py_1p5()
+                    .border_b_1()
+                    .border_color(rgba(theme::BORDER_SOFT))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_LABEL))
+                            .text_color(rgb(theme::FAINT))
+                            .child("Size"),
+                    )
+                    .child(
+                        div()
+                            .id("properties-folder-size")
+                            .h(px(24.))
+                            .px_2()
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(rgba(theme::BORDER))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.calculate_folder_size(path.clone(), cx);
+                            }))
+                            .child(icons::icon(icons::ROTATE_CW, 12., theme::ACCENT_SOFT))
+                            .child(if busy { "Calculating…" } else { "Calculate" }),
+                    ),
+            });
+        } else {
+            page = page
+                .child(row("Size", format_bytes(general.size)))
+                .child(row("Size on disk", format_bytes(general.size_on_disk)));
+        }
+        page = page
+            .child(row(
+                "Created",
+                crate::state::format_date(general.created_ms),
+            ))
+            .child(row(
+                "Modified",
+                crate::state::format_date(general.modified_ms),
+            ))
+            .child(row(
+                "Accessed",
+                crate::state::format_date(general.accessed_ms),
+            ));
+        if !general.attributes.is_empty() {
+            page = page.child(row("Attributes", general.attributes.join(", ")));
+        }
+        if !general.owner.is_empty() {
+            page = page.child(row("Owner", general.owner.clone()));
+        }
+        page
+    }
+
     fn hashes_tab(&mut self, cx: &mut Context<Self>) -> Div {
         let Some(state) = self.properties.as_ref() else {
             return div();
@@ -1198,45 +1280,6 @@ fn default_share_name(path: &str) -> String {
         })
         .collect();
     cleaned.chars().take(60).collect()
-}
-
-fn general_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
-    let general = &data.general;
-    let mut page = div().flex().flex_col().gap_1();
-    page = page
-        .child(ui::section_label("GENERAL"))
-        .child(row("Type", general.type_label.clone()))
-        .child(row("Location", general.location.clone()))
-        .child(row(
-            "Size",
-            if data.is_dir {
-                "Folder".to_string()
-            } else {
-                format_bytes(general.size)
-            },
-        ))
-        .when(!data.is_dir, |page| {
-            page.child(row("Size on disk", format_bytes(general.size_on_disk)))
-        })
-        .child(row(
-            "Created",
-            crate::state::format_date(general.created_ms),
-        ))
-        .child(row(
-            "Modified",
-            crate::state::format_date(general.modified_ms),
-        ))
-        .child(row(
-            "Accessed",
-            crate::state::format_date(general.accessed_ms),
-        ));
-    if !general.attributes.is_empty() {
-        page = page.child(row("Attributes", general.attributes.join(", ")));
-    }
-    if !general.owner.is_empty() {
-        page = page.child(row("Owner", general.owner.clone()));
-    }
-    page
 }
 
 fn shortcut_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {

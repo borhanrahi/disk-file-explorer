@@ -2,7 +2,7 @@
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
-    AnyElement, AnimationExt, ClickEvent, Context, Div, FontWeight, ParentElement, SpringAnimation,
+    AnimationExt, AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement, SpringAnimation,
     Stateful, Styled, div, prelude::*, px, rgb, rgba, spring,
 };
 
@@ -123,17 +123,26 @@ impl ExplorerApp {
             )
     }
 
-    pub(crate) fn details_content(&mut self, entry: &EntryInfo, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn details_content(
+        &mut self,
+        entry: &EntryInfo,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let color = ui::entry_color(entry);
         let path = entry.path.clone();
         let reveal_target = entry.path.clone();
         let open_entry = entry.clone();
+        let is_dir = entry.kind == EntryKind::Directory;
+        let folder_size = self.folder_sizes.get(&entry.path).copied();
+        let folder_size_busy = self.folder_size_calculating.as_deref() == Some(entry.path.as_str());
+        let folder_size_path = entry.path.clone();
 
         div()
             .id("details-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .flex()
             .flex_col()
             .gap_2()
@@ -270,14 +279,62 @@ impl ExplorerApp {
                             "File"
                         },
                     ))
-                    .child(ui::meta_row(
-                        "Size",
-                        if entry.kind == EntryKind::Directory {
-                            "—".to_string()
-                        } else {
-                            format_bytes(entry.size)
-                        },
-                    ))
+                    .when(!is_dir, |meta| {
+                        meta.child(ui::meta_row("Size", format_bytes(entry.size)))
+                    })
+                    .when(is_dir, |meta| {
+                        meta.child(match folder_size {
+                            Some(size) => ui::meta_row("Size", format_bytes(size)),
+                            None => div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .py_1p5()
+                                .border_b_1()
+                                .border_color(rgba(theme::BORDER_SOFT))
+                                .child(
+                                    div()
+                                        .text_size(px(theme::FONT_LABEL))
+                                        .text_color(rgb(theme::FAINT))
+                                        .child("Size"),
+                                )
+                                .child(
+                                    div()
+                                        .id("details-folder-size")
+                                        .h(px(24.))
+                                        .px_2()
+                                        .rounded(px(theme::RADIUS_SM))
+                                        .border_1()
+                                        .border_color(rgba(theme::BORDER))
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .cursor_pointer()
+                                        .text_size(px(theme::FONT_META))
+                                        .text_color(rgb(theme::ACCENT_SOFT))
+                                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                                        .on_click(cx.listener(
+                                            move |this, _: &ClickEvent, _, cx| {
+                                                this.calculate_folder_size(
+                                                    folder_size_path.clone(),
+                                                    cx,
+                                                );
+                                            },
+                                        ))
+                                        .child(icons::icon(
+                                            icons::ROTATE_CW,
+                                            12.,
+                                            theme::ACCENT_SOFT,
+                                        ))
+                                        .child(if folder_size_busy {
+                                            "Calculating…"
+                                        } else {
+                                            "Calculate"
+                                        }),
+                                ),
+                        })
+                    })
                     .when_some(entry.extension.clone(), |meta, extension| {
                         meta.child(ui::meta_row("Extension", format!(".{extension}")))
                     })
@@ -315,7 +372,10 @@ impl ExplorerApp {
                     .to_ascii_lowercase();
                 let media = dfe_vfs::is_media_file(std::path::Path::new(&entry.path));
                 let builtin = self.settings.uses_builtin_media_player(&extension);
-                let explicit = self.settings.open_with_choice(&extension).map(str::to_string);
+                let explicit = self
+                    .settings
+                    .open_with_choice(&extension)
+                    .map(str::to_string);
                 let open_path_for_dialog = entry.path.clone();
                 panel.child(
                     div()
@@ -350,15 +410,17 @@ impl ExplorerApp {
                                             theme::TEXT_SOFT
                                         }))
                                         .hover(|style| style.bg(rgba(theme::HOVER)))
-                                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                            let ext = this
-                                                .selected_entry()
-                                                .and_then(|entry| entry.extension.clone())
-                                                .unwrap_or_default();
-                                            this.settings.set_open_with(&ext, Some("kestrel"));
-                                            dfe_vfs::settings::save(&this.settings);
-                                            cx.notify();
-                                        }))
+                                        .on_click(cx.listener(
+                                            move |this, _: &ClickEvent, _, cx| {
+                                                let ext = this
+                                                    .selected_entry()
+                                                    .and_then(|entry| entry.extension.clone())
+                                                    .unwrap_or_default();
+                                                this.settings.set_open_with(&ext, Some("kestrel"));
+                                                dfe_vfs::settings::save(&this.settings);
+                                                cx.notify();
+                                            },
+                                        ))
                                         .child(icons::icon(
                                             icons::VIDEO,
                                             13.,
@@ -377,11 +439,13 @@ impl ExplorerApp {
                                         .px_2()
                                         .rounded(px(theme::RADIUS_SM))
                                         .border_1()
-                                        .border_color(rgba(if explicit.as_deref() == Some("system") {
-                                            theme::ACCENT
-                                        } else {
-                                            theme::BORDER
-                                        }))
+                                        .border_color(rgba(
+                                            if explicit.as_deref() == Some("system") {
+                                                theme::ACCENT
+                                            } else {
+                                                theme::BORDER
+                                            },
+                                        ))
                                         .when(explicit.as_deref() == Some("system"), |row| {
                                             row.bg(rgba(theme::ACCENT_WASH))
                                         })
@@ -396,15 +460,17 @@ impl ExplorerApp {
                                             theme::TEXT_SOFT
                                         }))
                                         .hover(|style| style.bg(rgba(theme::HOVER)))
-                                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                            let ext = this
-                                                .selected_entry()
-                                                .and_then(|entry| entry.extension.clone())
-                                                .unwrap_or_default();
-                                            this.settings.set_open_with(&ext, Some("system"));
-                                            dfe_vfs::settings::save(&this.settings);
-                                            cx.notify();
-                                        }))
+                                        .on_click(cx.listener(
+                                            move |this, _: &ClickEvent, _, cx| {
+                                                let ext = this
+                                                    .selected_entry()
+                                                    .and_then(|entry| entry.extension.clone())
+                                                    .unwrap_or_default();
+                                                this.settings.set_open_with(&ext, Some("system"));
+                                                dfe_vfs::settings::save(&this.settings);
+                                                cx.notify();
+                                            },
+                                        ))
                                         .child(icons::icon(icons::APP_WINDOW, 13., theme::MUTED))
                                         .child("Windows default")
                                         .child(div().flex_1())
@@ -430,7 +496,8 @@ impl ExplorerApp {
                                 .hover(|style| style.bg(rgba(theme::HOVER)))
                                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     super::context_menu::open_with(&open_path_for_dialog);
-                                    this.notice = Some("Choose an app in the Windows dialog".to_string());
+                                    this.notice =
+                                        Some("Choose an app in the Windows dialog".to_string());
                                     cx.notify();
                                 }))
                                 .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::MUTED))
@@ -438,6 +505,28 @@ impl ExplorerApp {
                         ),
                 )
             })
+    }
+
+    /// Compute a folder's total size in the background and remember it.
+    pub(crate) fn calculate_folder_size(&mut self, path: String, cx: &mut Context<Self>) {
+        if self.folder_sizes.contains_key(&path) || self.folder_size_calculating.is_some() {
+            return;
+        }
+        self.folder_size_calculating = Some(path.clone());
+        cx.notify();
+        self.folder_size_task = Some(cx.spawn(async move |this, cx| {
+            let key = path.clone();
+            let size = cx
+                .background_spawn(async move { dfe_vfs::dir_size(std::path::Path::new(&path)) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.folder_sizes.insert(key, size);
+                this.folder_size_calculating = None;
+                this.folder_size_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 }
 
