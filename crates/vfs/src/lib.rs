@@ -40,6 +40,7 @@ pub mod scan;
 pub mod network;
 pub mod remote;
 pub mod settings;
+pub mod shell;
 pub mod sftp;
 pub mod transfer;
 pub mod snapshot;

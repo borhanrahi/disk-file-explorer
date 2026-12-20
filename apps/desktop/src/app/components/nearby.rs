@@ -692,6 +692,32 @@ impl ExplorerApp {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates_now(cx))),
         ));
 
+        let explorer_menu = dfe_vfs::shell::explorer_menu_registered();
+        page = page.child(nearby_card(
+            icons::EXTERNAL_LINK,
+            "Explorer menu",
+            "Add \"Open in Disk File Explorer\" to the right-click menu of folders, drives and folder backgrounds. Windows does not let another app replace Explorer as the system file manager.",
+            ui::pill_button(
+                "explorer-menu-toggle",
+                if explorer_menu { "On" } else { "Off" },
+                icons::CHECK,
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let enable = !dfe_vfs::shell::explorer_menu_registered();
+                match dfe_vfs::shell::set_explorer_menu(enable) {
+                    Ok(()) => {
+                        this.notice = Some(if enable {
+                            "Explorer menu entries added".to_string()
+                        } else {
+                            "Explorer menu entries removed".to_string()
+                        });
+                    }
+                    Err(error) => this.notice = Some(error),
+                }
+                cx.notify();
+            })),
+        ));
+
         if !enabled {
             return page;
         }
