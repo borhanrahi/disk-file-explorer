@@ -7,13 +7,14 @@ use gpui::{
 
 use crate::app::ExplorerApp;
 use crate::icons;
-use crate::state::{GroupBy, ViewMode};
+use crate::state::{Column, GroupBy, ViewMode};
 use crate::{theme, ui};
 
 #[derive(Clone, Copy)]
 enum ViewAction {
     View(ViewMode),
     Group(GroupBy),
+    Column(Column),
     Hidden,
     Details,
     Split,
@@ -108,6 +109,25 @@ impl ExplorerApp {
                 self.set_group(group);
                 cx.notify();
             }
+            ViewAction::Column(column) => {
+                let pane = self.pane_mut();
+                match pane.detail_columns.iter().position(|shown| *shown == column) {
+                    Some(index) => {
+                        pane.detail_columns.remove(index);
+                    }
+                    None => {
+                        pane.detail_columns.push(column);
+                        pane.detail_columns.sort_by_key(|shown| {
+                            Column::ALL
+                                .iter()
+                                .position(|candidate| candidate == shown)
+                                .unwrap_or(usize::MAX)
+                        });
+                    }
+                }
+                self.remember_layout();
+                cx.notify();
+            }
             ViewAction::Hidden => {
                 let hidden = self.pane().show_hidden;
                 self.pane_mut().show_hidden = !hidden;
@@ -130,6 +150,7 @@ impl ExplorerApp {
     pub(crate) fn view_menu(&mut self, cx: &mut Context<Self>) -> Div {
         let view = self.pane().view;
         let group = self.pane().group_by;
+        let columns = self.pane().detail_columns.clone();
         let hidden = self.pane().show_hidden;
         let split = self.panes.len() > 1;
         let preview = self.preview_open;
@@ -161,6 +182,26 @@ impl ExplorerApp {
                 icons::LAYOUT_GRID,
                 group == option,
                 ViewAction::Group(option),
+                cx,
+            ));
+        }
+        menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)));
+        menu = menu.child(
+            div()
+                .px_2()
+                .pt_1()
+                .text_size(px(theme::FONT_TINY))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(rgb(theme::FAINT))
+                .child("COLUMNS"),
+        );
+        for column in Column::ALL {
+            let shown = columns.contains(&column);
+            menu = menu.child(self.view_menu_item(
+                column.title(),
+                icons::LIST,
+                shown,
+                ViewAction::Column(column),
                 cx,
             ));
         }

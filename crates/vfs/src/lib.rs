@@ -31,6 +31,7 @@ pub mod convert;
 pub mod package_icons;
 pub mod preview;
 pub mod preview_extra;
+pub mod properties;
 pub mod media;
 pub mod subtitle;
 pub mod quarantine;
@@ -107,6 +108,20 @@ pub use transfer::{TransferOutcome, TransferProgress, copy_tree, move_tree, remo
 /// True for "C:", "C:\" and similar drive roots.
 pub fn is_drive_root(path: &str) -> bool {
     mft::drive_root(path).is_some()
+}
+
+/// A `Command` for console programs the app runs in the background, with no
+/// console window flashing on Windows.
+pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
 }
 
 /// Where the app keeps its own data (scan index, quarantine, reports).

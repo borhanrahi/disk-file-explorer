@@ -22,7 +22,7 @@ use dfe_vfs::{
 
 use crate::icons;
 use crate::state::{
-    CompareRow, GroupBy, Pane, QuickFilter, SortKey, Tab, ViewMode, initial_state,
+    Column, CompareRow, GroupBy, Pane, QuickFilter, SortKey, Tab, ViewMode, initial_state,
 };
 use crate::{theme, ui};
 
@@ -336,11 +336,6 @@ enum QuickLookBody {
     Error(String),
 }
 
-// One source of truth for the file table columns, shared by header and rows.
-const COL_MODIFIED: f32 = 148.;
-const COL_TYPE: f32 = 118.;
-const COL_SIZE: f32 = 90.;
-
 /// Selection key for the Recycle Bin pseudo-row in the junk list.
 pub(crate) const RECYCLE_BIN: &str = "::recycle-bin";
 
@@ -588,6 +583,8 @@ pub struct ExplorerApp {
     /// The GitHub update check: the release on offer and its download.
     update: components::update::UpdateState,
     update_task: Option<Task<()>>,
+    /// The open tabbed Properties sheet, if any.
+    properties: Option<components::properties::PropertiesState>,
 }
 
 impl ExplorerApp {
@@ -804,6 +801,7 @@ impl ExplorerApp {
             nearby: components::nearby::NearbyState::default(),
             update: components::update::UpdateState::default(),
             update_task: None,
+            properties: None,
         };
         app.network_task = Some(cx.spawn(async move |this, cx| {
             let hosts = cx
@@ -1315,6 +1313,12 @@ impl ExplorerApp {
         if let Some(hidden) = layout.show_hidden {
             pane.show_hidden = hidden;
         }
+        if let Some(columns) = layout.columns.as_ref() {
+            pane.detail_columns = columns
+                .iter()
+                .filter_map(|key| Column::from_key(key))
+                .collect();
+        }
     }
 
     /// Save the focused folder's layout after any view, sort or grouping change.
@@ -1327,6 +1331,7 @@ impl ExplorerApp {
             sort_dir: Some(pane.sort_dir),
             group_by: Some(pane.group_by.key().to_string()),
             show_hidden: Some(pane.show_hidden),
+            columns: Some(pane.detail_columns.iter().map(|column| column.key().to_string()).collect()),
         };
         self.settings.set_layout(&path, layout);
         dfe_vfs::settings::save(&self.settings);
@@ -1774,15 +1779,7 @@ impl ExplorerApp {
     }
 
     fn sort_label(&self) -> &'static str {
-        match self.pane().sort_key {
-            SortKey::Name => "Name",
-            SortKey::Modified => "Modified",
-            SortKey::Type => "Type",
-            SortKey::Size => "Size",
-            SortKey::Created => "Created",
-            SortKey::Extension => "Extension",
-            SortKey::Path => "Path",
-        }
+        self.pane().sort_key.label()
     }
 
     fn copy_path(&mut self, path: String, cx: &mut Context<Self>) {
@@ -2993,6 +2990,9 @@ impl Render for ExplorerApp {
             })
             .when(self.update.available.is_some(), |root| {
                 root.child(deferred(self.update_modal(cx)))
+            })
+            .when(self.properties.is_some(), |root| {
+                root.child(deferred(self.properties_modal(cx)))
             })
     }
 }

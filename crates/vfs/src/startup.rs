@@ -181,7 +181,7 @@ fn scheduled_tasks(out: &mut Vec<StartupEntry>) {
         Get-ScheduledTask | Where-Object { $_.TaskPath -notlike '\\Microsoft\\*' } | ForEach-Object { \
         $action = $_.Actions | Select-Object -First 1; \
         \"$($_.TaskPath)$($_.TaskName)`t$($_.State)`t$($action.Execute) $($action.Arguments)\" }";
-    let Ok(output) = std::process::Command::new("powershell")
+    let Ok(output) = crate::hidden_command("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .output()
     else {

@@ -20,6 +20,8 @@ pub struct FolderLayout {
     pub sort_dir: Option<i8>,
     pub group_by: Option<String>,
     pub show_hidden: Option<bool>,
+    /// Details-view metadata columns, by key.
+    pub columns: Option<Vec<String>>,
 }
 
 /// One tab inside a saved session.
@@ -419,6 +421,7 @@ mod tests {
                 sort_dir: Some(-1),
                 group_by: Some("type".into()),
                 show_hidden: Some(true),
+                columns: Some(vec!["modified".into(), "size".into()]),
             },
         );
         settings.shelf_add("E:\\Work\\a.txt");

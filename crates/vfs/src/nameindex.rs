@@ -530,7 +530,7 @@ mod tests {
         fs::create_dir_all(&real).unwrap();
         fs::write(real.join("a.txt"), b"x").unwrap();
         let link = dir.join("loop");
-        let created = std::process::Command::new("cmd")
+        let created = crate::hidden_command("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(&link)
             .arg(&real)

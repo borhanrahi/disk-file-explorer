@@ -636,7 +636,7 @@ fn store_apps(out: &mut Vec<InstalledApp>) {
         Get-AppxPackage | Where-Object { -not $_.IsFramework } | ForEach-Object { \
         $display = ''; try { $display = (Get-AppxPackageManifest $_).Package.Properties.DisplayName } catch {}; \
         \"$($_.Name)`t$($_.PackageFullName)`t$($_.Version)`t$($_.Publisher)`t$($_.InstallLocation)`t$display\" }";
-    let Ok(output) = std::process::Command::new("powershell")
+    let Ok(output) = crate::hidden_command("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .output()
     else {

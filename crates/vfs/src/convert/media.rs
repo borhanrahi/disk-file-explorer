@@ -4,7 +4,7 @@
 //! and the caller removes the partial file.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 const TIMEOUT: Duration = Duration::from_secs(600);
 
 pub fn ffmpeg_available() -> bool {
-    Command::new("ffmpeg")
+    crate::hidden_command("ffmpeg")
         .arg("-version")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -70,7 +70,7 @@ pub fn convert(
     if !ffmpeg_available() {
         return Err("ffmpeg is not installed - audio and video need it on PATH".to_string());
     }
-    let mut child = Command::new("ffmpeg")
+    let mut child = crate::hidden_command("ffmpeg")
         .arg("-hide_banner")
         .arg("-loglevel")
         .arg("error")

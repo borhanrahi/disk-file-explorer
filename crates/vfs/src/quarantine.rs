@@ -173,7 +173,7 @@ fn take(root: &Path, items: &[QuarantineItem]) -> Result<QuarantineOutcome, Stri
                         .map_err(|error| error.to_string())?;
                     let stored = format!("{index}.reg");
                     let export = registry_dir.join(&stored);
-                    let exported = std::process::Command::new("reg")
+                    let exported = crate::hidden_command("reg")
                         .args(["export", &item.path, &export.to_string_lossy(), "/y"])
                         .output()
                         .map(|output| output.status.success())
@@ -318,7 +318,7 @@ fn restore_batch_at(root: &Path, id: &str) -> Result<usize, String> {
                 #[cfg(windows)]
                 {
                     let stored = batch_dir.join("registry").join(&row.stored);
-                    let output = std::process::Command::new("reg")
+                    let output = crate::hidden_command("reg")
                         .args(["import", &stored.to_string_lossy()])
                         .output();
                     if output.map(|output| output.status.success()).unwrap_or(false) {

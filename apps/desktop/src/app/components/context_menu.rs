@@ -61,7 +61,7 @@ impl ExplorerApp {
                     open_with(&entry.path);
                 }
             }
-            ContextAction::Properties => self.details_open = true,
+            ContextAction::Properties => self.open_selected_properties(cx),
             ContextAction::QuickLook => self.open_quick_look(cx),
             ContextAction::Rename => self.begin_rename(cx),
             ContextAction::Copy => self.copy_selection(false, cx),
@@ -165,7 +165,7 @@ impl ExplorerApp {
                 self.pane_mut().selection = vec![target];
                 self.pane_mut().anchor = None;
                 self.set_page(AppPage::Explorer, cx);
-                self.details_open = true;
+                self.open_selected_properties(cx);
             }
             ContextAction::QuickLook => {
                 self.navigate(parent, cx);

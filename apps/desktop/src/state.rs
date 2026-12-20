@@ -19,6 +19,7 @@ pub enum SortKey {
     Type,
     Size,
     Created,
+    Accessed,
     Extension,
     Path,
 }
@@ -31,6 +32,7 @@ impl SortKey {
             SortKey::Type => "type",
             SortKey::Size => "size",
             SortKey::Created => "created",
+            SortKey::Accessed => "accessed",
             SortKey::Extension => "extension",
             SortKey::Path => "path",
         }
@@ -43,10 +45,105 @@ impl SortKey {
             "type" => SortKey::Type,
             "size" => SortKey::Size,
             "created" => SortKey::Created,
+            "accessed" => SortKey::Accessed,
             "extension" => SortKey::Extension,
             "path" => SortKey::Path,
             _ => return None,
         })
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SortKey::Name => "Name",
+            SortKey::Modified => "Date modified",
+            SortKey::Type => "Type",
+            SortKey::Size => "Size",
+            SortKey::Created => "Date created",
+            SortKey::Accessed => "Date accessed",
+            SortKey::Extension => "Extension",
+            SortKey::Path => "Path",
+        }
+    }
+}
+
+/// One metadata column of the Details view. Name is always shown first, so it
+/// is not part of this set; every column doubles as a sort key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Column {
+    Modified,
+    Type,
+    Size,
+    Created,
+    Accessed,
+    Extension,
+    Path,
+}
+
+impl Column {
+    pub const ALL: [Column; 7] = [
+        Column::Modified,
+        Column::Type,
+        Column::Size,
+        Column::Created,
+        Column::Accessed,
+        Column::Extension,
+        Column::Path,
+    ];
+
+    pub fn key(self) -> &'static str {
+        self.sort_key().key()
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|column| column.key() == key)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Column::Modified => "MODIFIED",
+            Column::Type => "TYPE",
+            Column::Size => "SIZE",
+            Column::Created => "CREATED",
+            Column::Accessed => "ACCESSED",
+            Column::Extension => "EXT",
+            Column::Path => "PATH",
+        }
+    }
+
+    /// Menu-style name, unlike the upper-case table header.
+    pub fn title(self) -> &'static str {
+        match self {
+            Column::Modified => "Date modified",
+            Column::Type => "Type",
+            Column::Size => "Size",
+            Column::Created => "Date created",
+            Column::Accessed => "Date accessed",
+            Column::Extension => "Extension",
+            Column::Path => "Full path",
+        }
+    }
+
+    pub fn sort_key(self) -> SortKey {
+        match self {
+            Column::Modified => SortKey::Modified,
+            Column::Type => SortKey::Type,
+            Column::Size => SortKey::Size,
+            Column::Created => SortKey::Created,
+            Column::Accessed => SortKey::Accessed,
+            Column::Extension => SortKey::Extension,
+            Column::Path => SortKey::Path,
+        }
+    }
+
+    /// Fixed width in logical pixels, shared by the header and every row.
+    pub fn width(self) -> f32 {
+        match self {
+            Column::Modified | Column::Created | Column::Accessed => 132.,
+            Column::Type => 118.,
+            Column::Size => 90.,
+            Column::Extension => 74.,
+            Column::Path => 210.,
+        }
     }
 }
 
@@ -113,7 +210,10 @@ pub enum GroupBy {
     Name,
     Type,
     Modified,
+    Created,
+    Accessed,
     Size,
+    Extension,
 }
 
 impl GroupBy {
@@ -123,7 +223,10 @@ impl GroupBy {
             GroupBy::Name => "name",
             GroupBy::Type => "type",
             GroupBy::Modified => "modified",
+            GroupBy::Created => "created",
+            GroupBy::Accessed => "accessed",
             GroupBy::Size => "size",
+            GroupBy::Extension => "extension",
         }
     }
 
@@ -132,7 +235,10 @@ impl GroupBy {
             "name" => GroupBy::Name,
             "type" => GroupBy::Type,
             "modified" => GroupBy::Modified,
+            "created" => GroupBy::Created,
+            "accessed" => GroupBy::Accessed,
             "size" => GroupBy::Size,
+            "extension" => GroupBy::Extension,
             _ => GroupBy::None,
         }
     }
@@ -143,16 +249,22 @@ impl GroupBy {
             GroupBy::Name => "Name",
             GroupBy::Type => "Type",
             GroupBy::Modified => "Date modified",
+            GroupBy::Created => "Date created",
+            GroupBy::Accessed => "Date accessed",
             GroupBy::Size => "Size",
+            GroupBy::Extension => "Extension",
         }
     }
 
-    pub const ALL: [GroupBy; 5] = [
+    pub const ALL: [GroupBy; 8] = [
         GroupBy::None,
         GroupBy::Name,
         GroupBy::Type,
         GroupBy::Modified,
+        GroupBy::Created,
+        GroupBy::Accessed,
         GroupBy::Size,
+        GroupBy::Extension,
     ];
 }
 
@@ -479,6 +591,8 @@ pub struct Pane {
     pub sort_dir: i8,
     pub view: ViewMode,
     pub group_by: GroupBy,
+    /// Metadata columns shown in the Details view, left to right.
+    pub detail_columns: Vec<Column>,
     pub show_hidden: bool,
     pub filter: String,
     pub filter_editing: bool,
@@ -511,6 +625,7 @@ impl Pane {
             sort_dir: 1,
             view: ViewMode::Grid,
             group_by: GroupBy::None,
+            detail_columns: vec![Column::Modified, Column::Type, Column::Size],
             show_hidden: false,
             filter: String::new(),
             filter_editing: false,
@@ -699,6 +814,7 @@ pub fn visible_entries(
                 .then_with(|| a.1.cmp(&b.1)),
             SortKey::Size => a.0.size.cmp(&b.0.size),
             SortKey::Created => a.0.created_ms.unwrap_or(0).cmp(&b.0.created_ms.unwrap_or(0)),
+            SortKey::Accessed => a.0.accessed_ms.unwrap_or(0).cmp(&b.0.accessed_ms.unwrap_or(0)),
             SortKey::Extension => a
                 .0
                 .extension
@@ -796,6 +912,48 @@ fn group_bucket(entry: &EntryInfo, group_by: GroupBy, now: u64) -> (i32, String)
                 _ => (5, "Older".to_string()),
             }
         }
+        GroupBy::Created => {
+            let Some(created) = entry.created_ms else {
+                return (9, "Unknown date".to_string());
+            };
+            let age_days = now.saturating_sub(created) / 86_400_000;
+            match age_days {
+                0 => (0, "Today".to_string()),
+                1 => (1, "Yesterday".to_string()),
+                2..=7 => (2, "Earlier this week".to_string()),
+                8..=30 => (3, "Earlier this month".to_string()),
+                31..=365 => (4, "Earlier this year".to_string()),
+                _ => (5, "Older".to_string()),
+            }
+        }
+        GroupBy::Accessed => {
+            let Some(accessed) = entry.accessed_ms else {
+                return (9, "Unknown date".to_string());
+            };
+            let age_days = now.saturating_sub(accessed) / 86_400_000;
+            match age_days {
+                0 => (0, "Today".to_string()),
+                1 => (1, "Yesterday".to_string()),
+                2..=7 => (2, "Earlier this week".to_string()),
+                8..=30 => (3, "Earlier this month".to_string()),
+                31..=365 => (4, "Earlier this year".to_string()),
+                _ => (5, "Older".to_string()),
+            }
+        }
+        GroupBy::Extension => match &entry.extension {
+            Some(extension) => (
+                1,
+                format!("{} files", extension.to_uppercase()),
+            ),
+            None => (
+                if entry.kind == EntryKind::Directory { 0 } else { 2 },
+                if entry.kind == EntryKind::Directory {
+                    "Folders".to_string()
+                } else {
+                    "No extension".to_string()
+                },
+            ),
+        },
         GroupBy::Size => {
             if entry.kind == EntryKind::Directory {
                 return (0, "Folders".to_string());
@@ -934,6 +1092,7 @@ mod tests {
             size,
             modified_ms: Some(0),
             created_ms: None,
+            accessed_ms: None,
             extension: name.rsplit_once('.').map(|(_, ext)| ext.to_lowercase()),
             hidden: false,
             readonly: false,

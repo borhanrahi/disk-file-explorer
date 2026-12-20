@@ -316,6 +316,7 @@ fn entry_from_find_data(
         size: if is_dir { 0 } else { size },
         modified_ms: filetime_ms(data.ftLastWriteTime),
         created_ms: filetime_ms(data.ftCreationTime),
+        accessed_ms: filetime_ms(data.ftLastAccessTime),
         extension,
         hidden: data.dwFileAttributes
             & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_HIDDEN.0
@@ -372,6 +373,7 @@ fn entry_info(path: &Path) -> std::io::Result<EntryInfo> {
         size: if kind == EntryKind::Directory { 0 } else { md.len() },
         modified_ms: timestamp_ms(md.modified()),
         created_ms: timestamp_ms(md.created()),
+        accessed_ms: timestamp_ms(md.accessed()),
         extension,
         hidden: is_hidden(path, &link_md),
         readonly: md.permissions().readonly(),

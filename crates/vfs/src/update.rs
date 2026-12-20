@@ -205,4 +205,13 @@ mod tests {
         assert!(check_due(now - CHECK_INTERVAL, now));
         assert!(check_due(0, now));
     }
+
+    #[test]
+    #[ignore = "needs network access to the GitHub API"]
+    fn live_release_fetch_parses() {
+        let release = fetch_latest().expect("live release");
+        assert!(!release.version.is_empty());
+        assert!(release.tag.starts_with('v'));
+        assert!(release.installer().is_some(), "release should ship the Windows setup exe");
+    }
 }

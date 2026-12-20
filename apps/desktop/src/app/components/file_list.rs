@@ -10,16 +10,16 @@ use gpui::{
     prelude::*, px, rgb, rgba, uniform_list,
 };
 
-use crate::app::{COL_MODIFIED, COL_SIZE, COL_TYPE, ContextMenuState, ExplorerApp};
+use crate::app::{ContextMenuState, ExplorerApp};
 use crate::icons;
-use crate::state::{Row, SortKey, ViewMode, format_bytes, format_date};
+use crate::state::{Column, Row, SortKey, ViewMode, format_bytes, format_date};
 use crate::{theme, ui};
 
 impl ExplorerApp {
     pub(crate) fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
-        // A narrow pane keeps the name and size columns and drops the two
-        // metadata columns rather than clipping them at the pane edge.
-        let full_meta = !self.tight_pane();
+        // A narrow pane keeps the name and size columns and drops the rest
+        // rather than clipping them at the pane edge.
+        let columns = self.shown_columns();
         let mut header = div()
             .h(px(theme::HEADER_H))
             .flex_none()
@@ -28,7 +28,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .gap_2p5()
-            .px(px(if self.tight_pane() { 2. } else { 4. }))
+            .px(px(if self.tight_pane() { 8. } else { 16. }))
             .border_b_1()
             .border_color(rgba(theme::BORDER_SOFT))
             .text_size(px(theme::FONT_LABEL))
@@ -36,12 +36,29 @@ impl ExplorerApp {
             .text_color(rgb(theme::FAINT))
             .child(div().w(px(26.)).flex_none())
             .child(self.sort_header("NAME", SortKey::Name, None, true, cx));
-        if full_meta {
-            header = header
-                .child(self.sort_header("MODIFIED", SortKey::Modified, Some(COL_MODIFIED), false, cx))
-                .child(self.sort_header("TYPE", SortKey::Type, Some(COL_TYPE), false, cx));
+        for column in columns {
+            header = header.child(self.sort_header(
+                column.label(),
+                column.sort_key(),
+                Some(column.width()),
+                false,
+                cx,
+            ));
         }
-        header.child(self.sort_header("SIZE", SortKey::Size, Some(COL_SIZE), false, cx))
+        header
+    }
+
+    /// The Details columns that fit the pane right now.
+    fn shown_columns(&self) -> Vec<Column> {
+        let columns = self.pane().detail_columns.clone();
+        if self.tight_pane() {
+            columns
+                .into_iter()
+                .filter(|column| *column == Column::Size)
+                .collect()
+        } else {
+            columns
+        }
     }
 
     pub(crate) fn sort_header(
@@ -139,11 +156,10 @@ impl ExplorerApp {
         match view {
             ViewMode::Details => {
                 pane = pane.child(self.file_header(cx));
-                let full_meta = !self.tight_pane();
-                pane = pane.child(self.rows_list(tags, true, full_meta, cx));
+                pane = pane.child(self.rows_list(tags, true, cx));
             }
             ViewMode::List => {
-                pane = pane.child(self.rows_list(tags, false, false, cx));
+                pane = pane.child(self.rows_list(tags, false, cx));
             }
             ViewMode::Grid => {
                 pane = pane.child(self.card_grid(tags, 176., 136., false, cx));
@@ -163,13 +179,14 @@ impl ExplorerApp {
         &mut self,
         tags: HashMap<String, String>,
         details: bool,
-        full_meta: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let entries = self.pane().visible.clone();
         if entries.is_empty() {
             return self.empty_list_state(cx);
         }
+        let full_meta = !self.tight_pane();
+        let columns = self.shown_columns();
         let rows = self.pane().rows.clone();
         let selection = self.pane().selection.clone();
         let weak = cx.weak_entity();
@@ -186,7 +203,7 @@ impl ExplorerApp {
                         let clicked_path = entry.path.clone();
                         let opened = entry.clone();
                         let index = *index;
-                        file_row(&entry, row_index, is_selected, details, full_meta, tag)
+                        file_row(&entry, row_index, is_selected, details, full_meta, &columns, tag)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 move |event: &MouseDownEvent, _window, cx| {
@@ -676,6 +693,7 @@ fn file_row(
     selected: bool,
     details: bool,
     full_meta: bool,
+    columns: &[Column],
     tag: Option<String>,
 ) -> Stateful<Div> {
     let mut row = div()
@@ -735,43 +753,9 @@ fn file_row(
                 ),
         );
     if details {
-        if full_meta {
-            row = row
-                .child(
-                    div()
-                        .w(px(COL_MODIFIED))
-                        .flex_none()
-                        .text_size(px(theme::FONT_META))
-                        .font_features(ui::tnum())
-                        .text_color(rgb(theme::MUTED))
-                        .child(format_date(entry.modified_ms)),
-                )
-                .child(
-                    div()
-                        .w(px(COL_TYPE))
-                        .flex_none()
-                        .truncate()
-                        .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
-                        .child(ui::type_label(entry)),
-                );
+        for column in columns {
+            row = row.child(column_cell(entry, *column));
         }
-        row = row
-            .child(
-                div()
-                    .w(px(COL_SIZE))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .text_size(px(theme::FONT_META))
-                    .font_features(ui::tnum())
-                    .text_color(rgb(theme::MUTED))
-                    .child(if entry.kind == EntryKind::Directory {
-                        "—".to_string()
-                    } else {
-                        format_bytes(entry.size)
-                    }),
-            );
     } else {
         row = row.child(
             div()
@@ -787,6 +771,38 @@ fn file_row(
         );
     }
     row
+}
+
+/// One Details column cell, sized exactly like its header.
+fn column_cell(entry: &EntryInfo, column: Column) -> Div {
+    let text = match column {
+        Column::Modified => format_date(entry.modified_ms),
+        Column::Type => ui::type_label(entry),
+        Column::Size => {
+            if entry.kind == EntryKind::Directory {
+                "—".to_string()
+            } else {
+                format_bytes(entry.size)
+            }
+        }
+        Column::Created => format_date(entry.created_ms),
+        Column::Accessed => format_date(entry.accessed_ms),
+        Column::Extension => entry
+            .extension
+            .as_deref()
+            .map(str::to_uppercase)
+            .unwrap_or_else(|| "—".to_string()),
+        Column::Path => entry.path.clone(),
+    };
+    div()
+        .w(px(column.width()))
+        .flex_none()
+        .truncate()
+        .text_size(px(theme::FONT_META))
+        .font_features(ui::tnum())
+        .text_color(rgb(theme::MUTED))
+        .when(column == Column::Size, |cell| cell.justify_end())
+        .child(text)
 }
 
 fn empty_state(icon: &'static [u8], title: &str, hint: &str) -> Div {

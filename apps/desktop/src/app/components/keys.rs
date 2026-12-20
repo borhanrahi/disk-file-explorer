@@ -614,6 +614,7 @@ impl ExplorerApp {
             "end" => self.select_edge(false, cx),
             "backspace" => self.up(cx),
             "space" => self.open_quick_look(cx),
+            "enter" if modifiers.alt => self.open_selected_properties(cx),
             "enter" => self.open_selected(cx),
             "escape" => {
                 self.clear_selection();

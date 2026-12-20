@@ -234,6 +234,7 @@ fn entry_from(
         size: record.size,
         modified_ms: record.deleted_ms,
         created_ms: None,
+        accessed_ms: None,
         extension,
         hidden: false,
         readonly: true,

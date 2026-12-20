@@ -62,7 +62,7 @@ pub(crate) struct NvmeSmart {
 #[cfg(windows)]
 pub fn drive_health() -> Vec<DriveHealth> {
     const SCRIPT: &str = r#"Get-PhysicalDisk | ForEach-Object { $d = $_; $rc = $null; try { $rc = $d | Get-StorageReliabilityCounter -ErrorAction Stop } catch {}; $wear = ''; $temp = ''; $hours = ''; $reads = ''; $writes = ''; if ($rc) { $wear = $rc.Wear; $temp = $rc.Temperature; $hours = $rc.PowerOnHours; $reads = $rc.ReadErrorsUncorrected; $writes = $rc.WriteErrorsUncorrected }; [string]::Join('|', @($d.DeviceId, $d.FriendlyName, $d.MediaType, $d.BusType, $d.Size, $d.HealthStatus, $wear, $temp, $hours, $reads, $writes)) }"#;
-    let Ok(output) = std::process::Command::new("powershell")
+    let Ok(output) = crate::hidden_command("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .output()
     else {

@@ -933,7 +933,7 @@ fn rar_program() -> Option<PathBuf> {
         }
     }
     let on_path = if cfg!(windows) { "Rar.exe" } else { "rar" };
-    let probe = std::process::Command::new(on_path)
+    let probe = crate::hidden_command(on_path)
         .arg("-?")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -968,7 +968,7 @@ fn write_rar(target: &Path, sources: &[PathBuf]) -> Result<(), String> {
         };
         names.push(name.to_os_string());
     }
-    let output = std::process::Command::new(&rar)
+    let output = crate::hidden_command(&rar)
         .current_dir(parent)
         .arg("a")
         .arg("-r")
@@ -1344,6 +1344,7 @@ pub fn list_archive(path: &str) -> Result<DirListing, VfsError> {
                 size: if is_dir { 0 } else { item.size },
                 modified_ms: item.modified_ms,
                 created_ms: None,
+                accessed_ms: None,
                 extension: Path::new(first)
                     .extension()
                     .map(|ext| ext.to_string_lossy().to_lowercase())
@@ -1397,6 +1398,7 @@ impl VfsProvider for ArchiveVfs {
             size: 0,
             modified_ms: None,
             created_ms: None,
+            accessed_ms: None,
             extension: None,
             hidden: false,
             readonly: true,

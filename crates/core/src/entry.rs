@@ -18,6 +18,9 @@ pub struct EntryInfo {
     pub size: u64,
     pub modified_ms: Option<u64>,
     pub created_ms: Option<u64>,
+    /// Last access time; absent for providers that don't report one.
+    #[serde(default)]
+    pub accessed_ms: Option<u64>,
     pub extension: Option<String>,
     pub hidden: bool,
     pub readonly: bool,

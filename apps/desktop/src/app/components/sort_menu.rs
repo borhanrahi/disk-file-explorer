@@ -90,6 +90,7 @@ impl ExplorerApp {
             .child(self.sort_menu_item(SortKey::Size, "Size", cx))
             .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
             .child(self.sort_menu_item(SortKey::Created, "Date created", cx))
+            .child(self.sort_menu_item(SortKey::Accessed, "Date accessed", cx))
             .child(self.sort_menu_item(SortKey::Extension, "Extension", cx))
             .child(self.sort_menu_item(SortKey::Path, "Path", cx))
             .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))

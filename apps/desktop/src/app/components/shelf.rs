@@ -122,6 +122,7 @@ impl ExplorerApp {
                     size: meta.as_ref().map(|meta| meta.len()).unwrap_or(0),
                     modified_ms: None,
                     created_ms: None,
+                    accessed_ms: None,
                     extension: Path::new(path)
                         .extension()
                         .map(|ext| ext.to_string_lossy().to_lowercase()),
