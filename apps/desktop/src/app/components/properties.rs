@@ -90,10 +90,14 @@ pub struct PropertiesState {
     pub hash_read: Arc<AtomicU64>,
     pub hash_total: u64,
     pub hash_cancel: Arc<AtomicBool>,
+    /// Authenticode result, fetched only when its tab is opened.
+    pub signatures: Option<Vec<dfe_vfs::properties::Signature>>,
+    pub signatures_loading: bool,
     pub error: Option<String>,
     task: Option<Task<()>>,
     hash_task: Option<Task<()>>,
     hash_ticker: Option<Task<()>>,
+    signature_task: Option<Task<()>>,
 }
 
 impl PropertiesState {
@@ -108,10 +112,13 @@ impl PropertiesState {
             hashing: false,
             hash_read: Arc::new(AtomicU64::new(0)),
             hash_cancel: Arc::new(AtomicBool::new(false)),
+            signatures: None,
+            signatures_loading: false,
             error: None,
             task: None,
             hash_task: None,
             hash_ticker: None,
+            signature_task: None,
         }
     }
 }
@@ -171,16 +178,52 @@ impl ExplorerApp {
     }
 
     fn select_property_tab(&mut self, tab: PropertyTab, cx: &mut Context<Self>) {
-        let start_hashes = {
+        let (start_hashes, start_signatures) = {
             let Some(state) = self.properties.as_mut() else {
                 return;
             };
             state.tab = tab;
-            tab == PropertyTab::Hashes && state.hashes.is_none() && !state.hashing
+            (
+                tab == PropertyTab::Hashes && state.hashes.is_none() && !state.hashing,
+                tab == PropertyTab::Signatures
+                    && state.signatures.is_none()
+                    && !state.signatures_loading,
+            )
         };
         if start_hashes {
             self.start_hashes(cx);
         }
+        if start_signatures {
+            self.start_signatures(cx);
+        }
+        cx.notify();
+    }
+
+    fn start_signatures(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.properties.as_mut() else {
+            return;
+        };
+        if state.signatures_loading || state.target.kind == dfe_core::EntryKind::Directory {
+            return;
+        }
+        state.signatures_loading = true;
+        let path = state.target.path.clone();
+        state.signature_task = Some(cx.spawn(async move |this, cx| {
+            let signatures = cx
+                .background_spawn(async move {
+                    dfe_vfs::properties::signatures(Path::new(&path))
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                if let Some(state) = this.properties.as_mut() {
+                    state.signatures_loading = false;
+                    state.signature_task = None;
+                    state.signatures = Some(signatures);
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
         cx.notify();
     }
 
@@ -498,7 +541,7 @@ impl ExplorerApp {
             PropertyTab::Compatibility => self.compatibility_tab(&data, cx).into_any_element(),
             PropertyTab::Security => security_tab(&data).into_any_element(),
             PropertyTab::Details => details_tab(&data).into_any_element(),
-            PropertyTab::Signatures => signatures_tab(&data).into_any_element(),
+            PropertyTab::Signatures => self.signatures_tab().into_any_element(),
             PropertyTab::Sharing => self.sharing_tab(&data, cx).into_any_element(),
             PropertyTab::Customize => self.customize_tab(&data, cx).into_any_element(),
             PropertyTab::Hashes => self.hashes_tab(cx).into_any_element(),
@@ -928,6 +971,91 @@ impl ExplorerApp {
         }
         page
     }
+
+    fn signatures_tab(&mut self) -> Div {
+        let Some(state) = self.properties.as_ref() else {
+            return div();
+        };
+        let loading = state.signatures_loading;
+        let signatures = state.signatures.clone();
+        let mut page = div().flex().flex_col().gap_2();
+        page = page.child(ui::section_label("DIGITAL SIGNATURES"));
+        if loading {
+            return page.child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Checking the digital signature…"),
+            );
+        }
+        let Some(signatures) = signatures else {
+            return page.child(
+                div()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::MUTED))
+                    .child("Signature information is not available."),
+            );
+        };
+        for signature in &signatures {
+            let valid = signature.status.eq_ignore_ascii_case("valid");
+            page = page.child(
+                div()
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER))
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(icons::icon(
+                                if valid {
+                                    icons::CHECK
+                                } else {
+                                    icons::SHIELD_ALERT
+                                },
+                                14.,
+                                if valid { theme::EMERALD } else { theme::AMBER },
+                            ))
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_UI))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(if valid {
+                                        theme::EMERALD
+                                    } else {
+                                        theme::AMBER
+                                    }))
+                                    .child(if signature.status.is_empty() {
+                                        "Unknown".to_string()
+                                    } else {
+                                        signature.status.clone()
+                                    }),
+                            ),
+                    )
+                    .when(!signature.message.is_empty(), |card| {
+                        card.child(row("Message", signature.message.clone()))
+                    })
+                    .when(!signature.signer.is_empty(), |card| {
+                        card.child(row("Signer", signature.signer.clone()))
+                    })
+                    .when(!signature.issuer.is_empty(), |card| {
+                        card.child(row("Issuer", signature.issuer.clone()))
+                    })
+                    .when(!signature.expires.is_empty(), |card| {
+                        card.child(row("Expires", signature.expires.clone()))
+                    })
+                    .when(!signature.timestamp.is_empty(), |card| {
+                        card.child(row("Timestamp", signature.timestamp.clone()))
+                    }),
+            );
+        }
+        page
+    }
 }
 
 // ---------------------------------------------------------------------- tabs
@@ -1113,70 +1241,4 @@ fn details_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
     page
 }
 
-fn signatures_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
-    let mut page = div().flex().flex_col().gap_2();
-    page = page.child(ui::section_label("DIGITAL SIGNATURES"));
-    if data.signatures.is_empty() {
-        return page.child(
-            div()
-                .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::MUTED))
-                .child("Signature information is not available."),
-        );
-    }
-    for signature in &data.signatures {
-        let valid = signature.status.eq_ignore_ascii_case("valid");
-        page = page.child(
-            div()
-                .rounded(px(theme::RADIUS_SM))
-                .border_1()
-                .border_color(rgba(theme::BORDER))
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(icons::icon(
-                            if valid {
-                                icons::CHECK
-                            } else {
-                                icons::SHIELD_ALERT
-                            },
-                            14.,
-                            if valid { theme::EMERALD } else { theme::AMBER },
-                        ))
-                        .child(
-                            div()
-                                .text_size(px(theme::FONT_UI))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(if valid { theme::EMERALD } else { theme::AMBER }))
-                                .child(if signature.status.is_empty() {
-                                    "Unknown".to_string()
-                                } else {
-                                    signature.status.clone()
-                                }),
-                        ),
-                )
-                .when(!signature.message.is_empty(), |card| {
-                    card.child(row("Message", signature.message.clone()))
-                })
-                .when(!signature.signer.is_empty(), |card| {
-                    card.child(row("Signer", signature.signer.clone()))
-                })
-                .when(!signature.issuer.is_empty(), |card| {
-                    card.child(row("Issuer", signature.issuer.clone()))
-                })
-                .when(!signature.expires.is_empty(), |card| {
-                    card.child(row("Expires", signature.expires.clone()))
-                })
-                .when(!signature.timestamp.is_empty(), |card| {
-                    card.child(row("Timestamp", signature.timestamp.clone()))
-                }),
-        );
-    }
-    page
-}
+

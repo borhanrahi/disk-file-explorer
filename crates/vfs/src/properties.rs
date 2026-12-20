@@ -23,7 +23,6 @@ pub struct PropertiesData {
     pub security: Security,
     /// Label/value rows for the Details tab, in display order.
     pub details: Vec<(String, String)>,
-    pub signatures: Vec<Signature>,
     pub sharing: Vec<Share>,
     /// Only folders have a Customize tab.
     pub customize: Option<Customize>,
@@ -144,9 +143,6 @@ pub fn gather(path: &Path) -> PropertiesData {
     data.compatibility = platform::compatibility(path);
     data.security = platform::security(path);
     data.details = platform::details(path);
-    if !data.is_dir {
-        data.signatures = platform::signatures(path);
-    }
     data.sharing = platform::sharing(path);
     if data.is_dir {
         data.customize = Some(platform::customize(path));
@@ -1105,9 +1101,19 @@ mod tests {
         assert!(!data.general.type_label.is_empty());
         assert!(!data.security.owner.is_empty());
         assert!(!data.details.is_empty());
-        assert_eq!(data.signatures.len(), 1);
         assert!(data.shortcut.is_none());
         assert!(data.customize.is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn signatures_read_for_a_file() {
+        let path = std::env::temp_dir().join(format!("dfe-sig-{}.txt", std::process::id()));
+        std::fs::write(&path, b"unsigned").expect("temp file");
+        let signatures = signatures(&path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(signatures.len(), 1);
+        assert!(!signatures[0].status.is_empty());
     }
 
     #[cfg(windows)]
@@ -1187,6 +1193,20 @@ mod platform {
 
     pub(super) fn customize(_path: &Path) -> Customize {
         Customize::default()
+    }
+}
+
+/// Authenticode status for a file. Backed by PowerShell, so it is slower than
+/// [`gather`]; the sheet asks for it only when the Signatures tab is opened.
+pub fn signatures(path: &Path) -> Vec<Signature> {
+    #[cfg(windows)]
+    {
+        platform::signatures(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Vec::new()
     }
 }
 
