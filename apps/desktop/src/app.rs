@@ -585,6 +585,9 @@ pub struct ExplorerApp {
     redo_moves: Option<Vec<(String, String)>>,
     /// Nearby Send: the service, nearby devices, offers, pairing and transfers.
     nearby: components::nearby::NearbyState,
+    /// The GitHub update check: the release on offer and its download.
+    update: components::update::UpdateState,
+    update_task: Option<Task<()>>,
 }
 
 impl ExplorerApp {
@@ -799,6 +802,8 @@ impl ExplorerApp {
             remote_ask: None,
             remote_connect: None,
             nearby: components::nearby::NearbyState::default(),
+            update: components::update::UpdateState::default(),
+            update_task: None,
         };
         app.network_task = Some(cx.spawn(async move |this, cx| {
             let hosts = cx
@@ -819,6 +824,8 @@ impl ExplorerApp {
         app.active_pane = 0;
         app.start_watcher(cx);
         app.start_nearby_if_enabled(cx);
+        // At most one quiet GitHub check a week; the timestamp lives in settings.
+        app.start_update_check(cx);
         // Alt+Space anywhere in Windows opens quick search. The listener is
         // process-wide; each window polls the flag it sets.
         static HOTKEY: std::sync::Once = std::sync::Once::new();
@@ -2983,6 +2990,9 @@ impl Render for ExplorerApp {
             })
             .when(self.nearby.has_send_picker(), |root| {
                 root.child(deferred(self.nearby_send_modal(cx)))
+            })
+            .when(self.update.available.is_some(), |root| {
+                root.child(deferred(self.update_modal(cx)))
             })
     }
 }

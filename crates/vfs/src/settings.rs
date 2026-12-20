@@ -162,6 +162,10 @@ pub struct Settings {
     pub recent_media: Vec<String>,
     /// Resume positions in seconds, keyed by the lowercased path.
     pub media_positions: BTreeMap<String, f64>,
+    /// Unix seconds of the last update check; 0 means it never ran.
+    pub update_checked_at: u64,
+    /// A release version the user chose to skip.
+    pub update_skipped: String,
 }
 
 impl Settings {

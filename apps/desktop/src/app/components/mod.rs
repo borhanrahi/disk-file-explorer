@@ -39,3 +39,4 @@ pub(crate) mod media;
 pub(crate) mod organizer;
 pub(crate) mod quick_search;
 pub(crate) mod bulk_rename;
+pub(crate) mod update;

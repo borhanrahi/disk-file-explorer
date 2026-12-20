@@ -39,6 +39,21 @@ pub fn relaunch_elevated(_args: &[&str]) -> bool {
     false
 }
 
+/// Quote command-line arguments so Windows passes each one through intact.
+#[cfg(windows)]
+fn quote_args(args: &[String]) -> String {
+    args.iter()
+        .map(|arg| {
+            if arg.contains(' ') {
+                format!("\"{arg}\"")
+            } else {
+                arg.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Run another program elevated, showing the UAC prompt, and wait for it to
 /// finish. Returns false when the user declines or the shell call fails.
 #[cfg(windows)]
@@ -51,17 +66,7 @@ pub fn run_elevated(program: &str, args: &[String]) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::HSTRING;
 
-    let parameters = args
-        .iter()
-        .map(|arg| {
-            if arg.contains(' ') {
-                format!("\"{arg}\"")
-            } else {
-                arg.clone()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    let parameters = quote_args(args);
     let verb = HSTRING::from("runas");
     let file = HSTRING::from(program);
     let parameters = HSTRING::from(parameters);
@@ -89,6 +94,29 @@ pub fn run_elevated(program: &str, args: &[String]) -> bool {
 
 #[cfg(not(windows))]
 pub fn run_elevated(_program: &str, _args: &[String]) -> bool {
+    false
+}
+
+/// Start another program elevated without waiting for it to finish. Used to
+/// hand the setup exe the job of replacing this app; the caller quits next.
+#[cfg(windows)]
+pub fn run_elevated_detached(program: &str, args: &[String]) -> bool {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::HSTRING;
+
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(program);
+    let parameters = HSTRING::from(quote_args(args));
+    // ShellExecuteW returns a value above 32 on success.
+    let result = unsafe {
+        ShellExecuteW(None, &verb, &file, &parameters, None, SW_SHOWNORMAL)
+    };
+    result.0 as usize > 32
+}
+
+#[cfg(not(windows))]
+pub fn run_elevated_detached(_program: &str, _args: &[String]) -> bool {
     false
 }
 

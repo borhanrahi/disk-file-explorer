@@ -684,6 +684,14 @@ impl ExplorerApp {
                 .into_any_element(),
         ));
 
+        page = page.child(nearby_card(
+            icons::DOWNLOAD,
+            "Updates",
+            "Checks GitHub once a week for a newer release and offers to install it. Nothing is downloaded until you say so.",
+            ui::pill_button("check-updates", "Check for updates", icons::ROTATE_CW)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates_now(cx))),
+        ));
+
         if !enabled {
             return page;
         }
