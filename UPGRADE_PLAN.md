@@ -967,7 +967,10 @@ tooltips on icon controls.
   and a resident-background option later.
 - Gate: opening a 100k-file folder feels instant; UI thread does no disk calls while navigating.
 
-### Step 14 - Copy engine v2 (`crates/vfs/src/transfer.rs` + new `fastcopy.rs`) ⏳
+### Step 14 - Copy engine v2 (`crates/vfs/src/transfer.rs` + new `fastcopy.rs`) 🚧 partially shipped
+- Done: parallel `CopyFile2` per file with progress callback, cancel, `COPY_FILE_RESTARTABLE`
+  partial targets and size verification; rename-on-same-volume moves; fast Recycle Bin
+  (`$R`/`$I`). Remaining below.
 - Disk-kind detection (NVMe/SATA SSD, HDD, USB stick, network) and `threads_for_kind` exactly as
   above; minimum across source and destination volumes; query each volume once.
 - `CopyFile2` per file (through the `windows` crate) with progress callback for byte progress,
@@ -1033,7 +1036,10 @@ tooltips on icon controls.
 - Disk usage: struct-of-arrays tree, backwards-pass totals, logical + on-disk sizes, squarified
   recursive treemap, MFT path when elevated, duplicate tab.
 
-### Step 21 - Shell integration ⏳
+### Step 21 - Shell integration 🚧 partially shipped
+- Done: in-app context menu with Send to from the SendTo folder, drop-in from Explorer
+  (`ExternalPaths`), opt-in HKCU Explorer menu entries, tabbed Properties sheet. Remaining
+  below.
 - Native `IContextMenu` on an STA thread, shown through a lazy "Show more options" submenu so the
   app's own menu opens instantly; Send to on its own thread.
 - Drag out with `CF_HDROP`/`IDataObject` and drag image; drop targets on tabs, sidebar pins and
@@ -1149,7 +1155,11 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 - Still open: password-protected ZIP/7z/RAR, drop-to-add, a creation-options dialog, and
   byte progress/cancel for archive jobs.
 
-### Step 28 - Properties window and Windows property columns ⏳ (High)
+### Step 28 - Properties window and Windows property columns 🚧 partially shipped (High)
+- Done: `components/properties.rs` with all nine tabs backed by `crates/vfs/src/properties.rs`
+  (lazy signatures and hashes, share permissions, compatibility flags, ACLs, folder
+  customization), plus a column chooser for modified/created/accessed/type/size/extension/path
+  with sort and grouping. Remaining: shell property system columns and persisted widths.
 - `components/properties.rs` window with tabs like the reference: General (name, type,
   opens-with, location, size, size on disk, contents, times, attributes incl. archive/indexing/
   compression/encryption, Unblock, drive file system/usage), Shortcut (.lnk target/args/icon),
@@ -1202,7 +1212,9 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 - Built-in speed-test page: 100k-folder open, copy throughput, search latency measured in-app.
 - Gate: unknown theme keys ignored; capture never triggers old action; shortcuts rebind live.
 
-### Step 33 - Background resident mode, tray, fast start, update check ⏳ (High)
+### Step 33 - Background resident mode, tray, fast start, update check 🚧 partially shipped (High)
+- Done: opt-in weekly GitHub update check with in-app download and install handoff
+  (`crates/vfs/src/update.rs`, `components/update.rs`). Remaining below.
 - Keep running in background after the last window closes (tray icon, Quit from tray),
   start-with-Windows minimized, settings toggle default on like the reference; quick search and
   hotkey work with no window open.

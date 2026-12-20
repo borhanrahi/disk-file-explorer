@@ -2,20 +2,14 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-19 - `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
--p dfe-vfs` (39 + 193 passing, 1 ignored), `cargo build -p disk-file-explorer`, and launch smoke
-tests on Windows: `--play` opened a test MP4 in the Media Engine and played real video with
-the duration, waveform, playlist, wheel seek (-5 s / +5 s checked), click pause/resume,
-picture-in-picture floating frame and sidecar subtitles all working; default launch lands on
-the Dashboard with one tab; the Organizer opened
-from the palette previews 68 files (67 ready, 1 refused) with the rule editor and Undo; the
-Convert panel lists picture and document targets for a selection; `--convert --to bmp`
-wrote `photo.bmp` then `photo (1).bmp` without overwriting and rejected an impossible
-target; quick search opened from the global Alt+Space hotkey and from `Ctrl+Shift+F`,
-answered `2+2*3` with 8, matched the installed calculator app and, after the 3.4M-name
-index build, returned file/folder hits for `report`; the saved index reloaded on the next
-launch. Earlier passes cover two tabs with Disk Analyzer, dual-pane screenshots at
-1040x720 and 900x640 and a hover-tooltip check.
+Last verified: 2026-12-20 - GNU toolchain: `cargo test -p dfe-core -p dfe-vfs` (dfe-vfs: 201
+passing, 2 ignored; the ignored live GitHub API test was run separately with `--ignored` and
+passed), `cargo build -p disk-file-explorer` and launch smoke tests on Windows (window opens
+and closes clean).
+Earlier passes (2026-12-19): `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
+-p dfe-vfs` (39 + 193 passing), and the Windows feature checks - Media Engine `--play`,
+quick search (Alt+Space and `Ctrl+Shift+F`), Disk Analyzer tabs, Organizer preview/undo,
+Convert targets, saved-session restore and dual-pane layouts.
 
 ## Shipping
 
@@ -34,6 +28,9 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Instant search | `components/address_bar.rs`, `filter` in `app.rs` |
 | Command palette | `components/palette.rs`, `components/palette_items.rs` |
 | Details inspector (overlay) | `components/details.rs` |
+| Tabbed Properties sheet (General…Hashes, share permissions, Alt+Enter) | `components/properties.rs`, `crates/vfs/src/properties.rs` |
+| Configurable Details columns, sort and grouping | `state.rs` (`Column`, `SortKey`, `GroupBy`), `components/file_list.rs`, `components/view_menu.rs`, `components/sort_menu.rs` |
+| Weekly GitHub update check + in-app installer handoff | `crates/vfs/src/update.rs`, `components/update.rs` |
 | Drives with live capacity | `crates/vfs/src/drives.rs`, `components/sidebar.rs` |
 | Rename | `app.rs` (`name_edit`), context menu, palette, `F2` |
 | New folder / new text file | `app.rs` (`new_folder`, `new_file`), context menu, sidebar, palette |
@@ -221,9 +218,22 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Undo/redo - `dfe_vfs::organize::apply_moves`, `undo_last` and `net_pairs` keep one batch
   journal that follows hops to the net mapping, so swaps undo correctly. `Ctrl+Z` undoes
   the last batch and `Ctrl+Y` redoes it; the Organizer shares the same journal.
-- Still planned for this row: the disk-aware `CopyFile2` engine with resume/verify, the
-  fast Recycle Bin, folder sizes on demand, the full Explorer context menu with Send to,
-  drag and drop with Explorer/desktop/browsers, and set-as-default file manager.
+- Copy engine - `crates/vfs/src/transfer.rs` copies in parallel through `CopyFile2` with
+  `COPY_FILE_RESTARTABLE` (an interrupted file keeps its partial target, so the next attempt
+  resumes) and verifies every finished file by size. Per-disk thread tuning, a synced job
+  journal, the conflict list UI and full-content verify remain.
+- Recycle Bin - `crates/vfs/src/recycle.rs` reads each drive's `$Recycle.Bin` `$R`/`$I`
+  records directly (no shell round-trip), restores to the original path and purges.
+- Folder sizes on demand - Details inspector and Properties > General offer Calculate for a
+  folder; the walk runs on a background thread and the result is cached per path.
+- Send to and drop in - the right-click menu lists the user's SendTo entries (folders get a
+  copy, programs launch with the selection), and files dropped from Explorer, the desktop or
+  a browser are copied into the open folder (`ExternalPaths`).
+- Explorer menu - Settings toggles HKCU context-menu entries ("Open in Disk File Explorer"
+  for folders, drives and folder backgrounds, `crates/vfs/src/shell.rs`). Windows has no
+  supported way to make a third-party app the default file manager.
+- Still planned for this row: native Explorer `IContextMenu`, dragging out to other apps,
+  `IFileOperation`, and the conflict/journal UI around copies.
 
 ### Organizer and Convert
 
@@ -444,18 +454,20 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 ### File-manager reference gaps (sections 11, 12, 14)
 - **Fast listing pipeline** - the Win32 `FindFirstFileExW` listing and streamed batches
   with cancel-on-navigate ship; read-ahead handover of the next folder remains - Step 13.
-- **Copy engine v2** - `CopyFile2` parallel with `threads_for_kind` (NVMe 4-16, SATA SSD 4-8,
-  network 2, HDD/USB 1), largest first, per-folder write locks, rename-on-same-volume moves,
-  temp-and-swap replace, conflict list UI, synced job journal + resume, Quick/Full verify, shell
-  fallback, fast Recycle Bin (`$R`/`$I`), parallel permanent delete - Step 14.
+- **Copy engine v2** - shipped: parallel `CopyFile2` per file with byte progress and cancel,
+  rename-on-same-volume moves, and size verification of every copied file (restartable
+  partials). Remaining: `threads_for_kind` disk tuning, largest-first ordering, per-folder
+  write locks, temp-and-swap replace, conflict list UI, synced job journal + resume,
+  Quick/Full verify, shell fallback, parallel permanent delete - Step 14.
 - **Undo/redo depth** - batches through the organizer journal undo and redo (`Ctrl+Z` /
   `Ctrl+Y`); the inverse of copy, move, Recycle Bin delete and single renames is not
   journaled yet - Step 15.
 - **Bulk rename tokens** - in-place F2 multi-selection live mirroring, number/date/created/
   modified tokens, swap-safe plan + undo - Step 30 (the pattern dialog ships).
 - **Views polish** - multi-column sort (Shift+click), automatic column widths, justified Photos
-  rows with month headers, grouping by tag/property, property columns, full off-UI-thread
-  preview reads - Steps 17, 28.
+  rows with month headers, grouping by tag/property, full off-UI-thread
+  preview reads - Steps 17, 28. Property columns, a column chooser and grouping by
+  created/accessed/extension ship.
 - **Tabs and panes polish** - drag reorder/cross-window snap bands, per-tab split panes,
   copy/move to the other pane shortcut, deep folder compare background job - Step 18.
 - **Remote polish** - sorting/grouping by tag and Windows `desktop.ini` tags, OpenSSH agent keys
@@ -463,18 +475,21 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 - **Folder sizes on demand and disk usage refresh** - round-robin below-normal-priority workers,
   persisted provisional cache, struct-of-arrays tree, backwards-pass totals, logical + on-disk
   sizes, recursive squarified treemap, MFT path when elevated, duplicate tab - Step 20.
-- **Shell integration and default file manager** - native `IContextMenu` on an STA thread behind
-  a lazy "Show more options" submenu, Send to on its own thread, `CF_HDROP` drag out/in with drag
-  image, drop targets, `IDropTarget`, `IFileOperation`, properties dialog, set as default file
-  manager (`Win+E`, This PC, `/select,`, `shell:`), restore on uninstall - Steps 21, 35.
+- **Shell integration and default file manager** - shipped: in-app right-click menu, Send to
+  from the user's SendTo folder, drop from Explorer/desktop/browsers into the window, opt-in
+  HKCU Explorer menu entries, and the tabbed Properties sheet. Remaining: native
+  `IContextMenu` on an STA thread behind a lazy "Show more options" submenu, `CF_HDROP` drag
+  out with drag image, `IDropTarget`, `IFileOperation`, default-manager handover (`Win+E`,
+  This PC, `/select,`, `shell:`) with restore on uninstall - Steps 21, 35.
 - **Media engine and extended preview viewers (remaining)** - DirectLook-style helper process for
   heavy previews/media; info card, text/image zoom and compare viewers; LRU + on-disk thumbnail
   cache with cancelled loads on navigation; optional lyrics - Step 26.
 - **Archive editing and creation (remaining)** - password-protected ZIP/7z/RAR, drop-to-add onto an
   archive, creation-options dialog, byte progress/cancel for archive jobs - Step 27.
-- **Properties window and Windows property columns** - tabbed Properties sheet
-  (General/Shortcut/Compatibility/Security/Details/Digital signatures/Sharing/Customize/Hashes)
-  and header "More columns" chooser with sort/group by property - Step 28.
+- **Properties window and Windows property columns** - shipped: the tabbed Properties sheet
+  (General/Shortcut/Compatibility/Security/Details/Digital signatures/Sharing/Customize/
+  Hashes, lazy signatures and hashes) and the header column chooser with sort/group. Remaining:
+  header "More columns" backed by the shell property system - Step 28.
 - **Hash panel, diff, log viewer, Git column** - MD5/SHA-1/SHA-256/BLAKE3 hashing with
   progress/cancel, text/hex diff, log tail/follow view, Git status column and Pull/Push/Sync/
   Fetch/branch switch - Step 29.
@@ -488,7 +503,8 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   HyperGlass backdrop - Step 32.
 - **Background resident mode and fast start** - keep running after the last window closes
   (tray), start with Windows minimized, launch read-ahead/handover, CPU first frame while the
-  GPU device creates, opt-in update check and "What's new" splash - Step 33.
+  GPU device creates. The opt-in update check ships (weekly GitHub check with an in-app
+  install prompt); the "What's new" splash remains - Step 33.
 - **Localization (i18n)** - locale catalog, system language detection, plural/RTL handling
   (49 languages in the reference) - Step 34.
 - **Optional ecosystem / shell experiments** - window switcher, screen snip + OCR, Dock/Start/
