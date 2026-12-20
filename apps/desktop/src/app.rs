@@ -838,9 +838,14 @@ impl ExplorerApp {
                 this.update(cx, |this, cx| this.open_quick_search(cx)).ok();
             }
         }));
-        app._activation = Some(cx.observe_window_activation(window, |this, window, _| {
+        app._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.activated_at = Instant::now();
+                // Coming back from a UAC prompt or a system dialog: the
+                // Properties sheet may be showing stale shares or flags.
+                if this.properties.is_some() {
+                    this.reload_properties(cx);
+                }
             }
         }));
         // Relaunched with elevation: land back on the page that asked for it.

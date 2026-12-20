@@ -290,7 +290,7 @@ impl ExplorerApp {
     }
 
     /// Re-gather the sheet after a setting changed on disk or in the registry.
-    fn reload_properties(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reload_properties(&mut self, cx: &mut Context<Self>) {
         let Some(state) = self.properties.as_mut() else {
             return;
         };
@@ -715,40 +715,101 @@ impl ExplorerApp {
             page = page.child(ui::section_label("SHARED AS"));
         }
         for share in &shares {
-            let name = share.name.clone();
+            let name_stop = share.name.clone();
+            let name_read = share.name.clone();
+            let name_write = share.name.clone();
+            let mut card = div()
+                .rounded(px(theme::RADIUS_SM))
+                .border_1()
+                .border_color(rgba(theme::BORDER))
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_UI))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::TEXT))
+                                .child(format!("\\\\{}\\{}", "this computer", share.name)),
+                        )
+                        .child(ui::badge(format!("{} open", share.current_uses))),
+                )
+                .child(ui::meta_row_mono("Path", share.path.clone()))
+                .when(!share.remark.is_empty(), |card| {
+                    card.child(ui::meta_row("Comment", share.remark.clone()))
+                });
+            for permission in &share.permissions {
+                card = card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::TEXT_SOFT))
+                                .child(permission.identity.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::MUTED))
+                                .child(permission.access.clone()),
+                        ),
+                );
+            }
             page = page.child(
-                div()
-                    .rounded(px(theme::RADIUS_SM))
-                    .border_1()
-                    .border_color(rgba(theme::BORDER))
-                    .p_3()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_size(px(theme::FONT_UI))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
-                                    .child(format!("\\\\{}\\{}", "this computer", share.name)),
+                card.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            ui::pill_button(
+                                format!("share-read-{}", share.name),
+                                "Read only",
+                                icons::EYE,
                             )
-                            .child(ui::badge(format!("{} open", share.current_uses))),
-                    )
-                    .child(ui::meta_row_mono("Path", share.path.clone()))
-                    .when(!share.remark.is_empty(), |card| {
-                        card.child(ui::meta_row("Comment", share.remark.clone()))
-                    })
-                    .child(
-                        ui::pill_button(format!("stop-sharing-{name}"), "Stop sharing", icons::X)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.stop_sharing(name.clone(), cx);
-                            })),
-                    ),
+                            .on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.set_share_access(name_read.clone(), false, cx);
+                                },
+                            )),
+                        )
+                        .child(
+                            ui::pill_button(
+                                format!("share-write-{}", share.name),
+                                "Read & write",
+                                icons::PENCIL,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.set_share_access(name_write.clone(), true, cx);
+                                },
+                            )),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            ui::pill_button(
+                                format!("stop-sharing-{name_stop}"),
+                                "Stop sharing",
+                                icons::X,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.stop_sharing(name_stop.clone(), cx);
+                                },
+                            )),
+                        ),
+                ),
             );
         }
         if shares.is_empty() && data.is_dir {
@@ -761,42 +822,35 @@ impl ExplorerApp {
                 ),
             );
         }
-        if data.is_dir {
-            page = page.child(
-                div()
-                    .id("sharing-open")
-                    .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
-                    .cursor_pointer()
-                    .hover(|style| style.text_color(rgb(theme::ACCENT)))
-                    .on_click(cx.listener(move |_, _: &ClickEvent, _, _| {
-                        dfe_vfs::properties::open_sharing_properties(Path::new(&path));
-                    }))
-                    .child("Advanced sharing in Windows…"),
-            );
-        }
         page
     }
 
     /// Share the folder under its own name, readable on the network.
     fn share_folder(&mut self, path: String, cx: &mut Context<Self>) {
         let name = default_share_name(&path);
-        self.run_share_helper(path, Some(name), cx);
+        self.run_share_helper(vec!["add".to_string(), path, name], cx);
     }
 
     /// Remove one share by name.
     fn stop_sharing(&mut self, share: String, cx: &mut Context<Self>) {
-        self.run_share_helper(share, None, cx);
+        self.run_share_helper(vec!["remove".to_string(), share], cx);
+    }
+
+    /// Change one share's permission level.
+    fn set_share_access(&mut self, share: String, writable: bool, cx: &mut Context<Self>) {
+        self.run_share_helper(
+            vec![
+                "access".to_string(),
+                share,
+                if writable { "write" } else { "read" }.to_string(),
+            ],
+            cx,
+        );
     }
 
     /// Run the elevated share helper, then re-read the shares. The UAC prompt
     /// is the only thing the user sees from the helper process.
-    fn run_share_helper(
-        &mut self,
-        value: String,
-        share_name: Option<String>,
-        cx: &mut Context<Self>,
-    ) {
+    fn run_share_helper(&mut self, helper_args: Vec<String>, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let launched = cx
                 .background_spawn(async move {
@@ -804,17 +858,7 @@ impl ExplorerApp {
                         return false;
                     };
                     let mut args = vec!["--share-helper".to_string()];
-                    match share_name {
-                        Some(name) => {
-                            args.push("add".to_string());
-                            args.push(value);
-                            args.push(name);
-                        }
-                        None => {
-                            args.push("remove".to_string());
-                            args.push(value);
-                        }
-                    }
+                    args.extend(helper_args);
                     dfe_vfs::run_elevated(&exe.to_string_lossy(), &args)
                 })
                 .await;

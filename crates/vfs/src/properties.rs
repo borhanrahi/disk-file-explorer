@@ -99,6 +99,8 @@ pub struct Share {
     pub path: String,
     pub remark: String,
     pub current_uses: u32,
+    /// Share-level permissions from the share's security descriptor.
+    pub permissions: Vec<Permission>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -610,8 +612,7 @@ mod platform {
         use windows::Win32::Foundation::LocalFree;
         use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
         use windows::Win32::Security::{
-            ACL, ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION,
-            GROUP_SECURITY_INFORMATION, GetAce, GetAclInformation, OWNER_SECURITY_INFORMATION,
+            ACL, DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION,
             PSECURITY_DESCRIPTOR, PSID,
         };
         use windows::core::PCWSTR;
@@ -640,54 +641,64 @@ mod platform {
         security.owner = sid_name(owner);
         security.group = sid_name(group);
         if !dacl.is_null() {
-            let mut sizes = ACL_SIZE_INFORMATION::default();
-            let ok = unsafe {
-                GetAclInformation(
-                    dacl,
-                    &mut sizes as *mut _ as *mut core::ffi::c_void,
-                    std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
-                    AclSizeInformation,
-                )
-            };
-            if ok.is_ok() {
-                for index in 0..sizes.AceCount {
-                    let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
-                    if unsafe { GetAce(dacl, index, &mut ace) }.is_err() || ace.is_null() {
-                        continue;
-                    }
-                    let header = unsafe { &*(ace as *const windows::Win32::Security::ACE_HEADER) };
-                    let inherited =
-                        header.AceFlags & windows::Win32::Security::INHERITED_ACE.0 as u8 != 0;
-                    let mask = unsafe { *((ace as *const u8).add(4) as *const u32) };
-                    let allow = match header.AceType {
-                        0 | 0x9 | 0xb => Some(true),
-                        1 | 0xa | 0xc => Some(false),
-                        _ => None,
-                    };
-                    let Some(allow) = allow else {
-                        continue;
-                    };
-                    let identity = if matches!(header.AceType, 0 | 1) {
-                        let sid =
-                            unsafe { PSID((ace as *const u8).add(8) as *mut core::ffi::c_void) };
-                        sid_name(sid)
-                    } else {
-                        // Callback/object ACEs carry extra fields before the SID.
-                        "Object ACE".to_string()
-                    };
-                    security.entries.push(Permission {
-                        identity,
-                        access: access_summary(mask),
-                        allow,
-                        inherited,
-                    });
-                }
-            }
+            security.entries = dacl_entries(dacl);
         }
         unsafe {
             let _ = LocalFree(Some(windows::Win32::Foundation::HLOCAL(descriptor.0)));
         }
         security
+    }
+
+    /// Allow/deny entries of one DACL, as the sheet shows them.
+    fn dacl_entries(dacl: *mut windows::Win32::Security::ACL) -> Vec<Permission> {
+        use windows::Win32::Security::{
+            ACL_SIZE_INFORMATION, AclSizeInformation, GetAce, GetAclInformation, PSID,
+        };
+
+        let mut entries = Vec::new();
+        let mut sizes = ACL_SIZE_INFORMATION::default();
+        let ok = unsafe {
+            GetAclInformation(
+                dacl,
+                &mut sizes as *mut _ as *mut core::ffi::c_void,
+                std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+                AclSizeInformation,
+            )
+        };
+        if ok.is_err() {
+            return entries;
+        }
+        for index in 0..sizes.AceCount {
+            let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+            if unsafe { GetAce(dacl, index, &mut ace) }.is_err() || ace.is_null() {
+                continue;
+            }
+            let header = unsafe { &*(ace as *const windows::Win32::Security::ACE_HEADER) };
+            let inherited = header.AceFlags & windows::Win32::Security::INHERITED_ACE.0 as u8 != 0;
+            let mask = unsafe { *((ace as *const u8).add(4) as *const u32) };
+            let allow = match header.AceType {
+                0 | 0x9 | 0xb => Some(true),
+                1 | 0xa | 0xc => Some(false),
+                _ => None,
+            };
+            let Some(allow) = allow else {
+                continue;
+            };
+            let identity = if matches!(header.AceType, 0 | 1) {
+                let sid = unsafe { PSID((ace as *const u8).add(8) as *mut core::ffi::c_void) };
+                sid_name(sid)
+            } else {
+                // Callback/object ACEs carry extra fields before the SID.
+                "Object ACE".to_string()
+            };
+            entries.push(Permission {
+                identity,
+                access: access_summary(mask),
+                allow,
+                inherited,
+            });
+        }
+        entries
     }
 
     fn sid_name(sid: windows::Win32::Security::PSID) -> String {
@@ -850,11 +861,13 @@ mod platform {
                 continue;
             }
             if target == share_path || target.starts_with(&format!("{share_path}\\")) {
+                let permissions = share_permissions(&name);
                 shares.push(Share {
                     name,
                     path: pwstr_to_string(row.shi2_path),
                     remark: pwstr_to_string(row.shi2_remark),
                     current_uses: row.shi2_current_uses,
+                    permissions,
                 });
             }
         }
@@ -917,6 +930,130 @@ mod platform {
             Ok(())
         } else {
             Err(format!("Could not stop sharing (error {status})"))
+        }
+    }
+
+    /// The share-level permissions of one share.
+    fn share_permissions(name: &str) -> Vec<Permission> {
+        use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
+        use windows::Win32::Security::GetSecurityDescriptorDacl;
+        use windows::Win32::Storage::FileSystem::{NetShareGetInfo, SHARE_INFO_502};
+        use windows::core::PCWSTR;
+
+        let name_wide = wide(name);
+        let mut buffer: *mut u8 = std::ptr::null_mut();
+        let status = unsafe {
+            NetShareGetInfo(PCWSTR::null(), PCWSTR(name_wide.as_ptr()), 502, &mut buffer)
+        };
+        if status != 0 || buffer.is_null() {
+            return Vec::new();
+        }
+        let mut entries = Vec::new();
+        unsafe {
+            let info = &*(buffer as *const SHARE_INFO_502);
+            let mut present = windows::core::BOOL(0);
+            let mut defaulted = windows::core::BOOL(0);
+            let mut dacl = std::ptr::null_mut();
+            if GetSecurityDescriptorDacl(
+                info.shi502_security_descriptor,
+                &mut present,
+                &mut dacl,
+                &mut defaulted,
+            )
+            .is_ok()
+                && !dacl.is_null()
+            {
+                entries = dacl_entries(dacl);
+            }
+            let _ = NetApiBufferFree(Some(buffer as *const core::ffi::c_void));
+        }
+        entries
+    }
+
+    /// Replace a share's permissions with one ACE for Everyone: full control
+    /// for read & write, read & execute otherwise. Needs administrator rights.
+    pub(super) fn set_share_access(name: &str, writable: bool) -> Result<(), String> {
+        use windows::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
+        use windows::Win32::Security::{
+            ACL, ACL_REVISION, AddAccessAllowedAce, CreateWellKnownSid, InitializeAcl,
+            InitializeSecurityDescriptor, PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR,
+            SetSecurityDescriptorDacl, WinWorldSid,
+        };
+        use windows::Win32::Storage::FileSystem::{
+            NetShareGetInfo, NetShareSetInfo, SHARE_INFO_502,
+        };
+        use windows::core::PCWSTR;
+
+        let name_wide = wide(name);
+        let mut buffer: *mut u8 = std::ptr::null_mut();
+        let status = unsafe {
+            NetShareGetInfo(PCWSTR::null(), PCWSTR(name_wide.as_ptr()), 502, &mut buffer)
+        };
+        if status != 0 || buffer.is_null() {
+            return Err(format!("Could not read the share (error {status})"));
+        }
+        let mut descriptor = SECURITY_DESCRIPTOR::default();
+        let mut acl = [0u8; 256];
+        let mut sid = [0u8; 64];
+        let mask = if writable { 0x1f01ff } else { 0x1200a9 };
+        let built = unsafe {
+            let acl_ptr = acl.as_mut_ptr() as *mut ACL;
+            let mut sid_size = sid.len() as u32;
+            // Revision 1 is SECURITY_DESCRIPTOR_REVISION.
+            InitializeSecurityDescriptor(
+                PSECURITY_DESCRIPTOR(&mut descriptor as *mut _ as *mut core::ffi::c_void),
+                1,
+            )
+            .is_ok()
+                && InitializeAcl(acl_ptr, acl.len() as u32, ACL_REVISION).is_ok()
+                && CreateWellKnownSid(
+                    WinWorldSid,
+                    None,
+                    Some(PSID(sid.as_mut_ptr() as *mut core::ffi::c_void)),
+                    &mut sid_size,
+                )
+                .is_ok()
+                && AddAccessAllowedAce(
+                    acl_ptr,
+                    ACL_REVISION,
+                    mask,
+                    PSID(sid.as_mut_ptr() as *mut core::ffi::c_void),
+                )
+                .is_ok()
+                && SetSecurityDescriptorDacl(
+                    PSECURITY_DESCRIPTOR(&mut descriptor as *mut _ as *mut core::ffi::c_void),
+                    true,
+                    Some(acl_ptr),
+                    false,
+                )
+                .is_ok()
+        };
+        if !built {
+            unsafe {
+                let _ = NetApiBufferFree(Some(buffer as *const core::ffi::c_void));
+            }
+            return Err("Could not build the share permissions".to_string());
+        }
+        let result = unsafe {
+            let mut info = *(buffer as *const SHARE_INFO_502);
+            info.shi502_security_descriptor =
+                PSECURITY_DESCRIPTOR(&mut descriptor as *mut _ as *mut core::ffi::c_void);
+            let status = NetShareSetInfo(
+                PCWSTR::null(),
+                PCWSTR(name_wide.as_ptr()),
+                502,
+                &info as *const _ as *const u8,
+                None,
+            );
+            let _ = NetApiBufferFree(Some(buffer as *const core::ffi::c_void));
+            status
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(format!(
+                "Could not change the share permissions (error {result})"
+            ))
         }
     }
 
@@ -1303,6 +1440,20 @@ pub fn remove_share(name: &str) -> Result<(), String> {
     #[cfg(not(windows))]
     {
         let _ = name;
+        Err("Network sharing is Windows-only".to_string())
+    }
+}
+
+/// Grant read-only (`writable = false`) or read & write access to a share.
+/// Needs administrator rights.
+pub fn set_share_access(name: &str, writable: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        platform::set_share_access(name, writable)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (name, writable);
         Err("Network sharing is Windows-only".to_string())
     }
 }

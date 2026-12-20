@@ -59,6 +59,12 @@ fn share_helper() -> Option<i32> {
             Some(name) => dfe_vfs::properties::remove_share(name),
             None => return Some(2),
         },
+        Some("access") => match (args.get(index + 2), args.get(index + 3)) {
+            (Some(name), Some(level)) => {
+                dfe_vfs::properties::set_share_access(name, level == "write")
+            }
+            _ => return Some(2),
+        },
         _ => return Some(2),
     };
     Some(if result.is_ok() { 0 } else { 1 })
