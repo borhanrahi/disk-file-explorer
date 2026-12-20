@@ -839,6 +839,8 @@ impl ExplorerApp {
         app.start_nearby_if_enabled(cx);
         // At most one quiet GitHub check a week; the timestamp lives in settings.
         app.start_update_check(cx);
+        // Low disk warning: first look after a minute, then every five.
+        components::low_disk::start_low_disk_watch();
         // Alt+Space anywhere in Windows opens quick search. The listener is
         // process-wide; each window polls the flag it sets.
         static HOTKEY: std::sync::Once = std::sync::Once::new();

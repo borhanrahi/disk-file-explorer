@@ -634,7 +634,7 @@ impl ExplorerApp {
                         div()
                             .text_size(px(theme::FONT_META))
                             .text_color(rgb(theme::MUTED))
-                            .child("Nearby Send - send files and folders to the same app on other computers in your network"),
+                            .child("Nearby Send, previews, updates, the Explorer menu and the low disk warning"),
                     ),
             )
             .child(
@@ -717,6 +717,8 @@ impl ExplorerApp {
                 cx.notify();
             })),
         ));
+
+        page = page.child(self.low_disk_card(cx));
 
         if !enabled {
             return page;
@@ -1509,7 +1511,7 @@ impl ExplorerApp {
     }
 }
 
-fn nearby_card(
+pub(crate) fn nearby_card(
     icon: &'static [u8],
     title: &str,
     description: &str,

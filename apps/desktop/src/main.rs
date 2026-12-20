@@ -7,6 +7,7 @@ mod app;
 mod icons;
 mod state;
 mod theme;
+mod tray;
 mod ui;
 
 use std::borrow::Cow;

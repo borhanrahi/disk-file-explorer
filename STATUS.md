@@ -32,6 +32,7 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Configurable Details columns, sort and grouping | `state.rs` (`Column`, `SortKey`, `GroupBy`), `components/file_list.rs`, `components/view_menu.rs`, `components/sort_menu.rs` |
 | Weekly GitHub update check + in-app installer handoff | `crates/vfs/src/update.rs`, `components/update.rs` |
 | Drives with live capacity | `crates/vfs/src/drives.rs`, `components/sidebar.rs` |
+| Low disk warning | `crates/vfs/src/low_disk.rs` (fixed drives, 0/5/10/15% setting default 10, <8 GB skipped, ≥100 GB free never low, tray notification at most once per drive per local day in `lowDiskNotified.json`), `components/low_disk.rs` (Settings card, Dashboard notice, 60 s then 5 min check), `apps/desktop/src/tray.rs` (tray balloon, click focuses window) |
 | Rename | `app.rs` (`name_edit`), context menu, palette, `F2` |
 | New folder / new text file | `app.rs` (`new_folder`, `new_file`), context menu, sidebar, palette |
 | Multi-select (Ctrl / Shift click) + `Ctrl A` | `app.rs` (`select_click`, `select_all`), `components/keys.rs` |

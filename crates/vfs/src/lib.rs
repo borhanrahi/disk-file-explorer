@@ -24,6 +24,7 @@ pub mod install_monitor;
 pub mod install_trace_file;
 pub mod leftovers;
 pub mod local;
+pub mod low_disk;
 pub mod locations;
 pub mod nameindex;
 pub mod organize;
@@ -75,6 +76,9 @@ pub use games::game_apps;
 pub use holders::file_holders;
 pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};
 pub use drives::list_drives;
+pub use low_disk::{
+    LowDrive, find_low_drives, low_disk_message, low_drives_from_cached, normalize_low_disk_percent,
+};
 pub use leftovers::{delete_registry_key, scan_leftovers};
 pub use archive::{
     ArchiveChange, ArchiveEntryInfo, ArchiveFormat, ArchiveVfs, can_create_rar, create_archive,
