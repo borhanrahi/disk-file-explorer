@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::low_disk::{DEFAULT_LOW_DISK_PERCENT, normalize_low_disk_percent};
+
 /// How one folder was laid out last time. Strings keep the file readable and
 /// let the UI add a view without breaking an older file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -131,7 +133,23 @@ impl PlayerSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+fn default_low_disk_percent() -> u8 {
+    DEFAULT_LOW_DISK_PERCENT
+}
+
+fn deserialize_low_disk_percent<'de, D>(deserializer: D) -> Result<u8, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer).unwrap_or(serde_json::Value::Null);
+    let parsed = value
+        .as_u64()
+        .and_then(|number| u8::try_from(number).ok())
+        .unwrap_or(DEFAULT_LOW_DISK_PERCENT);
+    Ok(normalize_low_disk_percent(parsed))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub layouts: BTreeMap<String, FolderLayout>,
@@ -168,9 +186,52 @@ pub struct Settings {
     pub update_checked_at: u64,
     /// A release version the user chose to skip.
     pub update_skipped: String,
+    /// Low disk warning threshold: 0 (off) or 5, 10, 15 percent.
+    #[serde(
+        default = "default_low_disk_percent",
+        deserialize_with = "deserialize_low_disk_percent"
+    )]
+    pub low_disk_warning: u8,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            layouts: BTreeMap::new(),
+            tags: BTreeMap::new(),
+            shelf: Vec::new(),
+            sessions: BTreeMap::new(),
+            session: None,
+            remotes: Vec::new(),
+            nearby_enabled: false,
+            nearby_auto_accept: false,
+            nearby_name: String::new(),
+            organizer_rules: Vec::new(),
+            search_recents: Vec::new(),
+            search_picks: BTreeMap::new(),
+            player: PlayerSettings::default(),
+            open_with: BTreeMap::new(),
+            preview_bottom: false,
+            recent_media: Vec::new(),
+            media_positions: BTreeMap::new(),
+            update_checked_at: 0,
+            update_skipped: String::new(),
+            low_disk_warning: DEFAULT_LOW_DISK_PERCENT,
+        }
+    }
 }
 
 impl Settings {
+    /// The effective low-disk warning share, normalized to 0, 5, 10 or 15.
+    pub fn low_disk_percent(&self) -> u8 {
+        normalize_low_disk_percent(self.low_disk_warning)
+    }
+
+    /// Set the low-disk warning share; anything not offered becomes the default.
+    pub fn set_low_disk_warning(&mut self, value: u8) {
+        self.low_disk_warning = normalize_low_disk_percent(value);
+    }
+
     /// A folder's saved layout, when it has one.
     pub fn layout_for(&self, path: &str) -> Option<&FolderLayout> {
         self.layouts.get(&layout_key(path))
@@ -365,7 +426,9 @@ pub fn save_to(path: &Path, settings: &Settings) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let text = serde_json::to_string_pretty(settings)
+    let mut normalized = settings.clone();
+    normalized.low_disk_warning = normalize_low_disk_percent(normalized.low_disk_warning);
+    let text = serde_json::to_string_pretty(&normalized)
         .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, text)?;
@@ -513,5 +576,44 @@ mod tests {
         let path = temp_file("missing");
         std::fs::remove_file(&path).ok();
         assert_eq!(load_from(&path), Settings::default());
+    }
+
+    #[test]
+    fn low_disk_warning_defaults_to_ten_and_keeps_offered_choices() {
+        let path = temp_file("lowdisk");
+        assert_eq!(Settings::default().low_disk_warning, 10);
+        for value in [0, 5, 10, 15] {
+            let mut settings = Settings::default();
+            settings.set_low_disk_warning(value);
+            save_to(&path, &settings).unwrap();
+            assert_eq!(load_from(&path).low_disk_warning, value);
+        }
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn invalid_low_disk_values_become_the_default_never_off() {
+        let path = temp_file("lowdisk-invalid");
+        for raw in ["7", "100", "\"10\"", "\"off\"", "null", "-3", "true"] {
+            std::fs::write(&path, format!(r#"{{"lowDiskWarning":{raw},"theme":"dark"}}"#)).unwrap();
+            let loaded = load_from(&path);
+            assert_eq!(loaded.low_disk_warning, 10, "raw value {raw}");
+        }
+        // A settings file from before the warning existed gets the default.
+        std::fs::write(&path, r#"{"previewBottom":true}"#).unwrap();
+        let loaded = load_from(&path);
+        assert_eq!(loaded.low_disk_warning, 10);
+        assert!(loaded.preview_bottom);
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
+    fn invalid_low_disk_value_is_saved_as_the_default() {
+        let path = temp_file("lowdisk-save");
+        let mut settings = Settings::default();
+        settings.low_disk_warning = 7;
+        save_to(&path, &settings).unwrap();
+        assert_eq!(load_from(&path).low_disk_warning, 10);
+        std::fs::remove_file(path).ok();
     }
 }

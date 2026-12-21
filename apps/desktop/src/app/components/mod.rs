@@ -34,6 +34,7 @@ mod shelf;
 mod tags;
 pub(crate) mod remote;
 pub(crate) mod nearby;
+pub(crate) mod low_disk;
 pub(crate) mod convert;
 pub(crate) mod media;
 pub(crate) mod organizer;

@@ -79,6 +79,7 @@ impl ExplorerApp {
                             )),
                     ),
             )
+            .when_some(self.low_disk_banner(), |page, banner| page.child(banner))
             .child(self.drive_cards(cx))
             .child(
                 div()

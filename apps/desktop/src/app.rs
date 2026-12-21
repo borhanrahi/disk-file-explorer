@@ -875,6 +875,8 @@ impl ExplorerApp {
         app.start_update_check(cx);
         // A copy interrupted by a crash or power loss offers to continue.
         app.resume_copy = dfe_vfs::transfer::CopyJournal::pending();
+        // Low disk warning: first look after a minute, then every five.
+        components::low_disk::start_low_disk_watch();
         // Alt+Space anywhere in Windows opens quick search. The listener is
         // process-wide; each window polls the flag it sets.
         static HOTKEY: std::sync::Once = std::sync::Once::new();

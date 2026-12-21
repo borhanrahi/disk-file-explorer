@@ -143,7 +143,7 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Live tree during scan | Yes (`liveTree.js`) | ✗ |
 | Quarantine (undo removals) | Yes (`quarantine.js`, retention + size caps) | ✅ batches with Restore and Delete; junk-clean and duplicate routing + retention/size caps ✗ |
 | Duplicates | Yes (three passes, keep strategy, Quarantine) | ✅ three passes (size, 64 KB head hash, full hash up to 64 MB) + Recycle Bin delete; Quarantine-backed delete ✗ |
-| Low disk warning | Fixed drives, 5/10/15% thresholds, skip <8 GB volumes, never warn above 100 GB free, tray notification (`lowDisk.js`) | ✗ |
+| Low disk warning | Fixed drives, 5/10/15% thresholds, skip <8 GB volumes, never warn above 100 GB free, tray notification (`lowDisk.js`) | ✅ fixed drives, 0/5/10/15% setting (default 10), <8 GB skipped, ≥100 GB free never low, tray balloon at most once per drive per local day, Dashboard notice and Settings card (`low_disk.rs`, `components/low_disk.rs`, `tray.rs`) |
 | Start with Windows / tray | Start minimized to tray, tray quick clean, background low-disk watch (`startWithWindows.js`, `trayManager.js`) | ✗ |
 | Update check | Opt-in GitHub release check once a day; one-click and auto install (`updateCheck.js`) | ✗ |
 | Windows tools | Dashboard launcher for fixed list of Windows repair/settings tools, elevated repair commands (`windowsTools.js`, `routes/windowsTools.js`) | ✗ |
@@ -1217,7 +1217,9 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 
 ### Step 33 - Background resident mode, tray, fast start, update check 🚧 partially shipped (High)
 - Done: opt-in weekly GitHub update check with in-app download and install handoff
-  (`crates/vfs/src/update.rs`, `components/update.rs`). Remaining below.
+  (`crates/vfs/src/update.rs`, `components/update.rs`); low-disk warning with the Settings
+  threshold, Dashboard notice, tray balloon once per drive per local day (`crates/vfs/src/low_disk.rs`,
+  `components/low_disk.rs`, `apps/desktop/src/tray.rs`). Remaining below.
 - Keep running in background after the last window closes (tray icon, Quit from tray),
   start-with-Windows minimized, settings toggle default on like the reference; quick search and
   hotkey work with no window open.
