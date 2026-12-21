@@ -9,6 +9,15 @@
   A fast, native desktop file manager and disk toolkit - 100% Rust, GPU-rendered with GPUI-CE.
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/explorer.png" width="820" alt="Browsing a folder in RustEx" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/disk-analyzer.png" width="404" alt="Disk Analyzer on a project folder" />
+  <img src="assets/screenshots/dashboard.png" width="404" alt="The RustEx dashboard" />
+</p>
+
 ***
 
 ## What is RustEx?
