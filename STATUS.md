@@ -235,7 +235,7 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Explorer menu - Settings toggles HKCU context-menu entries ("Open in Disk File Explorer"
   for folders, drives and folder backgrounds, `crates/vfs/src/shell.rs`). Windows has no
   supported way to make a third-party app the default file manager.
-- Still planned for this row: dragging out to other apps and `IFileOperation`; Windows has no
+- Still planned for this row: `IFileOperation` and the shell undo history; Windows has no
   supported way to make a third-party app the default file manager.
 
 ### Organizer and Convert
@@ -479,11 +479,12 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   persisted provisional cache, struct-of-arrays tree, backwards-pass totals, logical + on-disk
   sizes, recursive squarified treemap, MFT path when elevated, duplicate tab - Step 20.
 - **Shell integration and default file manager** - shipped: in-app right-click menu, Send to
-  from the user's SendTo folder, drop from Explorer/desktop/browsers into the window, opt-in
-  HKCU Explorer menu entries, the tabbed Properties sheet and the native Explorer menu
-  (`Show more options…` / `Shift F10`, `IContextMenu` + `TrackPopupMenu`). Remaining: `CF_HDROP`
-  drag out with drag image, `IDropTarget`, `IFileOperation`, default-manager handover (`Win+E`,
-  This PC, `/select,`, `shell:`) with restore on uninstall - Steps 21, 35.
+  from the user's SendTo folder, drop from Explorer/desktop/browsers into the window, drag out
+  to Explorer/desktop/other apps (`SHCreateDataObject` + `DoDragDrop`), opt-in HKCU Explorer
+  menu entries, the tabbed Properties sheet and the native Explorer menu
+  (`Show more options…` / `Shift F10`, `IContextMenu` + `TrackPopupMenu`). Remaining:
+  `IFileOperation`, default-manager handover (`Win+E`, This PC, `/select,`, `shell:`) with
+  restore on uninstall - Steps 21, 35.
 - **Media engine and extended preview viewers (remaining)** - DirectLook-style helper process for
   heavy previews/media; info card, text/image zoom and compare viewers; LRU + on-disk thumbnail
   cache with cancelled loads on navigation; optional lyrics - Step 26.

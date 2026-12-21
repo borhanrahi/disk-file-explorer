@@ -1039,9 +1039,10 @@ tooltips on icon controls.
 
 ### Step 21 - Shell integration 🚧 partially shipped
 - Done: in-app context menu with Send to from the SendTo folder, drop-in from Explorer
-  (`ExternalPaths`), opt-in HKCU Explorer menu entries, tabbed Properties sheet, and the
-  native Explorer menu behind "Show more options…" / `Shift F10` (`IContextMenu`,
-  `TrackPopupMenu`, `InvokeCommand`). Remaining below.
+  (`ExternalPaths`), drag out to Explorer/desktop/other apps (`SHCreateDataObject` +
+  `DoDragDrop` with an `IDropSource`), opt-in HKCU Explorer menu entries, tabbed Properties
+  sheet, and the native Explorer menu behind "Show more options…" / `Shift F10`
+  (`IContextMenu`, `TrackPopupMenu`, `InvokeCommand`). Remaining below.
 - Native `IContextMenu` on an STA thread, shown through a lazy "Show more options" submenu so the
   app's own menu opens instantly; Send to on its own thread.
 - Drag out with `CF_HDROP`/`IDataObject` and drag image; drop targets on tabs, sidebar pins and
