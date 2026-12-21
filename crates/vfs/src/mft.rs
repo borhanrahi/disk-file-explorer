@@ -50,6 +50,11 @@ struct Record {
     allocated: u64,
     modified: u64,
     is_dir: bool,
+    /// Named `$DATA` streams beyond the main one (alternate data streams).
+    streams: u32,
+    /// The file is marked sparse or compressed.
+    sparse: bool,
+    compressed: bool,
     /// Non-zero when this record is an `$ATTRIBUTE_LIST` extension of that
     /// base record: it is not a file of its own.
     base: u64,
@@ -494,6 +499,9 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
     let mut best: Option<(u8, Record)> = None;
     let mut data_size: Option<u64> = None;
     let mut allocated = 0u64;
+    let mut streams = 0u32;
+    let mut sparse = false;
+    let mut compressed = false;
     let mut offset = attr_offset;
     while offset + 8 <= bytes.len() {
         let type_code = u32::from_le_bytes(bytes[offset..offset + 4].try_into().ok()?);
@@ -519,6 +527,10 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
                         value[0x18..0x20].try_into().ok()?,
                     ));
                     let size = u64::from_le_bytes(value[0x30..0x38].try_into().ok()?);
+                    let file_attributes =
+                        u32::from_le_bytes(value[0x38..0x3C].try_into().ok()?);
+                    sparse |= file_attributes & 0x200 != 0;
+                    compressed |= file_attributes & 0x800 != 0;
                     let name_len = usize::from(value[0x40]);
                     let namespace = value[0x41];
                     let rank = match namespace {
@@ -550,6 +562,9 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
                                     allocated: 0,
                                     modified,
                                     is_dir,
+                                    streams: 0,
+                                    sparse: false,
+                                    compressed: false,
                                     base: 0,
                                 },
                             ));
@@ -559,6 +574,13 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
             }
             0x80 | 0xa0 => {
                 let non_resident = bytes[offset + 8] == 1;
+                let attribute_flags =
+                    u16::from_le_bytes([bytes[offset + 0x0C], bytes[offset + 0x0D]]);
+                sparse |= attribute_flags & 0x8000 != 0;
+                compressed |= attribute_flags & 0x0001 != 0;
+                if type_code == 0x80 && bytes[offset + 9] > 0 {
+                    streams += 1;
+                }
                 if non_resident {
                     allocated = allocated.saturating_add(stream_allocation(
                         bytes,
@@ -604,12 +626,18 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
             allocated,
             modified: 0,
             is_dir,
+            streams: 0,
+            sparse: false,
+            compressed: false,
             base,
         });
     }
 
     best.map(|(_, mut record)| {
         record.allocated = allocated;
+        record.streams = streams;
+        record.sparse = sparse;
+        record.compressed = compressed;
         if record.is_dir {
             record.size = 0;
         } else if let Some(size) = data_size {
@@ -735,6 +763,23 @@ fn build_result(
         .collect();
     oldest.sort_by(|a, b| a.modified.cmp(&b.modified));
 
+    // Files whose data is sparse or compressed, and extra named streams.
+    let mut sparse = 0u64;
+    let mut compressed = 0u64;
+    let mut streams = 0u64;
+    for record in records.iter().flatten() {
+        if record.base != 0 || record.is_dir {
+            continue;
+        }
+        if record.sparse {
+            sparse += 1;
+        }
+        if record.compressed {
+            compressed += 1;
+        }
+        streams += u64::from(record.streams);
+    }
+
     Some(ScanResult {
         total: root.size,
         allocated: root.allocated,
@@ -759,6 +804,9 @@ fn build_result(
         oldest_files: oldest,
         journal: None,
         cached: false,
+        sparse,
+        compressed,
+        streams,
         source_mft: true,
     })
 }
@@ -1060,6 +1108,9 @@ mod tests {
             size: 0,
             allocated: 0,
             modified: 0,
+            streams: 0,
+            sparse: false,
+            compressed: false,
             base: 0,
             is_dir: true,
         });
@@ -1069,6 +1120,9 @@ mod tests {
             size: 0,
             allocated: 0,
             modified: 0,
+            streams: 0,
+            sparse: false,
+            compressed: false,
             base: 0,
             is_dir: true,
         });
@@ -1078,6 +1132,9 @@ mod tests {
             size: 100,
             allocated: 0,
             modified: 1_700_000_000,
+            streams: 0,
+            sparse: false,
+            compressed: false,
             base: 0,
             is_dir: false,
         });

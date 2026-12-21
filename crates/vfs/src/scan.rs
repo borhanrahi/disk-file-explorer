@@ -120,6 +120,11 @@ pub struct ScanResult {
     pub oldest_files: Vec<FileStat>,
     /// NTFS change journal position at scan time, when known.
     pub journal: Option<JournalMark>,
+    /// Files marked sparse or compressed, and extra named streams, when the
+    /// source measured them (the `$MFT` read does, a plain walk does not).
+    pub sparse: u64,
+    pub compressed: u64,
+    pub streams: u64,
     /// True when this result came from the stored index instead of a fresh scan.
     pub cached: bool,
 }
@@ -205,6 +210,9 @@ fn scan_tree(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
         largest_files: scanner.largest_files(),
         oldest_files: scanner.oldest_files(),
         journal: None,
+        sparse: 0,
+        compressed: 0,
+        streams: 0,
         cached: false,
     }
 }
@@ -263,6 +271,9 @@ pub(crate) fn subtree_result(root: ScanNode) -> ScanResult {
         largest_files,
         oldest_files,
         journal: None,
+        sparse: 0,
+        compressed: 0,
+        streams: 0,
         cached: true,
     }
 }

@@ -706,6 +706,27 @@ impl ExplorerApp {
                                     theme::ON_FOLDER_ROSE,
                                 ))
                             })
+                            .when(scan.sparse > 0, |row| {
+                                row.child(chip(
+                                    format!("{} sparse", scan.sparse),
+                                    theme::FOLDER_PERIWINKLE,
+                                    theme::ON_FOLDER_PERIWINKLE,
+                                ))
+                            })
+                            .when(scan.compressed > 0, |row| {
+                                row.child(chip(
+                                    format!("{} compressed", scan.compressed),
+                                    theme::FOLDER_PERIWINKLE,
+                                    theme::ON_FOLDER_PERIWINKLE,
+                                ))
+                            })
+                            .when(scan.streams > 0, |row| {
+                                row.child(chip(
+                                    format!("{} extra streams", scan.streams),
+                                    theme::FOLDER_PERIWINKLE,
+                                    theme::ON_FOLDER_PERIWINKLE,
+                                ))
+                            })
                             .when_some(diff, |row, (age, delta)| {
                                 let (background, foreground) = if delta > 0 {
                                     (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER)

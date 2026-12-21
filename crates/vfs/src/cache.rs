@@ -189,6 +189,15 @@ fn encode(result: &ScanResult) -> String {
     if let Some(journal) = result.journal {
         text.push_str(&format!("journal\t{}\t{}\n", journal.id, journal.next_usn));
     }
+    if result.sparse > 0 {
+        text.push_str(&format!("sparse\t{}\n", result.sparse));
+    }
+    if result.compressed > 0 {
+        text.push_str(&format!("compressed\t{}\n", result.compressed));
+    }
+    if result.streams > 0 {
+        text.push_str(&format!("streams\t{}\n", result.streams));
+    }
     let mut index = 0;
     encode_node(&mut text, &result.root, 0, &mut index);
     for stat in &result.extensions {
@@ -262,6 +271,9 @@ fn decode(text: &str) -> Option<ScanResult> {
     let mut scan_ms = 0u64;
     let mut journal = None;
     let mut volume_used = None;
+    let mut sparse = 0u64;
+    let mut compressed = 0u64;
+    let mut streams = 0u64;
     let mut raws: Vec<RawNode> = Vec::new();
     let mut legacy_nodes = false;
     let mut extensions = Vec::new();
@@ -285,6 +297,9 @@ fn decode(text: &str) -> Option<ScanResult> {
                 })
             }
             "volume_used" => volume_used = Some(parts.next()?.parse().ok()?),
+            "sparse" => sparse = parts.next()?.parse().ok()?,
+            "compressed" => compressed = parts.next()?.parse().ok()?,
+            "streams" => streams = parts.next()?.parse().ok()?,
             "node" => {
                 let parent = parts.next()?.parse().ok()?;
                 let size = parts.next()?.parse().ok()?;
@@ -394,6 +409,9 @@ fn decode(text: &str) -> Option<ScanResult> {
         largest_files: largest,
         oldest_files: oldest,
         journal,
+        sparse,
+        compressed,
+        streams,
         cached: false,
     })
 }
