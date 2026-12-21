@@ -54,7 +54,7 @@ Windows 10/11 x64 is the primary target; the same code builds on Linux and macOS
 | **Properties and columns** | Own tabbed Properties sheet (General, Shortcut, Compatibility, Security, Details, Digital signatures, Sharing, Customize, Hashes) and configurable Details columns with sort and grouping | ✅ shipped |
 | **Remote locations** | Network shares (hosts and shares discovered, UNC folders browsed), FTP and SFTP (browse, preview, open, new folder, rename, delete, upload, password and host-key prompts, remembered servers) | ✅ shipped |
 | **Junk Cleaner** | PC Manager-class catalog (system, apps, browsers, dev caches, usage traces), Safe/Advanced ranking, recommended selection, Recycle Bin, Deep Clean with live progress and an admin-restart flow, open-app protection | ✅ shipping |
-| **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index | 🚧 in progress |
+| **Disk analyzer** | NTFS `$MFT` scan with a parallel fallback, treemap, sunburst, largest files, junk presets, snapshot save/diff, on-disk scan index, CSV/JSON export, sparse/compressed/extra-stream reporting | ✅ shipping |
 | **Storage tools** | Drive cards, space categories, duplicate finder, large/old files, empty-folder removal, drive health (NVMe SMART), low-disk warning (threshold, Dashboard notice, tray balloon) | ✅ shipping |
 | **Deep uninstaller** | Installed-app inventory (registry both views, Store/AppX, Chocolatey, unregistered folders), search and filters, single and batch removal, force remove for broken entries, startup manager, game libraries, leftover scanner with confidence scoring, Quarantine with Restore/Delete | ✅ shipping |
 | **Quick look** | Spacebar previews for images, Markdown, text or code, PDF pages, fonts, audio/video cover art or first frame, plus type, size, time and path | ✅ shipping |
@@ -150,7 +150,7 @@ cargo test --workspace
 ## Roadmap
 
 1. **Explorer shell, Junk Cleaner, Kestrel design** - shipping.
-2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, storage tools (in progress); remaining: alternate data streams, sparse/compressed flags, exclusions honoured/reported, byte-budget folding, live progress tree, JSON export, incremental USN index, atomic SWR cache.
+2. **Disk analyzer & storage tools** - `$MFT` scan, treemap, sunburst, snapshots, excluded-folder reporting, sparse/compressed/stream counts, CSV/JSON export, atomic SWR index (shipping); remaining: browsable alternate data streams, live progress tree, incremental USN journal deltas.
 3. **Fast listing and copy engine** - batched Win32 listing, parallel `CopyFile2` with restartable/verified copies, crash-safe journal + resume, conflict prompt, fast Recycle Bin (shipping); remaining: disk-kind tuning and read-ahead.
 4. **Tabs, panes, views and preview** - drag-out windows, saved sessions, dual pane, folder compare, all five views, grouping, layouts, preview pane, colour tags, Shelf (shipping); polish: multi-column sort, auto columns, justified Photos, per-tab splits, off-UI preview loads, extended viewers.
 5. **Files and shell** - undo/redo, bulk rename, folder sizes on demand, Properties sheet and columns, Send to, drag & drop both ways, Explorer menu registration, native Explorer menu (shipping); remaining: `IFileOperation`, hash/diff/log/Git column.

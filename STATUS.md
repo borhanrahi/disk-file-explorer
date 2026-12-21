@@ -2,7 +2,7 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-20 - GNU toolchain: `cargo test -p dfe-core -p dfe-vfs` (dfe-vfs: 203
+Last verified: 2026-12-20 - GNU toolchain: `cargo test -p dfe-core -p dfe-vfs` (dfe-vfs: 217
 passing, 2 ignored; the ignored live GitHub API test was run separately with `--ignored` and
 passed), `cargo build -p rustex` and launch smoke tests on Windows (window opens
 and closes clean; the native Explorer menu opens and closes without blocking the app).
@@ -306,10 +306,14 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - `components/disk_analyzer.rs` is the full page: drive pills with free space, an
   expandable folder tree (lazy children, sortable Folder / Size / Allocated / Items /
   Files / Folders / Modified columns, in-card filter on `Ctrl F`), extension breakdown,
-  treemap, sunburst, largest files, junk presets, snapshot save/diff, CSV export, and an
-  admin offer only when a drive really cannot be read.
+  treemap, sunburst, largest files, junk presets, snapshot save/diff, CSV and JSON export,
+  sparse/compressed/extra-stream chips, and an admin offer only when a drive really cannot
+  be read.
 - `ScanNode` carries the descendant folder count and the modified time, written through
   the scan cache; old caches rebuild the folder count from their visible children.
+- Sparse and compressed files and extra named `$DATA` streams are counted during the `$MFT`
+  read (attribute flags plus the `$FILE_NAME` attributes) and written through the scan
+  cache; the header shows them as chips when non-zero. They are counted, not listed per file.
 - Opening is cache-first: the stored tree is served immediately (`read 480 ms` on `C:\`),
   then refreshed behind the view. A drive index younger than ten minutes is reused as-is;
   an older `$MFT` index also stays when the process is not elevated, because a walk is

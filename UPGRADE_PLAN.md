@@ -320,14 +320,13 @@ borrow before cloning (`&str` over `String` in helpers), explicit error types (`
 
 ### Step 7 - Disk Map completion ◐ mostly
 - ✅ Allocated sizes from runlists, `$Bitmap` used-space cross-check, extension records,
-  snapshot save/diff, in-card filter, CSV export.
-- Still open: alternate data streams and index allocation summed separately for honest totals.
-- Still open: sparse/compressed flags and reporting.
-- Still open: exclusions honored by the scanner and reported as omitted (`diskExclusions.js`,
-  `exclusionInput.js`).
-- Still open: byte-budget tree folding (`foldFiles.js`) beyond the 128-child cap.
+  snapshot save/diff, in-card filter, CSV and JSON export.
+- ✅ Sparse and compressed files and extra named streams are counted and shown as chips.
+- ✅ Excluded folders are collected (`skipped`) and shown in the page.
+- ✅ The treemap stops at a 420-cell budget on top of the 128-child cap.
+- Still open: browsable alternate data streams (they are counted, not listed per file).
 - Still open: live progress tree during long walks (`liveTree.js`).
-- Still open: JSON export; USN-journal refresh for the analyzer's stored tree (the reference's
+- Still open: USN-journal delta application for the analyzer's stored tree (the reference's
   name-index USN path is Step 23; analyzer-side delta application is not scheduled yet).
 
 ### Step 8 - Deep Clean rule engine ✅
