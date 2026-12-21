@@ -238,11 +238,11 @@ impl ExplorerApp {
                 .items_center()
                 .justify_center()
                 .gap_2()
-                .child(icons::icon(icons::HARD_DRIVE, 34., theme::ACCENT_SOFT))
+                .child(icons::icon(icons::HARD_DRIVE, 34., theme::accent_soft()))
                 .child(
                     div()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child("Scanning folder…"),
                 )
                 .child(
@@ -250,7 +250,7 @@ impl ExplorerApp {
                         .max_w(px(420.))
                         .truncate()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(path.clone()),
                 )
                 .into_any_element()
@@ -268,7 +268,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_disk_usage(cx)))
             .child(
                 div()
@@ -278,8 +278,8 @@ impl ExplorerApp {
                     .max_h(relative(0.86))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .overflow_hidden()
                     .flex()
@@ -294,7 +294,7 @@ impl ExplorerApp {
                             .gap_3()
                             .px_4()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .child(
                                 div()
                                     .size(px(30.))
@@ -302,11 +302,11 @@ impl ExplorerApp {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(rgba(theme::ACCENT_WASH))
+                                    .bg(rgba(theme::accent_wash()))
                                     .child(icons::icon(
                                         icons::HARD_DRIVE,
                                         16.,
-                                        theme::ACCENT_SOFT,
+                                        theme::accent_soft(),
                                     )),
                             )
                             .child(
@@ -320,14 +320,14 @@ impl ExplorerApp {
                                         div()
                                             .text_size(px(theme::FONT_BODY))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::TEXT))
+                                            .text_color(rgb(theme::text()))
                                             .child("Disk usage"),
                                     )
                                     .child(
                                         div()
                                             .truncate()
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .child(path),
                                     ),
                             )
@@ -356,9 +356,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(ui::kbd("esc"))
                             .child("close")
                             .child(div().flex_1())
@@ -385,14 +385,14 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
     let max = items.first().map(|item| item.size).unwrap_or(1).max(1);
 
     let palette = [
-        theme::ACCENT,
-        theme::AMBER,
-        theme::VIOLET,
-        theme::EMERALD,
-        theme::CYAN,
-        theme::PINK,
-        theme::ORANGE,
-        theme::SLATE,
+        theme::accent(),
+        theme::amber(),
+        theme::violet(),
+        theme::emerald(),
+        theme::cyan(),
+        theme::pink(),
+        theme::orange(),
+        theme::slate(),
     ];
     let total = scan.total.max(1);
     let mut segments: Vec<(&str, u64, u32)> = scan
@@ -405,7 +405,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
         .collect();
     let covered: u64 = segments.iter().map(|(_, size, _)| *size).sum();
     if covered < scan.total {
-        segments.push(("Other", scan.total - covered, theme::FAINT));
+        segments.push(("Other", scan.total - covered, theme::faint()));
     }
 
     div()
@@ -426,14 +426,14 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                         .font_family(theme::DISPLAY_FONT)
                         .text_size(px(theme::FONT_DISPLAY))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(format_bytes(scan.total)),
                 )
                 .child(
                     div()
                         .pb_1()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(format!(
                             "{} files · {} folders · {} ms",
                             scan.files,
@@ -446,7 +446,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
             body.child(
                 div()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::AMBER))
+                    .text_color(rgb(theme::amber()))
                     .child("Scan hit the entry limit; sizes below that point are partial."),
             )
         })
@@ -454,7 +454,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
             body.child(
                 div()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::ROSE))
+                    .text_color(rgb(theme::rose()))
                     .child(format!("{} items could not be read", scan.errors)),
             )
         })
@@ -470,7 +470,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                         .w_full()
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(rgba(theme::TRACK))
+                        .bg(rgba(theme::track()))
                         .flex()
                         .children(segments.iter().map(|(_, size, color)| {
                             div()
@@ -493,14 +493,14 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                                 .child(
                                     div()
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .text_color(rgb(theme::text_soft()))
                                         .child((*name).to_string()),
                                 )
                                 .child(
                                     div()
                                         .font_features(ui::tnum())
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(format_bytes(*size)),
                                 )
                         })),
@@ -524,7 +524,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                         .items_center()
                         .gap_2()
                         .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.close_disk_usage(cx);
                             if is_dir {
@@ -543,7 +543,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                         .child(icons::icon(
                             if item.is_dir { icons::FOLDER } else { icons::FILE },
                             14.,
-                            if item.is_dir { theme::AMBER } else { theme::SLATE },
+                            if item.is_dir { theme::amber() } else { theme::slate() },
                         ))
                         .child(
                             div()
@@ -556,14 +556,14 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                                     div()
                                         .truncate()
                                         .text_size(px(theme::FONT_UI))
-                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .text_color(rgb(theme::text_soft()))
                                         .child(item.name.clone()),
                                 )
                                 .child(
                                     div()
                                         .truncate()
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(item.path.clone()),
                                 ),
                         )
@@ -579,7 +579,7 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                                     div()
                                         .font_features(ui::tnum())
                                         .text_size(px(theme::FONT_META))
-                                        .text_color(rgb(theme::MUTED))
+                                        .text_color(rgb(theme::muted()))
                                         .child(format_bytes(item.size)),
                                 )
                                 .child(
@@ -587,12 +587,12 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                                         .h(px(3.))
                                         .w_full()
                                         .rounded_full()
-                                        .bg(rgba(theme::TRACK))
+                                        .bg(rgba(theme::track()))
                                         .child(
                                             div()
                                                 .h_full()
                                                 .rounded_full()
-                                                .bg(rgb(theme::ACCENT))
+                                                .bg(rgb(theme::accent()))
                                                 .w(relative(ratio)),
                                         ),
                                 ),

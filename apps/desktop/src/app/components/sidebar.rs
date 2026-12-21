@@ -124,13 +124,13 @@ impl ExplorerApp {
             .text_size(px(theme::FONT_UI))
             .font_weight(FontWeight::MEDIUM)
             .text_color(if active {
-                rgb(theme::ACCENT_SOFT)
+                rgb(theme::accent_soft())
             } else {
-                rgb(theme::MUTED)
+                rgb(theme::muted())
             })
-            .when(active, |pill| pill.bg(rgba(theme::ACCENT_WASH)))
+            .when(active, |pill| pill.bg(rgba(theme::accent_wash())))
             .when(!active, |pill| {
-                pill.hover(|style| style.bg(rgba(theme::HOVER)))
+                pill.hover(|style| style.bg(rgba(theme::hover())))
             })
             .active(|style| style.opacity(0.85))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
@@ -146,7 +146,7 @@ impl ExplorerApp {
             .child(icons::icon(
                 icon,
                 16.,
-                if active { theme::ACCENT } else { theme::SLATE },
+                if active { theme::accent() } else { theme::slate() },
             ))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(badge.filter(|_| !narrow), |pill, badge| {
@@ -154,7 +154,7 @@ impl ExplorerApp {
                     div()
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(badge),
                 )
             })
@@ -170,7 +170,7 @@ impl ExplorerApp {
             .flex()
             .flex_col()
             .rounded(px(theme::RADIUS_XL))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .py_1();
 
         let mut scroll = div()
@@ -189,7 +189,7 @@ impl ExplorerApp {
                         .h(px(34.))
                         .w_full()
                         .rounded_full()
-                        .bg(rgb(theme::ACCENT))
+                        .bg(rgb(theme::accent()))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -197,11 +197,11 @@ impl ExplorerApp {
                         .cursor_pointer()
                         .font_weight(FontWeight::MEDIUM)
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::ON_ACCENT))
+                        .text_color(rgb(theme::on_accent()))
                         .hover(|style| style.opacity(0.9))
                         .active(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
-                        .child(icons::icon(icons::PLUS, 14., theme::ON_ACCENT))
+                        .child(icons::icon(icons::PLUS, 14., theme::on_accent()))
                         .child("New folder"),
                 ),
             );
@@ -240,11 +240,11 @@ impl ExplorerApp {
                 0.
             };
             let bar_color = if percent > 0.9 {
-                theme::ROSE
+                theme::rose()
             } else if percent > 0.7 {
-                theme::AMBER
+                theme::amber()
             } else {
-                theme::ACCENT
+                theme::accent()
             };
             let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
             let free = format_bytes(drive.free_bytes);
@@ -271,9 +271,9 @@ impl ExplorerApp {
                     .flex()
                     .gap_2()
                     .cursor_pointer()
-                    .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
+                    .when(active, |item| item.bg(rgba(theme::accent_wash())))
                     .when(!active, |item| {
-                        item.hover(|style| style.bg(rgba(theme::HOVER)))
+                        item.hover(|style| style.bg(rgba(theme::hover())))
                     })
                     .active(|style| style.opacity(0.9))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -308,9 +308,9 @@ impl ExplorerApp {
                         drive_icon,
                         16.,
                         if active {
-                            theme::ACCENT_SOFT
+                            theme::accent_soft()
                         } else {
-                            theme::SLATE
+                            theme::slate()
                         },
                     ))
                     .child(
@@ -330,7 +330,7 @@ impl ExplorerApp {
                                         div()
                                             .truncate()
                                             .text_size(px(theme::FONT_UI))
-                                            .text_color(rgb(theme::TEXT_SOFT))
+                                            .text_color(rgb(theme::text_soft()))
                                             .child(label),
                                     )
                                     .child(
@@ -338,9 +338,9 @@ impl ExplorerApp {
                                             .flex_none()
                                             .px_1()
                                             .rounded(px(theme::RADIUS_XS))
-                                            .bg(rgba(theme::BORDER_SOFT))
+                                            .bg(rgba(theme::border_soft()))
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .child(drive.name.clone()),
                                     ),
                             )
@@ -349,7 +349,7 @@ impl ExplorerApp {
                                     .h(px(4.))
                                     .w_full()
                                     .rounded_full()
-                                    .bg(rgba(theme::TRACK))
+                                    .bg(rgba(theme::track()))
                                     .child(
                                         div()
                                             .h_full()
@@ -361,7 +361,7 @@ impl ExplorerApp {
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format!("{free} free of {total}")),
                             ),
                     ),
@@ -405,12 +405,12 @@ impl ExplorerApp {
                 .gap_2()
                 .cursor_pointer()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::MUTED))
-                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .text_color(rgb(theme::muted()))
+                .hover(|style| style.bg(rgba(theme::hover())))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.open_remote_connect(cx);
                 }))
-                .child(icons::icon(icons::PLUS, 14., theme::SLATE))
+                .child(icons::icon(icons::PLUS, 14., theme::slate()))
                 .child("Connect to server…"),
         );
         scroll = scroll.child(remote_panel);
@@ -467,25 +467,25 @@ fn sidebar_item(
         .font_weight(FontWeight::MEDIUM)
         .text_size(px(theme::FONT_UI))
         .text_color(if active {
-            rgb(theme::TEXT)
+            rgb(theme::text())
         } else {
-            rgb(theme::MUTED)
+            rgb(theme::muted())
         })
-        .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
+        .when(active, |item| item.bg(rgba(theme::accent_wash())))
         .when(!active, |item| {
             item.hover(|style| {
                 style
-                    .bg(rgba(theme::HOVER))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .bg(rgba(theme::hover()))
+                    .text_color(rgb(theme::text_soft()))
             })
         })
         .child(icons::icon(
             icon,
             16.,
             if active {
-                theme::ACCENT_SOFT
+                theme::accent_soft()
             } else {
-                theme::SLATE
+                theme::slate()
             },
         ))
         .child(label.to_string())

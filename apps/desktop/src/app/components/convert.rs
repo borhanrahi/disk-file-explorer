@@ -132,7 +132,7 @@ impl ExplorerApp {
                         .pt_2()
                         .text_size(px(theme::FONT_TINY))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(format.family.label().to_uppercase())
                         .into_any_element(),
                 );
@@ -154,16 +154,16 @@ impl ExplorerApp {
                     .rounded(px(theme::RADIUS_SM))
                     .border_1()
                     .border_color(rgba(theme::accent_alpha(if blocked { 0x18 } else { 0x40 })))
-                    .bg(rgba(theme::ACCENT_WASH))
+                    .bg(rgba(theme::accent_wash()))
                     .flex()
                     .items_center()
                     .gap_1()
                     .cursor_pointer()
                     .text_size(px(theme::FONT_UI))
                     .text_color(rgb(if blocked {
-                        theme::FAINT
+                        theme::faint()
                     } else {
-                        theme::ACCENT_SOFT
+                        theme::accent_soft()
                     }))
                     .when(!blocked, |chip| {
                         chip.hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
@@ -171,7 +171,7 @@ impl ExplorerApp {
                                 this.start_convert(format, cx);
                             }))
                     })
-                    .child(icons::icon(icons::ROTATE_CW, 12., theme::ACCENT_SOFT))
+                    .child(icons::icon(icons::ROTATE_CW, 12., theme::accent_soft()))
                     .child(format.label.to_string())
                     .into_any_element(),
             );
@@ -186,14 +186,14 @@ impl ExplorerApp {
             let (icon, color, text) = match (&outcome.target, &outcome.error) {
                 (Some(target), _) => (
                     icons::CHECK,
-                    theme::EMERALD,
+                    theme::emerald(),
                     Path::new(target)
                         .file_name()
                         .map(|name| name.to_string_lossy().to_string())
                         .unwrap_or_else(|| target.clone()),
                 ),
-                (None, Some(error)) => (icons::X, theme::ROSE, error.clone()),
-                (None, None) => (icons::INFO, theme::MUTED, "Nothing done".to_string()),
+                (None, Some(error)) => (icons::X, theme::rose(), error.clone()),
+                (None, None) => (icons::INFO, theme::muted(), "Nothing done".to_string()),
             };
             result_rows.push(
                 div()
@@ -208,15 +208,15 @@ impl ExplorerApp {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child(name),
                     )
-                    .child(icons::icon(icons::ARROW_RIGHT, 11., theme::FAINT))
+                    .child(icons::icon(icons::ARROW_RIGHT, 11., theme::faint()))
                     .child(
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(text),
                     )
                     .into_any_element(),
@@ -242,7 +242,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 if this.convert.as_ref().is_some_and(|state| state.running) {
                     if let Some(cancel) = this.convert.as_ref().and_then(|state| state.cancel.clone()) {
@@ -259,8 +259,8 @@ impl ExplorerApp {
                     .w(px((self.window_width - 48.).min(520.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -275,14 +275,14 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
-                            .child(icons::icon(icons::ROTATE_CW, 16., theme::ACCENT))
+                            .border_color(rgba(theme::border_soft()))
+                            .child(icons::icon(icons::ROTATE_CW, 16., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("Convert"),
                             )
                             .child(
@@ -290,7 +290,7 @@ impl ExplorerApp {
                                     .min_w_0()
                                     .truncate()
                                     .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(file_label),
                             )
                             .child(div().flex_1())
@@ -303,14 +303,14 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         if !this.convert.as_ref().is_some_and(|state| state.running) {
                                             this.convert = None;
                                         }
                                         cx.notify();
                                     }))
-                                    .child(icons::icon(icons::X, 13., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 13., theme::muted())),
                             ),
                     )
                     .child(
@@ -326,7 +326,7 @@ impl ExplorerApp {
                                 div()
                                     .text_size(px(theme::FONT_LABEL))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child("CONVERT TO"),
                             )
                             .children(target_rows)
@@ -335,7 +335,7 @@ impl ExplorerApp {
                                     div()
                                         .py_4()
                                         .text_size(px(theme::FONT_UI))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child("No common target format for this selection"),
                                 )
                             })
@@ -344,7 +344,7 @@ impl ExplorerApp {
                                     div()
                                         .pt_1()
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child("Audio and video need ffmpeg on PATH"),
                                 )
                             })
@@ -356,8 +356,8 @@ impl ExplorerApp {
                                         .items_center()
                                         .gap_2()
                                         .text_size(px(theme::FONT_META))
-                                        .text_color(rgb(theme::TEXT_SOFT))
-                                        .child(icons::icon(icons::ROTATE_CW, 12., theme::ACCENT))
+                                        .text_color(rgb(theme::text_soft()))
+                                        .child(icons::icon(icons::ROTATE_CW, 12., theme::accent()))
                                         .child("Converting…")
                                         .child(
                                             div()
@@ -366,11 +366,11 @@ impl ExplorerApp {
                                                 .px_2()
                                                 .rounded(px(theme::RADIUS_SM))
                                                 .border_1()
-                                                .border_color(rgba(theme::BORDER))
+                                                .border_color(rgba(theme::border()))
                                                 .flex()
                                                 .items_center()
                                                 .cursor_pointer()
-                                                .hover(|style| style.bg(rgba(theme::HOVER)))
+                                                .hover(|style| style.bg(rgba(theme::hover())))
                                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                                     if let Some(cancel) = this
                                                         .convert
@@ -405,9 +405,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("New numbered files, next to the originals - nothing is overwritten")
                             .child(div().flex_1())
                             .child(ui::kbd("esc"))

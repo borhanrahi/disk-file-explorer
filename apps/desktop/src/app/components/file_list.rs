@@ -30,10 +30,10 @@ impl ExplorerApp {
             .gap_2p5()
             .px(px(if self.tight_pane() { 8. } else { 16. }))
             .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
+            .border_color(rgba(theme::border_soft()))
             .text_size(px(theme::FONT_LABEL))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(theme::FAINT))
+            .text_color(rgb(theme::faint()))
             .child(div().w(px(26.)).flex_none())
             .child(self.sort_header("NAME", SortKey::Name, None, true, cx));
         for column in columns {
@@ -89,7 +89,7 @@ impl ExplorerApp {
             .when(grow, |header| header.flex_1())
             .when_some(width, |header, width| header.w(px(width)).flex_none())
             .when(key == SortKey::Size, |header| header.justify_end())
-            .hover(|style| style.text_color(rgb(theme::MUTED)))
+            .hover(|style| style.text_color(rgb(theme::muted())))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.toggle_sort(key);
                 cx.notify();
@@ -99,9 +99,9 @@ impl ExplorerApp {
                 arrow,
                 10.,
                 if active {
-                    theme::TEXT_SOFT
+                    theme::text_soft()
                 } else {
-                    theme::FAINT
+                    theme::faint()
                 },
             ))
     }
@@ -347,14 +347,14 @@ impl ExplorerApp {
                 );
             let tag = tags.get(&entry.path).cloned();
             let (folder_bg, ink) = if is_dir {
-                const PASTELS: [(u32, u32); 4] = [
-                    (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER),
-                    (theme::FOLDER_PERIWINKLE, theme::ON_FOLDER_PERIWINKLE),
-                    (theme::FOLDER_ROSE, theme::ON_FOLDER_ROSE),
-                    (theme::FOLDER_MINT, theme::ON_FOLDER_MINT),
+                let pastels = [
+                    (theme::folder_amber(), theme::on_folder_amber()),
+                    (theme::folder_periwinkle(), theme::on_folder_periwinkle()),
+                    (theme::folder_rose(), theme::on_folder_rose()),
+                    (theme::folder_mint(), theme::on_folder_mint()),
                 ];
-                let slot = entry.name.bytes().map(usize::from).sum::<usize>() % PASTELS.len();
-                PASTELS[slot]
+                let slot = entry.name.bytes().map(usize::from).sum::<usize>() % pastels.len();
+                pastels[slot]
             } else {
                 (0, color)
             };
@@ -392,7 +392,7 @@ impl ExplorerApp {
                     rgba((color << 8) | 0x10)
                 })
                 .when(is_selected && !is_dir, |tile| {
-                    tile.bg(rgba(theme::SELECTED))
+                    tile.bg(rgba(theme::selected()))
                 })
                 .when(!is_selected, |tile| {
                     tile.hover(move |style| {
@@ -499,7 +499,7 @@ impl ExplorerApp {
                                 .child(icons::icon(
                                     icons::CHEVRON_RIGHT,
                                     13.,
-                                    if is_dir { ink } else { theme::FAINT },
+                                    if is_dir { ink } else { theme::faint() },
                                 )),
                         ),
                 )
@@ -534,7 +534,7 @@ impl ExplorerApp {
                                     .text_color(if is_dir {
                                         rgb(ink)
                                     } else {
-                                        rgb(theme::TEXT)
+                                        rgb(theme::text())
                                     })
                                     .child(entry.name.clone()),
                             ),
@@ -546,7 +546,7 @@ impl ExplorerApp {
                             .text_color(if is_dir {
                                 rgb(ink)
                             } else {
-                                rgb(theme::FAINT)
+                                rgb(theme::faint())
                             })
                             .when(is_dir, |text| text.opacity(0.8))
                             .child(meta),
@@ -585,7 +585,7 @@ impl ExplorerApp {
                 .flex()
                 .flex_col()
                 .border_r_1()
-                .border_color(rgba(theme::BORDER_SOFT))
+                .border_color(rgba(theme::border_soft()))
                 .child(
                     div()
                         .h(px(30.)).px_2()
@@ -593,9 +593,9 @@ impl ExplorerApp {
                         .items_center()
                         .flex_none()
                         .border_b_1()
-                        .border_color(rgba(theme::BORDER_SOFT))
+                        .border_color(rgba(theme::border_soft()))
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .truncate()
                         .child(crate::state::title_for(&column.path)),
                 );
@@ -604,7 +604,7 @@ impl ExplorerApp {
                     div()
                         .p_3()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child("Empty"),
                 );
             }
@@ -618,7 +618,7 @@ impl ExplorerApp {
                 let menu_path = entry.path.clone();
                 let opened = entry.clone();
                 let ink = if is_dir {
-                    theme::AMBER
+                    theme::amber()
                 } else {
                     ui::entry_color(&entry)
                 };
@@ -633,9 +633,9 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
-                    .when(is_selected, |row| row.bg(rgba(theme::SELECTED)))
+                    .when(is_selected, |row| row.bg(rgba(theme::selected())))
                     .when(!is_selected, |row| {
-                        row.hover(|style| style.bg(rgba(theme::HOVER)))
+                        row.hover(|style| style.bg(rgba(theme::hover())))
                     })
                     .on_mouse_down(
                         MouseButton::Left,
@@ -686,11 +686,11 @@ impl ExplorerApp {
                             .min_w_0()
                             .truncate()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child(entry.name.clone()),
                     )
                     .when(has_child, |row| {
-                        row.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT))
+                        row.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::faint()))
                     });
                 track = track.child(item);
             }
@@ -730,13 +730,13 @@ fn group_row(label: &str, count: usize, row_index: usize) -> Stateful<Div> {
             div()
                 .text_size(px(theme::FONT_LABEL))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::ACCENT_SOFT))
+                .text_color(rgb(theme::accent_soft()))
                 .child(label.to_string()),
         )
         .child(
             div()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(count.to_string()),
         )
 }
@@ -767,12 +767,12 @@ fn file_row(
         } else {
             rgba(0x00000000)
         })
-        .when(selected, |row| row.bg(rgba(theme::SELECTED)))
+        .when(selected, |row| row.bg(rgba(theme::selected())))
         .when(!selected, |row| {
             row.hover(|style| {
                 style
-                    .bg(rgba(theme::HOVER))
-                    .border_color(rgba(theme::BORDER))
+                    .bg(rgba(theme::hover()))
+                    .border_color(rgba(theme::border()))
             })
         })
         .child(ui::entry_badge(entry, 26.))
@@ -799,9 +799,9 @@ fn file_row(
                         .text_size(px(theme::FONT_BODY))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(if entry.hidden {
-                            rgb(theme::DIM)
+                            rgb(theme::dim())
                         } else {
-                            rgb(theme::TEXT)
+                            rgb(theme::text())
                         })
                         .child(entry.name.clone()),
                 ),
@@ -816,7 +816,7 @@ fn file_row(
                 .flex_none()
                 .text_size(px(theme::FONT_META))
                 .font_features(ui::tnum())
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child(if entry.kind == EntryKind::Directory {
                     "Folder".to_string()
                 } else {
@@ -854,7 +854,7 @@ fn column_cell(entry: &EntryInfo, column: Column) -> Div {
         .truncate()
         .text_size(px(theme::FONT_META))
         .font_features(ui::tnum())
-        .text_color(rgb(theme::MUTED))
+        .text_color(rgb(theme::muted()))
         .when(column == Column::Size, |cell| cell.justify_end())
         .child(text)
 }
@@ -886,24 +886,24 @@ fn empty_state_inner(
                 .size(px(48.))
                 .rounded(px(theme::RADIUS_XL))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
-                .bg(rgba(theme::BORDER_SOFT))
+                .border_color(rgba(theme::border()))
+                .bg(rgba(theme::border_soft()))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icons::icon(icon, 22., theme::FAINT)),
+                .child(icons::icon(icon, 22., theme::faint())),
         )
         .child(
             div()
                 .font_family(theme::DISPLAY_FONT)
                 .text_size(px(theme::FONT_BODY))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child(title.to_string()),
         )
         .child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(hint.to_string()),
         )
         .when_some(action, |state, action| {

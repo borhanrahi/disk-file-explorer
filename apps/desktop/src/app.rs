@@ -661,6 +661,7 @@ impl ExplorerApp {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let settings = dfe_vfs::settings::load();
+        theme::apply(&settings.theme_mode, &settings.accent);
         let (drives, mut locations, _start, tab) = initial_state();
         let mut panes: Vec<Pane> = Vec::new();
         if let Some(path) = start {
@@ -2928,8 +2929,8 @@ impl Render for ExplorerApp {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::BG))
-            .text_color(rgb(theme::TEXT))
+            .bg(rgb(theme::bg()))
+            .text_color(rgb(theme::text()))
             .text_size(px(theme::FONT_BODY))
             .font_family(theme::UI_FONT)
             .track_focus(&self.focus)
@@ -2954,8 +2955,8 @@ impl Render for ExplorerApp {
                             .overflow_hidden()
                             .rounded(px(theme::RADIUS_XL))
                             .border_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
-                            .bg(rgb(theme::POPOVER))
+                            .border_color(rgba(theme::border_soft()))
+                            .bg(rgb(theme::popover()))
                             .child(canvas),
                     ),
             )
@@ -2976,8 +2977,8 @@ impl Render for ExplorerApp {
                                 .max_w(px(680.))
                                 .rounded_full()
                                 .border_1()
-                                .border_color(rgba(theme::BORDER))
-                                .bg(rgb(theme::POPOVER))
+                                .border_color(rgba(theme::border()))
+                                .bg(rgb(theme::popover()))
                                 .shadow_lg()
                                 .px_4()
                                 .py_2()
@@ -2985,7 +2986,7 @@ impl Render for ExplorerApp {
                                 .items_center()
                                 .gap_2()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .with_animation(
                                     ("toast", key),
                                     Animation::new(millis(4000)),
@@ -3002,7 +3003,7 @@ impl Render for ExplorerApp {
                                             .mt(px(10. * (1. - opacity)))
                                     },
                                 )
-                                .child(icons::icon(icons::INFO, 13., theme::ACCENT))
+                                .child(icons::icon(icons::INFO, 13., theme::accent()))
                                 .child(div().flex_1().min_w_0().truncate().child(notice))
                                 .child(
                                     div()
@@ -3013,14 +3014,14 @@ impl Render for ExplorerApp {
                                         .items_center()
                                         .justify_center()
                                         .cursor_pointer()
-                                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                        .hover(|style| style.bg(rgba(theme::hover_strong())))
                                         .on_click(cx.listener(
                                             |this, _: &ClickEvent, _, cx| {
                                                 this.notice = None;
                                                 cx.notify();
                                             },
                                         ))
-                                        .child(icons::icon(icons::X, 11., theme::MUTED)),
+                                        .child(icons::icon(icons::X, 11., theme::muted())),
                                 ),
                         ),
                 )
@@ -3189,7 +3190,7 @@ fn split_words(text: &str) -> Vec<String> {
 }
 
 fn menu_divider() -> Div {
-    div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT))
+    div().my_1().h(px(1.)).bg(rgba(theme::border_soft()))
 }
 
 fn group_label(label: &'static str) -> Div {
@@ -3198,7 +3199,7 @@ fn group_label(label: &'static str) -> Div {
         .pb_1()
         .text_size(px(theme::FONT_TINY))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(theme::FAINT))
+        .text_color(rgb(theme::faint()))
         .child(label)
 }
 

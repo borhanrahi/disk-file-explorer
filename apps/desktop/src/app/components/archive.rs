@@ -127,11 +127,11 @@ impl ExplorerApp {
                 .gap_2()
                 .px_3()
                 .py_1()
-                .bg(gpui::rgba(crate::theme::ACCENT_WASH))
+                .bg(gpui::rgba(crate::theme::accent_wash()))
                 .border_b_1()
-                .border_color(gpui::rgba(crate::theme::BORDER_SOFT))
+                .border_color(gpui::rgba(crate::theme::border_soft()))
                 .text_size(gpui::px(crate::theme::FONT_TINY))
-                .text_color(gpui::rgb(crate::theme::MUTED))
+                .text_color(gpui::rgb(crate::theme::muted()))
                 .child(
                     "Archive - changes are written back when you add, rename or delete items. \
                      \"Extract here\" unpacks it.",

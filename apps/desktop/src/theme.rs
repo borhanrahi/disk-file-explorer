@@ -1,91 +1,341 @@
-//! Design tokens for the Kestrel v3 light workspace.
+//! Design tokens for the RustEx workspace.
 //!
-//! Whisper-soft lavender neutrals, one periwinkle-indigo accent, and four
-//! muted pastel category colors. Everything visual goes through this module.
+//! Colours are runtime values: [`apply`] swaps the whole palette (light or
+//! dark, with a chosen accent) and every view reads through the accessors
+//! (`theme::text()`, `theme::accent()`...). Metrics, radii and type scale stay
+//! compile-time constants.
+//!
+//! The light palette is Kestrel v3: whisper-soft lavender neutrals, one
+//! periwinkle accent and four muted pastel category colours. The dark palette
+//! keeps the same identities on deep neutral surfaces with lighter tints.
 
-// ---------------------------------------------------------------------------
-// Surfaces
-// ---------------------------------------------------------------------------
+use std::sync::Mutex;
 
-/// Desktop backdrop behind every panel.
-pub const BG: u32 = 0xf1eef9;
-/// Window chrome and sidebar.
-pub const WINDOW: u32 = 0xf5f4fb;
-/// Sidebar rail.
-pub const PANEL: u32 = 0xf5f4fb;
-/// Raised controls: inputs, pills, cards.
-pub const RAISED: u32 = 0xffffff;
-/// Hover state for raised controls.
-pub const RAISED_HOVER: u32 = 0xe8e7f2;
-/// Floating surfaces: palette, menus, main canvas.
-pub const POPOVER: u32 = 0xffffff;
-/// Scrim behind overlays.
-pub const SCRIM: u32 = 0x1e1f264d;
-/// Progress tracks and other recessed fills.
-pub const TRACK: u32 = 0x1e1f2614;
+/// Every colour the UI uses, as `0xRRGGBB` or `0xRRGGBBAA`.
+#[derive(Clone, Copy)]
+pub struct Palette {
+    pub bg: u32,
+    pub window: u32,
+    pub panel: u32,
+    pub raised: u32,
+    pub raised_hover: u32,
+    pub popover: u32,
+    pub scrim: u32,
+    pub track: u32,
+    pub text: u32,
+    pub text_soft: u32,
+    pub muted: u32,
+    pub dim: u32,
+    pub faint: u32,
+    pub accent: u32,
+    pub accent_soft: u32,
+    pub on_accent: u32,
+    pub amber: u32,
+    pub rose: u32,
+    pub emerald: u32,
+    pub violet: u32,
+    pub cyan: u32,
+    pub pink: u32,
+    pub orange: u32,
+    pub slate: u32,
+    pub yellow: u32,
+    pub folder_amber: u32,
+    pub on_folder_amber: u32,
+    pub folder_periwinkle: u32,
+    pub on_folder_periwinkle: u32,
+    pub folder_rose: u32,
+    pub on_folder_rose: u32,
+    pub folder_mint: u32,
+    pub on_folder_mint: u32,
+    pub border: u32,
+    pub border_soft: u32,
+    pub border_strong: u32,
+    pub hover: u32,
+    pub hover_strong: u32,
+    pub selected: u32,
+    pub accent_wash: u32,
+}
 
-// ---------------------------------------------------------------------------
-// Text
-// ---------------------------------------------------------------------------
+impl Palette {
+    /// Recompute the values derived from the accent.
+    fn with_accent(mut self, accent: u32, accent_soft: u32, on_accent: u32) -> Palette {
+        self.accent = accent;
+        self.accent_soft = accent_soft;
+        self.on_accent = on_accent;
+        self.selected = (accent << 8) | 0x1f;
+        self.accent_wash = (accent << 8) | 0x14;
+        self
+    }
+}
 
-pub const TEXT: u32 = 0x1e1f26;
-pub const TEXT_SOFT: u32 = 0x2f3038;
-pub const MUTED: u32 = 0x505262;
-pub const DIM: u32 = 0x6b6d7a;
-pub const FAINT: u32 = 0x8b8d9b;
+/// The light Kestrel palette.
+const LIGHT: Palette = Palette {
+    bg: 0xf1eef9,
+    window: 0xf5f4fb,
+    panel: 0xf5f4fb,
+    raised: 0xffffff,
+    raised_hover: 0xe8e7f2,
+    popover: 0xffffff,
+    scrim: 0x1e1f264d,
+    track: 0x1e1f2614,
+    text: 0x1e1f26,
+    text_soft: 0x2f3038,
+    muted: 0x505262,
+    dim: 0x6b6d7a,
+    faint: 0x8b8d9b,
+    accent: 0x4251b8,
+    accent_soft: 0x3343a8,
+    on_accent: 0xffffff,
+    amber: 0xa86a00,
+    rose: 0xc0304a,
+    emerald: 0x1f8a55,
+    violet: 0x6d4fd0,
+    cyan: 0x0e7c93,
+    pink: 0xb83a78,
+    orange: 0xb85a18,
+    slate: 0x5b6478,
+    yellow: 0x8a6d00,
+    folder_amber: 0xfce7a2,
+    on_folder_amber: 0x3a2e05,
+    folder_periwinkle: 0xe1e6fc,
+    on_folder_periwinkle: 0x1b2763,
+    folder_rose: 0xfce2e6,
+    on_folder_rose: 0x4a1824,
+    folder_mint: 0xd5f4da,
+    on_folder_mint: 0x12381c,
+    border: 0x1e1f2621,
+    border_soft: 0x1e1f2614,
+    border_strong: 0x1e1f262e,
+    hover: 0x1e1f260d,
+    hover_strong: 0x1e1f2614,
+    selected: (0x4251b8 << 8) | 0x1f,
+    accent_wash: (0x4251b8 << 8) | 0x14,
+};
 
-// ---------------------------------------------------------------------------
-// Accent
-// ---------------------------------------------------------------------------
+/// The dark palette: the same lavender identity on deep neutral surfaces.
+const DARK: Palette = Palette {
+    bg: 0x111118,
+    window: 0x16161e,
+    panel: 0x16161e,
+    raised: 0x22222c,
+    raised_hover: 0x2d2d39,
+    popover: 0x1c1c25,
+    scrim: 0x08080d99,
+    track: 0xffffff14,
+    text: 0xf3f2f8,
+    text_soft: 0xdedde8,
+    muted: 0xa8a7b5,
+    dim: 0x8d8c9b,
+    faint: 0x747382,
+    accent: 0x8b98f2,
+    accent_soft: 0xacb5f8,
+    on_accent: 0x14141f,
+    amber: 0xe2ab4d,
+    rose: 0xf27d8f,
+    emerald: 0x66cc90,
+    violet: 0xac90f2,
+    cyan: 0x62c6d8,
+    pink: 0xea85b8,
+    orange: 0xe99460,
+    slate: 0x9da6b8,
+    yellow: 0xd6b84d,
+    folder_amber: 0x3a2f14,
+    on_folder_amber: 0xf1d78a,
+    folder_periwinkle: 0x252a44,
+    on_folder_periwinkle: 0xc3cdfb,
+    folder_rose: 0x3b1f26,
+    on_folder_rose: 0xf7b6c2,
+    folder_mint: 0x17301f,
+    on_folder_mint: 0xa9e6b6,
+    border: 0xffffff24,
+    border_soft: 0xffffff14,
+    border_strong: 0xffffff38,
+    hover: 0xffffff0d,
+    hover_strong: 0xffffff14,
+    selected: (0x8b98f2 << 8) | 0x2e,
+    accent_wash: (0x8b98f2 << 8) | 0x1f,
+};
 
-pub const ACCENT: u32 = 0x4251b8;
-pub const ACCENT_SOFT: u32 = 0x3343a8;
-pub const ON_ACCENT: u32 = 0xffffff;
+/// One accent choice: a name plus the three base colours each mode needs.
+#[derive(Clone, Copy)]
+pub struct Accent {
+    pub name: &'static str,
+    pub light: u32,
+    pub light_soft: u32,
+    pub dark: u32,
+    pub dark_soft: u32,
+    pub on_dark: u32,
+}
 
-/// The signal accent at a custom alpha, as `0xRRGGBBAA`.
-pub const fn accent_alpha(alpha: u8) -> u32 {
-    (ACCENT << 8) | alpha as u32
+pub const ACCENTS: [Accent; 6] = [
+    Accent {
+        name: "Periwinkle",
+        light: 0x4251b8,
+        light_soft: 0x3343a8,
+        dark: 0x8b98f2,
+        dark_soft: 0xacb5f8,
+        on_dark: 0x14141f,
+    },
+    Accent {
+        name: "Azure",
+        light: 0x1d6fd1,
+        light_soft: 0x155bb0,
+        dark: 0x6fb1ff,
+        dark_soft: 0x9cc8ff,
+        on_dark: 0x0d1522,
+    },
+    Accent {
+        name: "Violet",
+        light: 0x7a3fd1,
+        light_soft: 0x642fb0,
+        dark: 0xb28bff,
+        dark_soft: 0xc9aaff,
+        on_dark: 0x170f22,
+    },
+    Accent {
+        name: "Teal",
+        light: 0x0f7d7a,
+        light_soft: 0x0a6764,
+        dark: 0x5fd6d0,
+        dark_soft: 0x8fe6e1,
+        on_dark: 0x0b1d1c,
+    },
+    Accent {
+        name: "Rose",
+        light: 0xc0306a,
+        light_soft: 0xa02258,
+        dark: 0xf58ab5,
+        dark_soft: 0xf9b0cd,
+        on_dark: 0x221016,
+    },
+    Accent {
+        name: "Amber",
+        light: 0xa8641a,
+        light_soft: 0x8c5010,
+        dark: 0xf0b45c,
+        dark_soft: 0xf5cb8b,
+        on_dark: 0x211708,
+    },
+];
+
+/// The current mode and accent, for the settings page.
+#[derive(Clone, Copy)]
+struct Choice {
+    dark: bool,
+    accent: usize,
+}
+
+static CURRENT: Mutex<Palette> = Mutex::new(LIGHT);
+static CHOICE: Mutex<Choice> = Mutex::new(Choice {
+    dark: false,
+    accent: 0,
+});
+
+/// The active palette, copied out (it is a handful of integers).
+pub fn palette() -> Palette {
+    match CURRENT.lock() {
+        Ok(current) => *current,
+        Err(poisoned) => *poisoned.into_inner(),
+    }
+}
+
+/// Switch the whole app to a mode ("light" / "dark") and an accent name.
+pub fn apply(mode: &str, accent: &str) {
+    let dark = mode.eq_ignore_ascii_case("dark");
+    let index = ACCENTS
+        .iter()
+        .position(|item| item.name.eq_ignore_ascii_case(accent))
+        .unwrap_or(0);
+    let accent = ACCENTS[index];
+    let base = if dark { DARK } else { LIGHT };
+    let (primary, soft, on) = if dark {
+        (accent.dark, accent.dark_soft, accent.on_dark)
+    } else {
+        (accent.light, accent.light_soft, 0xffffff)
+    };
+    if let Ok(mut current) = CURRENT.lock() {
+        *current = base.with_accent(primary, soft, on);
+    }
+    if let Ok(mut choice) = CHOICE.lock() {
+        *choice = Choice { dark, accent: index };
+    }
+}
+
+/// True when the dark palette is active.
+pub fn is_dark() -> bool {
+    CHOICE.lock().map(|choice| choice.dark).unwrap_or(false)
+}
+
+/// The active accent's name.
+pub fn accent_name() -> &'static str {
+    CHOICE
+        .lock()
+        .map(|choice| ACCENTS[choice.accent].name)
+        .unwrap_or(ACCENTS[0].name)
+}
+
+/// The accent at a custom alpha, as `0xRRGGBBAA`.
+pub fn accent_alpha(alpha: u8) -> u32 {
+    (accent() << 8) | alpha as u32
 }
 
 // ---------------------------------------------------------------------------
-// Semantic file-type colors.
-// Used only as icon tints on a soft wash, never as a brand gradient.
+// Colour accessors. Views call these instead of reading a constant, so a
+// palette switch repaints everything.
 // ---------------------------------------------------------------------------
 
-pub const AMBER: u32 = 0xa86a00;
-pub const ROSE: u32 = 0xc0304a;
-pub const EMERALD: u32 = 0x1f8a55;
-pub const VIOLET: u32 = 0x6d4fd0;
-pub const CYAN: u32 = 0x0e7c93;
-pub const PINK: u32 = 0xb83a78;
-pub const ORANGE: u32 = 0xb85a18;
-pub const SLATE: u32 = 0x5b6478;
-pub const YELLOW: u32 = 0x8a6d00;
+macro_rules! colors {
+    ($($name:ident),* $(,)?) => {
+        $(
+            pub fn $name() -> u32 {
+                palette().$name
+            }
+        )*
+    };
+}
 
-// ---------------------------------------------------------------------------
-// Pastel category surfaces (folder cards, module dock)
-// ---------------------------------------------------------------------------
-
-pub const FOLDER_AMBER: u32 = 0xfce7a2;
-pub const ON_FOLDER_AMBER: u32 = 0x3a2e05;
-pub const FOLDER_PERIWINKLE: u32 = 0xe1e6fc;
-pub const ON_FOLDER_PERIWINKLE: u32 = 0x1b2763;
-pub const FOLDER_ROSE: u32 = 0xfce2e6;
-pub const ON_FOLDER_ROSE: u32 = 0x4a1824;
-pub const FOLDER_MINT: u32 = 0xd5f4da;
-pub const ON_FOLDER_MINT: u32 = 0x12381c;
-
-// ---------------------------------------------------------------------------
-// Overlays (0xRRGGBBAA)
-// ---------------------------------------------------------------------------
-
-pub const BORDER: u32 = 0x1e1f2621;
-pub const BORDER_SOFT: u32 = 0x1e1f2614;
-pub const BORDER_STRONG: u32 = 0x1e1f262e;
-pub const HOVER: u32 = 0x1e1f260d;
-pub const HOVER_STRONG: u32 = 0x1e1f2614;
-pub const SELECTED: u32 = accent_alpha(0x1f);
-pub const ACCENT_WASH: u32 = accent_alpha(0x14);
+colors!(
+    bg,
+    window,
+    panel,
+    raised,
+    raised_hover,
+    popover,
+    scrim,
+    track,
+    text,
+    text_soft,
+    muted,
+    dim,
+    faint,
+    accent,
+    accent_soft,
+    on_accent,
+    amber,
+    rose,
+    emerald,
+    violet,
+    cyan,
+    pink,
+    orange,
+    slate,
+    yellow,
+    folder_amber,
+    on_folder_amber,
+    folder_periwinkle,
+    on_folder_periwinkle,
+    folder_rose,
+    on_folder_rose,
+    folder_mint,
+    on_folder_mint,
+    border,
+    border_soft,
+    border_strong,
+    hover,
+    hover_strong,
+    selected,
+    accent_wash,
+);
 
 // ---------------------------------------------------------------------------
 // Type scale
@@ -141,3 +391,27 @@ pub const MOTION_BASE: u64 = 180;
 pub const UI_FONT: &str = "Instrument Sans";
 pub const DISPLAY_FONT: &str = "Mulish";
 pub const MONO_FONT: &str = "Source Code Pro";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accents_switch_every_derived_colour() {
+        apply("light", "Periwinkle");
+        let light = palette();
+        assert!(!is_dark());
+        assert_eq!(light.accent, 0x4251b8);
+        assert_eq!(accent_alpha(0x40), 0x4251b840);
+
+        apply("dark", "Teal");
+        let dark = palette();
+        assert!(is_dark());
+        assert_eq!(dark.accent, 0x5fd6d0);
+        assert_eq!(dark.text, DARK.text);
+        assert_eq!(accent_name(), "Teal");
+
+        // Back to the default for every other test in the process.
+        apply("light", "Periwinkle");
+    }
+}

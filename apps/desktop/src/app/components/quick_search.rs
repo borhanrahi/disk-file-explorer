@@ -405,14 +405,14 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
-                    .when(is_active, |row| row.bg(rgba(theme::SELECTED)))
+                    .when(is_active, |row| row.bg(rgba(theme::selected())))
                     .when(!is_active, |row| {
-                        row.hover(|style| style.bg(rgba(theme::HOVER)))
+                        row.hover(|style| style.bg(rgba(theme::hover())))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.quick_search_activate(index, cx);
                     }))
-                    .child(icons::icon(icon, 14., theme::ACCENT))
+                    .child(icons::icon(icon, 14., theme::accent()))
                     .child(
                         div()
                             .flex_1()
@@ -423,14 +423,14 @@ impl ExplorerApp {
                                 div()
                                     .truncate()
                                     .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(result.label.clone()),
                             )
                             .child(
                                 div()
                                     .truncate()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(result.detail.clone()),
                             ),
                     )
@@ -438,7 +438,7 @@ impl ExplorerApp {
                         div()
                             .flex_none()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(kind.label()),
                     )
                     .into_any_element(),
@@ -485,7 +485,7 @@ impl ExplorerApp {
             .justify_center()
             .items_start()
             .pt(px((self.window_height * 0.12).max(40.)))
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.close_quick_search(cx);
             }))
@@ -495,8 +495,8 @@ impl ExplorerApp {
                     .w(px((self.window_width - 48.).min(680.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -511,8 +511,8 @@ impl ExplorerApp {
                             .gap_2()
                             .px_3()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
-                            .child(icons::icon(icons::SEARCH, 16., theme::ACCENT))
+                            .border_color(rgba(theme::border_soft()))
+                            .child(icons::icon(icons::SEARCH, 16., theme::accent()))
                             .child(
                                 div()
                                     .flex_1()
@@ -521,16 +521,16 @@ impl ExplorerApp {
                                     .items_center()
                                     .gap_1()
                                     .text_size(px(theme::FONT_BODY))
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(if query.is_empty() {
                                         div()
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .child("Search everything…")
                                             .into_any_element()
                                     } else {
                                         div().truncate().child(query.clone()).into_any_element()
                                     })
-                                    .child(div().w(px(1.)).h(px(16.)).bg(rgb(theme::ACCENT))),
+                                    .child(div().w(px(1.)).h(px(16.)).bg(rgb(theme::accent()))),
                             )
                             .child(ui::kbd("alt space"))
                             .child(
@@ -542,11 +542,11 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.close_quick_search(cx);
                                     }))
-                                    .child(icons::icon(icons::X, 12., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 12., theme::muted())),
                             ),
                     )
                     .child(
@@ -564,7 +564,7 @@ impl ExplorerApp {
                                         .px_3()
                                         .py_4()
                                         .text_size(px(theme::FONT_UI))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(hint.to_string()),
                                 )
                             })
@@ -579,9 +579,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_3()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(status)
                             .child(div().flex_1())
                             .when(pages > 1, |footer| {
@@ -592,7 +592,7 @@ impl ExplorerApp {
                                             .px_1()
                                             .rounded(px(theme::RADIUS_XS))
                                             .cursor_pointer()
-                                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                                            .hover(|style| style.bg(rgba(theme::hover())))
                                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                                 this.quick_search_page(-1, cx);
                                             }))
@@ -605,7 +605,7 @@ impl ExplorerApp {
                                             .px_1()
                                             .rounded(px(theme::RADIUS_XS))
                                             .cursor_pointer()
-                                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                                            .hover(|style| style.bg(rgba(theme::hover())))
                                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                                 this.quick_search_page(1, cx);
                                             }))

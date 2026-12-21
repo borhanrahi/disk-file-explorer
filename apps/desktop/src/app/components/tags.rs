@@ -29,7 +29,7 @@ impl ExplorerApp {
                 div()
                     .w(px(58.))
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .child("Colour tag"),
             );
         for (index, colour) in ui::TAG_COLOURS.into_iter().enumerate() {
@@ -45,12 +45,12 @@ impl ExplorerApp {
                     .cursor_pointer()
                     .border_1()
                     .border_color(if selected {
-                        rgba(theme::BORDER_STRONG)
+                        rgba(theme::border_strong())
                     } else {
-                        rgba(theme::BORDER_SOFT)
+                        rgba(theme::border_soft())
                     })
                     .bg(rgb(ui::tag_color(colour)))
-                    .hover(|style| style.border_color(rgba(theme::BORDER_STRONG)))
+                    .hover(|style| style.border_color(rgba(theme::border_strong())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let paths = this.pane().selection.clone();
                         let next = if selected { None } else { Some(colour) };
@@ -65,7 +65,7 @@ impl ExplorerApp {
                         cx.notify();
                     }))
                     .when(selected, |swatch| {
-                        swatch.child(icons::icon(icons::CHECK, 10., theme::ON_ACCENT))
+                        swatch.child(icons::icon(icons::CHECK, 10., theme::on_accent()))
                     }),
             );
         }
@@ -78,7 +78,7 @@ impl ExplorerApp {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                .hover(|style| style.bg(rgba(theme::hover_strong())))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let paths = this.pane().selection.clone();
                     for path in &paths {
@@ -88,7 +88,7 @@ impl ExplorerApp {
                     this.notice = Some("Tag removed".to_string());
                     cx.notify();
                 }))
-                .child(icons::icon(icons::X, 11., theme::MUTED)),
+                .child(icons::icon(icons::X, 11., theme::muted())),
         );
         row
     }

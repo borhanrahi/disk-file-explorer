@@ -457,9 +457,9 @@ impl ExplorerApp {
             .border_color(rgba(if focused {
                 theme::accent_alpha(0x66)
             } else {
-                theme::BORDER
+                theme::border()
             }))
-            .bg(rgb(theme::RAISED))
+            .bg(rgb(theme::raised()))
             .flex()
             .items_center()
             .gap_1()
@@ -475,7 +475,7 @@ impl ExplorerApp {
         element = if text.is_empty() {
             element.child(
                 div()
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(placeholder.to_string()),
             )
         } else {
@@ -487,7 +487,7 @@ impl ExplorerApp {
                     .w(px(1.))
                     .h(px(13.))
                     .flex_none()
-                    .bg(rgb(theme::ACCENT)),
+                    .bg(rgb(theme::accent())),
             );
         }
         element
@@ -511,23 +511,23 @@ impl ExplorerApp {
             .border_color(rgba(if active {
                 theme::accent_alpha(0x66)
             } else {
-                theme::BORDER_SOFT
+                theme::border_soft()
             }))
             .bg(if active {
-                rgba(theme::ACCENT_WASH)
+                rgba(theme::accent_wash())
             } else {
-                rgb(theme::RAISED)
+                rgb(theme::raised())
             })
             .flex()
             .items_center()
             .cursor_pointer()
             .text_size(px(theme::FONT_TINY))
             .text_color(rgb(if active {
-                theme::ACCENT_SOFT
+                theme::accent_soft()
             } else {
-                theme::MUTED
+                theme::muted()
             }))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 on_click(this);
                 cx.notify();
@@ -559,8 +559,8 @@ impl ExplorerApp {
                 .p_2()
                 .rounded(px(theme::RADIUS_MD))
                 .border_1()
-                .border_color(rgba(theme::BORDER_SOFT))
-                .bg(rgb(theme::RAISED))
+                .border_color(rgba(theme::border_soft()))
+                .bg(rgb(theme::raised()))
                 .flex()
                 .flex_col()
                 .gap_1()
@@ -573,7 +573,7 @@ impl ExplorerApp {
                             div()
                                 .text_size(px(theme::FONT_TINY))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(format!("RULE {}", index + 1)),
                         )
                         .child(self.organizer_field(
@@ -772,7 +772,7 @@ impl ExplorerApp {
             card = card.child(action_row).child(
                 div()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child("Template: {name} {ext} {kind} {year} {month} {day}"),
             );
             rule_cards.push(card.into_any_element());
@@ -796,10 +796,10 @@ impl ExplorerApp {
                     })
                     .unwrap_or_else(|| "Recycle Bin".to_string());
                 let (icon, color) = match (&step.problem, step.action) {
-                    (Some(_), _) => (icons::X, theme::ROSE),
-                    (None, PlanAction::Recycle) => (icons::TRASH_2, theme::AMBER),
-                    (None, PlanAction::Rename) => (icons::PENCIL, theme::ACCENT),
-                    (None, PlanAction::Move) => (icons::ARROW_RIGHT, theme::ACCENT),
+                    (Some(_), _) => (icons::X, theme::rose()),
+                    (None, PlanAction::Recycle) => (icons::TRASH_2, theme::amber()),
+                    (None, PlanAction::Rename) => (icons::PENCIL, theme::accent()),
+                    (None, PlanAction::Move) => (icons::ARROW_RIGHT, theme::accent()),
                 };
                 preview_rows.push(
                     div()
@@ -815,19 +815,19 @@ impl ExplorerApp {
                                 .w(px(120.))
                                 .flex_none()
                                 .truncate()
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .child(name),
                         )
-                        .child(icons::icon(icons::CHEVRON_RIGHT, 10., theme::FAINT))
+                        .child(icons::icon(icons::CHEVRON_RIGHT, 10., theme::faint()))
                         .child(
                             div()
                                 .min_w_0()
                                 .flex_1()
                                 .truncate()
                                 .text_color(rgb(if step.problem.is_some() {
-                                    theme::ROSE
+                                    theme::rose()
                                 } else {
-                                    theme::MUTED
+                                    theme::muted()
                                 }))
                                 .child(match &step.problem {
                                     Some(problem) => format!("{target} - {problem}"),
@@ -850,8 +850,8 @@ impl ExplorerApp {
                         .items_center()
                         .gap_1()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
-                        .child(icons::icon(icons::INFO, 11., theme::FAINT))
+                        .text_color(rgb(theme::faint()))
+                        .child(icons::icon(icons::INFO, 11., theme::faint()))
                         .child(div().min_w_0().truncate().child(name))
                         .child("no rule matched")
                         .into_any_element(),
@@ -863,7 +863,7 @@ impl ExplorerApp {
                         .id(("org-warning", index))
                         .py_0p5()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::AMBER))
+                        .text_color(rgb(theme::amber()))
                         .child(warning.clone())
                         .into_any_element(),
                 );
@@ -880,7 +880,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.close_organizer(cx);
             }))
@@ -891,8 +891,8 @@ impl ExplorerApp {
                     .h(px((self.window_height - 72.).min(680.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -907,14 +907,14 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
-                            .child(icons::icon(icons::LIST, 16., theme::ACCENT))
+                            .border_color(rgba(theme::border_soft()))
+                            .child(icons::icon(icons::LIST, 16., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("Organizer"),
                             )
                             .child(
@@ -922,7 +922,7 @@ impl ExplorerApp {
                                     .min_w_0()
                                     .truncate()
                                     .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(root.clone()),
                             )
                             .child(div().flex_1())
@@ -935,11 +935,11 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.close_organizer(cx);
                                     }))
-                                    .child(icons::icon(icons::X, 13., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 13., theme::muted())),
                             ),
                     )
                     .child(
@@ -956,7 +956,7 @@ impl ExplorerApp {
                                     .flex()
                                     .flex_col()
                                     .border_r_1()
-                                    .border_color(rgba(theme::BORDER_SOFT))
+                                    .border_color(rgba(theme::border_soft()))
                                     .child(
                                         div()
                                             .id("org-rules")
@@ -975,7 +975,7 @@ impl ExplorerApp {
                                             .flex_none()
                                             .p_2()
                                             .border_t_1()
-                                            .border_color(rgba(theme::BORDER_SOFT))
+                                            .border_color(rgba(theme::border_soft()))
                                             .child(
                                                 div()
                                                     .id("org-add-rule")
@@ -983,15 +983,15 @@ impl ExplorerApp {
                                                     .rounded(px(theme::RADIUS_SM))
                                                     .border_1()
                                                     .border_dashed()
-                                                    .border_color(rgba(theme::BORDER))
+                                                    .border_color(rgba(theme::border()))
                                                     .flex()
                                                     .items_center()
                                                     .justify_center()
                                                     .gap_1()
                                                     .cursor_pointer()
                                                     .text_size(px(theme::FONT_UI))
-                                                    .text_color(rgb(theme::ACCENT_SOFT))
-                                                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                                                    .text_color(rgb(theme::accent_soft()))
+                                                    .hover(|style| style.bg(rgba(theme::hover())))
                                                     .on_click(cx.listener(
                                                         |this, _: &ClickEvent, _, cx| {
                                                             this.organizer_add_rule();
@@ -1001,7 +1001,7 @@ impl ExplorerApp {
                                                     .child(icons::icon(
                                                         icons::PLUS,
                                                         12.,
-                                                        theme::ACCENT,
+                                                        theme::accent(),
                                                     ))
                                                     .child("Add rule"),
                                             ),
@@ -1023,21 +1023,21 @@ impl ExplorerApp {
                                             .items_center()
                                             .gap_1()
                                             .border_b_1()
-                                            .border_color(rgba(theme::BORDER_SOFT))
+                                            .border_color(rgba(theme::border_soft()))
                                             .child(
                                                 div()
                                                     .id("org-preview")
                                                     .h(px(28.))
                                                     .px_3()
                                                     .rounded(px(theme::RADIUS_SM))
-                                                    .bg(rgb(theme::ACCENT))
+                                                    .bg(rgb(theme::accent()))
                                                     .flex()
                                                     .items_center()
                                                     .gap_1()
                                                     .cursor_pointer()
                                                     .text_size(px(theme::FONT_UI))
                                                     .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(rgb(theme::ON_ACCENT))
+                                                    .text_color(rgb(theme::on_accent()))
                                                     .on_click(cx.listener(
                                                         |this, _: &ClickEvent, _, cx| {
                                                             this.organizer_preview(cx);
@@ -1046,7 +1046,7 @@ impl ExplorerApp {
                                                     .child(icons::icon(
                                                         icons::EYE,
                                                         12.,
-                                                        theme::ON_ACCENT,
+                                                        theme::on_accent(),
                                                     ))
                                                     .child("Preview"),
                                             )
@@ -1057,17 +1057,17 @@ impl ExplorerApp {
                                                     .px_3()
                                                     .rounded(px(theme::RADIUS_SM))
                                                     .bg(if ready && !running {
-                                                        rgb(theme::ACCENT_SOFT)
+                                                        rgb(theme::accent_soft())
                                                     } else {
-                                                        rgb(theme::RAISED_HOVER)
+                                                        rgb(theme::raised_hover())
                                                     })
                                                     .flex()
                                                     .items_center()
                                                     .text_size(px(theme::FONT_UI))
                                                     .text_color(if ready && !running {
-                                                        rgb(theme::ON_ACCENT)
+                                                        rgb(theme::on_accent())
                                                     } else {
-                                                        rgb(theme::FAINT)
+                                                        rgb(theme::faint())
                                                     })
                                                     .when(ready && !running, |button| {
                                                         button.cursor_pointer().on_click(
@@ -1088,21 +1088,21 @@ impl ExplorerApp {
                                                     .px_2()
                                                     .rounded(px(theme::RADIUS_SM))
                                                     .border_1()
-                                                    .border_color(rgba(theme::BORDER))
+                                                    .border_color(rgba(theme::border()))
                                                     .flex()
                                                     .items_center()
                                                     .gap_1()
                                                     .text_size(px(theme::FONT_UI))
                                                     .text_color(rgb(if can_undo && !running {
-                                                        theme::TEXT_SOFT
+                                                        theme::text_soft()
                                                     } else {
-                                                        theme::FAINT
+                                                        theme::faint()
                                                     }))
                                                     .when(can_undo && !running, |button| {
                                                         button
                                                             .cursor_pointer()
                                                             .hover(|style| {
-                                                                style.bg(rgba(theme::HOVER))
+                                                                style.bg(rgba(theme::hover()))
                                                             })
                                                             .on_click(cx.listener(
                                                                 |this, _: &ClickEvent, _, cx| {
@@ -1113,7 +1113,7 @@ impl ExplorerApp {
                                                     .child(icons::icon(
                                                         icons::ROTATE_CW,
                                                         12.,
-                                                        theme::MUTED,
+                                                        theme::muted(),
                                                     ))
                                                     .child("Undo"),
                                             ),
@@ -1125,7 +1125,7 @@ impl ExplorerApp {
                                             .py_1()
                                             .min_h(px(20.))
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::MUTED))
+                                            .text_color(rgb(theme::muted()))
                                             .child(report.unwrap_or_else(|| {
                                                 if running {
                                                     "Working…".to_string()
@@ -1159,9 +1159,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("Only the latest applied batch can be undone")
                             .child(div().flex_1())
                             .child(ui::kbd("tab"))
@@ -1178,7 +1178,7 @@ impl ExplorerApp {
 fn label_text(label: &'static str) -> gpui::Div {
     div()
         .text_size(px(theme::FONT_TINY))
-        .text_color(rgb(theme::FAINT))
+        .text_color(rgb(theme::faint()))
         .child(label)
 }
 

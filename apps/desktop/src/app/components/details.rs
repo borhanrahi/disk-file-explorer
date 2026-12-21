@@ -27,10 +27,10 @@ impl ExplorerApp {
             .bottom(px(8.))
             .overflow_hidden()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::POPOVER))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .when(self.details_open, |panel| {
-                panel.border_1().border_color(rgba(theme::BORDER))
+                panel.border_1().border_color(rgba(theme::border()))
             })
             // Keep hover and clicks on the panel from selecting rows behind it.
             .occlude()
@@ -54,10 +54,10 @@ impl ExplorerApp {
                             .gap_2()
                             .px_3()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_LABEL))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child("Details")
                             .child(ui::badge("GPUI"))
                             .child(div().flex_1())
@@ -70,14 +70,14 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .active(|style| style.opacity(0.7))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.details_open = false;
                                         cx.notify();
                                     }))
                                     .tooltip(ui::tooltip("Close details"))
-                                    .child(icons::icon(icons::X, 12., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 12., theme::muted())),
                             ),
                     )
                     .child(content)
@@ -89,7 +89,7 @@ impl ExplorerApp {
                             .items_center()
                             .px_3()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .child(
                                 div()
                                     .id("details-terminal")
@@ -97,8 +97,8 @@ impl ExplorerApp {
                                     .w_full()
                                     .rounded_full()
                                     .border_1()
-                                    .border_color(rgba(theme::BORDER))
-                                    .bg(rgb(theme::RAISED))
+                                    .border_color(rgba(theme::border()))
+                                    .bg(rgb(theme::raised()))
                                     .flex()
                                     .items_center()
                                     .justify_center()
@@ -106,17 +106,17 @@ impl ExplorerApp {
                                     .cursor_pointer()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .text_color(rgb(theme::text_soft()))
                                     .hover(|style| {
                                         style
-                                            .bg(rgb(theme::RAISED_HOVER))
-                                            .border_color(rgba(theme::BORDER_STRONG))
+                                            .bg(rgb(theme::raised_hover()))
+                                            .border_color(rgba(theme::border_strong()))
                                     })
                                     .active(|style| style.opacity(0.8))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.open_terminal(cx);
                                     }))
-                                    .child(icons::icon(icons::TERMINAL, 14., theme::ACCENT_SOFT))
+                                    .child(icons::icon(icons::TERMINAL, 14., theme::accent_soft()))
                                     .child("Open in Terminal"),
                             ),
                     ),
@@ -156,7 +156,7 @@ impl ExplorerApp {
                     .w_full()
                     .rounded(px(theme::RADIUS_LG))
                     .border_1()
-                    .border_color(rgba(theme::BORDER))
+                    .border_color(rgba(theme::border()))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -171,10 +171,10 @@ impl ExplorerApp {
                                 .px_1p5()
                                 .py_0p5()
                                 .rounded_full()
-                                .bg(rgba(theme::BORDER_SOFT))
+                                .bg(rgba(theme::border_soft()))
                                 .text_size(px(theme::FONT_TINY))
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(extension.to_uppercase()),
                         )
                     }),
@@ -184,7 +184,7 @@ impl ExplorerApp {
                     .font_family(theme::DISPLAY_FONT)
                     .text_size(px(theme::FONT_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .flex_shrink_0()
                     .line_clamp(2)
                     .child(entry.name.clone()),
@@ -193,7 +193,7 @@ impl ExplorerApp {
                 div()
                     .flex_shrink_0()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(ui::type_label(entry)),
             )
             .child(
@@ -209,7 +209,7 @@ impl ExplorerApp {
                             .rounded(px(theme::RADIUS_SM))
                             .border_1()
                             .border_color(rgba(theme::accent_alpha(0x40)))
-                            .bg(rgba(theme::ACCENT_WASH))
+                            .bg(rgba(theme::accent_wash()))
                             .flex()
                             .items_center()
                             .justify_center()
@@ -217,13 +217,13 @@ impl ExplorerApp {
                             .cursor_pointer()
                             .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .text_color(rgb(theme::accent_soft()))
                             .hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
                             .active(|style| style.opacity(0.8))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.open_quick_look(cx);
                             }))
-                            .child(icons::icon(icons::EYE, 13., theme::ACCENT_SOFT))
+                            .child(icons::icon(icons::EYE, 13., theme::accent_soft()))
                             .child("Quick look")
                             .child(ui::kbd("space")),
                     )
@@ -292,11 +292,11 @@ impl ExplorerApp {
                                 .gap_3()
                                 .py_1p5()
                                 .border_b_1()
-                                .border_color(rgba(theme::BORDER_SOFT))
+                                .border_color(rgba(theme::border_soft()))
                                 .child(
                                     div()
                                         .text_size(px(theme::FONT_LABEL))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child("Size"),
                                 )
                                 .child(
@@ -306,14 +306,14 @@ impl ExplorerApp {
                                         .px_2()
                                         .rounded(px(theme::RADIUS_SM))
                                         .border_1()
-                                        .border_color(rgba(theme::BORDER))
+                                        .border_color(rgba(theme::border()))
                                         .flex()
                                         .items_center()
                                         .gap_1()
                                         .cursor_pointer()
                                         .text_size(px(theme::FONT_META))
-                                        .text_color(rgb(theme::ACCENT_SOFT))
-                                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                                        .text_color(rgb(theme::accent_soft()))
+                                        .hover(|style| style.bg(rgba(theme::hover())))
                                         .on_click(cx.listener(
                                             move |this, _: &ClickEvent, _, cx| {
                                                 this.calculate_folder_size(
@@ -325,7 +325,7 @@ impl ExplorerApp {
                                         .child(icons::icon(
                                             icons::ROTATE_CW,
                                             12.,
-                                            theme::ACCENT_SOFT,
+                                            theme::accent_soft(),
                                         ))
                                         .child(if folder_size_busy {
                                             "Calculating…"
@@ -394,22 +394,22 @@ impl ExplorerApp {
                                         .rounded(px(theme::RADIUS_SM))
                                         .border_1()
                                         .border_color(rgba(if builtin {
-                                            theme::ACCENT
+                                            theme::accent()
                                         } else {
-                                            theme::BORDER
+                                            theme::border()
                                         }))
-                                        .when(builtin, |row| row.bg(rgba(theme::ACCENT_WASH)))
+                                        .when(builtin, |row| row.bg(rgba(theme::accent_wash())))
                                         .flex()
                                         .items_center()
                                         .gap_2()
                                         .cursor_pointer()
                                         .text_size(px(theme::FONT_META))
                                         .text_color(rgb(if builtin {
-                                            theme::ACCENT_SOFT
+                                            theme::accent_soft()
                                         } else {
-                                            theme::TEXT_SOFT
+                                            theme::text_soft()
                                         }))
-                                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                                        .hover(|style| style.bg(rgba(theme::hover())))
                                         .on_click(cx.listener(
                                             move |this, _: &ClickEvent, _, cx| {
                                                 let ext = this
@@ -424,12 +424,12 @@ impl ExplorerApp {
                                         .child(icons::icon(
                                             icons::VIDEO,
                                             13.,
-                                            if builtin { theme::ACCENT } else { theme::MUTED },
+                                            if builtin { theme::accent() } else { theme::muted() },
                                         ))
                                         .child("RustEx Media Engine")
                                         .child(div().flex_1())
                                         .when(builtin, |row| {
-                                            row.child(icons::icon(icons::CHECK, 12., theme::ACCENT))
+                                            row.child(icons::icon(icons::CHECK, 12., theme::accent()))
                                         }),
                                 )
                                 .child(
@@ -441,13 +441,13 @@ impl ExplorerApp {
                                         .border_1()
                                         .border_color(rgba(
                                             if explicit.as_deref() == Some("system") {
-                                                theme::ACCENT
+                                                theme::accent()
                                             } else {
-                                                theme::BORDER
+                                                theme::border()
                                             },
                                         ))
                                         .when(explicit.as_deref() == Some("system"), |row| {
-                                            row.bg(rgba(theme::ACCENT_WASH))
+                                            row.bg(rgba(theme::accent_wash()))
                                         })
                                         .flex()
                                         .items_center()
@@ -455,11 +455,11 @@ impl ExplorerApp {
                                         .cursor_pointer()
                                         .text_size(px(theme::FONT_META))
                                         .text_color(rgb(if explicit.as_deref() == Some("system") {
-                                            theme::ACCENT_SOFT
+                                            theme::accent_soft()
                                         } else {
-                                            theme::TEXT_SOFT
+                                            theme::text_soft()
                                         }))
-                                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                                        .hover(|style| style.bg(rgba(theme::hover())))
                                         .on_click(cx.listener(
                                             move |this, _: &ClickEvent, _, cx| {
                                                 let ext = this
@@ -471,11 +471,11 @@ impl ExplorerApp {
                                                 cx.notify();
                                             },
                                         ))
-                                        .child(icons::icon(icons::APP_WINDOW, 13., theme::MUTED))
+                                        .child(icons::icon(icons::APP_WINDOW, 13., theme::muted()))
                                         .child("Windows default")
                                         .child(div().flex_1())
                                         .when(explicit.as_deref() == Some("system"), |row| {
-                                            row.child(icons::icon(icons::CHECK, 12., theme::ACCENT))
+                                            row.child(icons::icon(icons::CHECK, 12., theme::accent()))
                                         }),
                                 )
                         })
@@ -486,21 +486,21 @@ impl ExplorerApp {
                                 .px_2()
                                 .rounded(px(theme::RADIUS_SM))
                                 .border_1()
-                                .border_color(rgba(theme::BORDER))
+                                .border_color(rgba(theme::border()))
                                 .flex()
                                 .items_center()
                                 .gap_2()
                                 .cursor_pointer()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::TEXT_SOFT))
-                                .hover(|style| style.bg(rgba(theme::HOVER)))
+                                .text_color(rgb(theme::text_soft()))
+                                .hover(|style| style.bg(rgba(theme::hover())))
                                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     super::context_menu::open_with(&open_path_for_dialog);
                                     this.notice =
                                         Some("Choose an app in the Windows dialog".to_string());
                                     cx.notify();
                                 }))
-                                .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::MUTED))
+                                .child(icons::icon(icons::EXTERNAL_LINK, 13., theme::muted()))
                                 .child("Choose another app…"),
                         ),
                 )
@@ -544,17 +544,17 @@ fn empty_details() -> Div {
                 .size(px(42.))
                 .rounded(px(theme::RADIUS_LG))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
-                .bg(rgba(theme::BORDER_SOFT))
+                .border_color(rgba(theme::border()))
+                .bg(rgba(theme::border_soft()))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icons::icon(icons::MOUSE_POINTER, 18., theme::FAINT)),
+                .child(icons::icon(icons::MOUSE_POINTER, 18., theme::faint())),
         )
         .child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("Select a file or folder to inspect it."),
         )
 }

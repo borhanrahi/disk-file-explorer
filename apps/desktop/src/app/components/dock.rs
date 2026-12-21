@@ -48,19 +48,19 @@ impl ExplorerApp {
                 dock.child(
                 div()
                     .rounded_full()
-                    .bg(rgb(theme::POPOVER))
+                    .bg(rgb(theme::popover()))
                     .shadow_sm()
                     .px_4()
                     .py_2()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().size(px(8.)).rounded_full().bg(rgb(theme::ACCENT)))
+                    .child(div().size(px(8.)).rounded_full().bg(rgb(theme::accent())))
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("GPUI-CE"),
                     )
                     .child(
@@ -68,7 +68,7 @@ impl ExplorerApp {
                             .font_family(theme::MONO_FONT)
                             .font_features(ui::tnum())
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!(
                                 "{folders} folders · {files} files · {}",
                                 format_bytes(size)
@@ -79,7 +79,7 @@ impl ExplorerApp {
             .child(
                 div()
                     .rounded_full()
-                    .bg(rgb(theme::POPOVER))
+                    .bg(rgb(theme::popover()))
                     .shadow_sm()
                     .p(px(4.))
                     .flex()
@@ -89,8 +89,8 @@ impl ExplorerApp {
                         dock_button(
                             "dock-explorer",
                             icons::FOLDER,
-                            theme::FOLDER_PERIWINKLE,
-                            theme::ON_FOLDER_PERIWINKLE,
+                            theme::folder_periwinkle(),
+                            theme::on_folder_periwinkle(),
                             self.page == AppPage::Explorer,
                             "Explorer",
                         )
@@ -102,8 +102,8 @@ impl ExplorerApp {
                         dock_button(
                             "dock-disk",
                             icons::HARD_DRIVE,
-                            theme::FOLDER_AMBER,
-                            theme::ON_FOLDER_AMBER,
+                            theme::folder_amber(),
+                            theme::on_folder_amber(),
                             false,
                             "Disk Analyzer",
                         )
@@ -115,8 +115,8 @@ impl ExplorerApp {
                         dock_button(
                             "dock-storage",
                             icons::DATABASE,
-                            theme::FOLDER_PERIWINKLE,
-                            theme::ON_FOLDER_PERIWINKLE,
+                            theme::folder_periwinkle(),
+                            theme::on_folder_periwinkle(),
                             self.page == AppPage::Storage,
                             "Storage",
                         )
@@ -128,8 +128,8 @@ impl ExplorerApp {
                         dock_button(
                             "dock-junk",
                             icons::TRASH_2,
-                            theme::FOLDER_ROSE,
-                            theme::ON_FOLDER_ROSE,
+                            theme::folder_rose(),
+                            theme::on_folder_rose(),
                             self.page == AppPage::JunkCleaner,
                             "Junk Cleaner",
                         )
@@ -141,8 +141,8 @@ impl ExplorerApp {
                         dock_button(
                             "dock-media",
                             icons::VIDEO,
-                            theme::FOLDER_ROSE,
-                            theme::ON_FOLDER_ROSE,
+                            theme::folder_rose(),
+                            theme::on_folder_rose(),
                             false,
                             "Media Engine",
                         )
@@ -154,8 +154,8 @@ impl ExplorerApp {
                         dock_button(
                             "dock-uninstall",
                             icons::PACKAGE,
-                            theme::FOLDER_MINT,
-                            theme::ON_FOLDER_MINT,
+                            theme::folder_mint(),
+                            theme::on_folder_mint(),
                             self.page == AppPage::Uninstaller,
                             "Uninstaller",
                         )
@@ -177,7 +177,7 @@ impl ExplorerApp {
         let percent = (ratio * 100.).round() as u32;
         div()
             .rounded_full()
-            .bg(rgb(theme::POPOVER))
+            .bg(rgb(theme::popover()))
             .shadow_sm()
             .pl_3()
             .pr_2()
@@ -193,7 +193,7 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(rgba(theme::ACCENT_WASH))
+                    .bg(rgba(theme::accent_wash()))
                     .child(
                         div()
                             .with_animation(
@@ -201,7 +201,7 @@ impl ExplorerApp {
                                 Animation::new(millis(800)).repeat(),
                                 |icon, delta| icon.opacity(0.45 + 0.55 * delta),
                             )
-                            .child(icons::icon(icons::COPY, 14., theme::ACCENT)),
+                            .child(icons::icon(icons::COPY, 14., theme::accent())),
                     ),
             )
             .child(
@@ -222,7 +222,7 @@ impl ExplorerApp {
                                     .truncate()
                                     .text_size(px(theme::FONT_TINY))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .text_color(rgb(theme::text_soft()))
                                     .child(transfer.label.clone()),
                             )
                             .child(
@@ -231,7 +231,7 @@ impl ExplorerApp {
                                     .font_family(theme::MONO_FONT)
                                     .font_features(ui::tnum())
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::ACCENT))
+                                    .text_color(rgb(theme::accent()))
                                     .child(format!("{percent}%")),
                             ),
                     )
@@ -241,12 +241,12 @@ impl ExplorerApp {
                             .w_full()
                             .rounded_full()
                             .overflow_hidden()
-                            .bg(rgba(theme::TRACK))
+                            .bg(rgba(theme::track()))
                             .child(
                                 div()
                                     .h_full()
                                     .rounded_full()
-                                    .bg(rgb(theme::ACCENT))
+                                    .bg(rgb(theme::accent()))
                                     .w(relative(ratio)),
                             ),
                     ),
@@ -256,7 +256,7 @@ impl ExplorerApp {
                     .font_family(theme::MONO_FONT)
                     .font_features(ui::tnum())
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(format!("{} / {}", format_bytes(done), format_bytes(total))),
             )
             .child(
@@ -268,7 +268,7 @@ impl ExplorerApp {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                     .active(|style| style.opacity(0.7))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         if let Some(transfer) = &this.transfer {
@@ -276,14 +276,14 @@ impl ExplorerApp {
                         }
                         cx.notify();
                     }))
-                    .child(icons::icon(icons::X, 11., theme::MUTED)),
+                    .child(icons::icon(icons::X, 11., theme::muted())),
             )
     }
 
     fn paste_pill(&self, cx: &mut Context<Self>) -> Div {
         div()
             .rounded_full()
-            .bg(rgb(theme::POPOVER))
+            .bg(rgb(theme::popover()))
             .shadow_sm()
             .when(self.window_width < 780., |pill| pill.px_2())
             .when(self.window_width >= 780., |pill| pill.px_4())
@@ -291,12 +291,12 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .gap_2()
-            .child(icons::icon(icons::TERMINAL, 15., theme::ACCENT))
+            .child(icons::icon(icons::TERMINAL, 15., theme::accent()))
             .when(self.window_width >= 780., |pill| {
                 pill.child(
                     div()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child("IFileOperation"),
                 )
             })
@@ -309,8 +309,8 @@ impl ExplorerApp {
                     .cursor_pointer()
                     .text_size(px(theme::FONT_UI))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::ACCENT))
-                    .hover(|style| style.bg(rgba(theme::ACCENT_WASH)))
+                    .text_color(rgb(theme::accent()))
+                    .hover(|style| style.bg(rgba(theme::accent_wash())))
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.paste(cx)))
                     .child("Paste"),

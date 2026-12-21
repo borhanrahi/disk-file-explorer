@@ -478,7 +478,7 @@ impl ExplorerApp {
         let to_remove = folders.clone();
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .p_3()
             .flex()
             .flex_col()
@@ -488,7 +488,7 @@ impl ExplorerApp {
             card = card.child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child("No empty folders."),
             );
         } else {
@@ -496,14 +496,14 @@ impl ExplorerApp {
                 .child(
                     div()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(format!("{count} folders hold nothing")),
                 )
                 .children(folders.iter().take(8).map(|folder| {
                     div()
                         .truncate()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(folder.clone())
                 }))
                 .child(
@@ -556,14 +556,14 @@ impl ExplorerApp {
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_DISPLAY))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("Storage"),
                     )
                     .child(
                         div()
                             .truncate()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!("Clean up and reclaim space \u{b7} {path}")),
                     ),
             )
@@ -596,24 +596,24 @@ impl ExplorerApp {
                         0.
                     };
                     let bar_color = if percent > 0.9 {
-                        theme::ROSE
+                        theme::rose()
                     } else if percent > 0.7 {
-                        theme::AMBER
+                        theme::amber()
                     } else {
-                        theme::ACCENT
+                        theme::accent()
                     };
                     let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
                     div()
                         .id(("storage-drive", index))
                         .w(px(250.))
                         .rounded(px(theme::RADIUS_LG))
-                        .bg(rgb(theme::PANEL))
+                        .bg(rgb(theme::panel()))
                         .p_3()
                         .flex()
                         .flex_col()
                         .gap_2()
                         .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.navigate(mount.clone(), cx);
                             this.set_page(AppPage::Explorer, cx);
@@ -629,19 +629,19 @@ impl ExplorerApp {
                                         .truncate()
                                         .text_size(px(theme::FONT_UI))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(theme::TEXT))
+                                        .text_color(rgb(theme::text()))
                                         .child(label),
                                 )
                                 .child(
                                     div()
                                         .font_family(theme::MONO_FONT)
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(format!("{:.0}%", percent * 100.)),
                                 ),
                         )
                         .child(
-                            div().h(px(6.)).w_full().rounded_full().bg(rgba(theme::TRACK)).child(
+                            div().h(px(6.)).w_full().rounded_full().bg(rgba(theme::track())).child(
                                 div()
                                     .h_full()
                                     .rounded_full()
@@ -652,7 +652,7 @@ impl ExplorerApp {
                         .child(
                             div()
                                 .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(format!(
                                     "{} free of {}",
                                     format_bytes(drive.free_bytes),
@@ -697,7 +697,7 @@ impl ExplorerApp {
         }
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .p_3()
             .flex()
             .flex_col()
@@ -707,7 +707,7 @@ impl ExplorerApp {
             card = card.child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(if self.health_scanning {
                         "Reading drive health\u{2026}"
                     } else {
@@ -721,22 +721,22 @@ impl ExplorerApp {
             if let Some(wear) = disk.wear {
                 counters = counters.child(health_badge(
                     format!("{wear}% wear"),
-                    theme::FOLDER_AMBER,
-                    theme::ON_FOLDER_AMBER,
+                    theme::folder_amber(),
+                    theme::on_folder_amber(),
                 ));
             }
             if let Some(temperature) = disk.temperature {
                 counters = counters.child(health_badge(
                     format!("{temperature}\u{b0}C"),
-                    theme::FOLDER_PERIWINKLE,
-                    theme::ON_FOLDER_PERIWINKLE,
+                    theme::folder_periwinkle(),
+                    theme::on_folder_periwinkle(),
                 ));
             }
             if let Some(hours) = disk.power_on_hours {
                 counters = counters.child(health_badge(
                     format!("{hours} h"),
-                    theme::FOLDER_MINT,
-                    theme::ON_FOLDER_MINT,
+                    theme::folder_mint(),
+                    theme::on_folder_mint(),
                 ));
             }
             let mut meta = format!(
@@ -769,7 +769,7 @@ impl ExplorerApp {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(icons::icon(icons::HARD_DRIVE, 15., theme::SLATE))
+                        .child(icons::icon(icons::HARD_DRIVE, 15., theme::slate()))
                         .child(
                             div()
                                 .flex_1()
@@ -780,14 +780,14 @@ impl ExplorerApp {
                                     div()
                                         .truncate()
                                         .text_size(px(theme::FONT_UI))
-                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .text_color(rgb(theme::text_soft()))
                                         .child(disk.model.clone()),
                                 )
                                 .child(
                                     div()
                                         .truncate()
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(meta),
                                 ),
                         )
@@ -797,15 +797,15 @@ impl ExplorerApp {
                                 div()
                                     .flex_none()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(if disk.smart_available { "SMART" } else { "Windows" }),
                             )
                         })
                         .when(disk.critical_warning, |row| {
                             row.child(health_badge(
                                 "Warning".to_string(),
-                                theme::FOLDER_ROSE,
-                                theme::ON_FOLDER_ROSE,
+                                theme::folder_rose(),
+                                theme::on_folder_rose(),
                             ))
                         })
                         .child(health_badge(
@@ -815,24 +815,24 @@ impl ExplorerApp {
                                 disk.health.clone()
                             },
                             if healthy {
-                                theme::FOLDER_MINT
+                                theme::folder_mint()
                             } else {
-                                theme::FOLDER_ROSE
+                                theme::folder_rose()
                             },
                             if healthy {
-                                theme::ON_FOLDER_MINT
+                                theme::on_folder_mint()
                             } else {
-                                theme::ON_FOLDER_ROSE
+                                theme::on_folder_rose()
                             },
                         )),
                 );
             if let Some(life) = disk.life_remaining {
                 let life_color = if life < 10 {
-                    theme::ROSE
+                    theme::rose()
                 } else if life < 30 {
-                    theme::AMBER
+                    theme::amber()
                 } else {
-                    theme::EMERALD
+                    theme::emerald()
                 };
                 row = row.child(
                     div()
@@ -845,7 +845,7 @@ impl ExplorerApp {
                                 .h(px(6.))
                                 .rounded_full()
                                 .overflow_hidden()
-                                .bg(rgba(theme::TRACK))
+                                .bg(rgba(theme::track()))
                                 .child(
                                     div()
                                         .h_full()
@@ -859,7 +859,7 @@ impl ExplorerApp {
                                 .flex_none()
                                 .font_features(ui::tnum())
                                 .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(format!("{life}% life remaining")),
                         ),
                 );
@@ -867,7 +867,7 @@ impl ExplorerApp {
                 row = row.child(
                     div()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(if elevated {
                             "This drive does not report wear".to_string()
                         } else {
@@ -886,7 +886,7 @@ impl ExplorerApp {
         let total = scan.total.max(1) as f32;
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .p_3()
             .flex()
             .flex_col()
@@ -901,7 +901,7 @@ impl ExplorerApp {
                         div()
                             .font_features(ui::tnum())
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format_bytes(scan.total)),
                     ),
             )
@@ -911,7 +911,7 @@ impl ExplorerApp {
                     .w_full()
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(rgba(theme::TRACK))
+                    .bg(rgba(theme::track()))
                     .flex()
                     .children(categories.iter().map(|(_, size, color)| {
                         div()
@@ -931,14 +931,14 @@ impl ExplorerApp {
                         div()
                             .flex_1()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child(label),
                     )
                                             .child(
                             div()
                                 .font_features(ui::tnum())
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(format!(
                                     "{} \u{b7} {:.0}%",
                                     format_bytes(size),
@@ -989,7 +989,7 @@ impl ExplorerApp {
                 largest_detail,
                 "Open",
                 icons::FILE_TEXT,
-                theme::ACCENT,
+                theme::accent(),
                 cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Some(parent) = largest_parent.clone() {
                         this.navigate(parent, cx);
@@ -1002,7 +1002,7 @@ impl ExplorerApp {
                 downloads_detail,
                 "Open",
                 icons::DOWNLOAD,
-                theme::AMBER,
+                theme::amber(),
                 cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Some(path) = downloads.clone() {
                         this.navigate(path, cx);
@@ -1015,7 +1015,7 @@ impl ExplorerApp {
                 duplicates_detail,
                 "Find",
                 icons::COPY,
-                theme::VIOLET,
+                theme::violet(),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.start_duplicate_scan(cx)),
             ))
     }
@@ -1024,7 +1024,7 @@ impl ExplorerApp {
         let duplicates = self.duplicates.clone();
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .p_3()
             .flex()
             .flex_col()
@@ -1050,7 +1050,7 @@ impl ExplorerApp {
         let note = |text: &str| {
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(text.to_string())
         };
         match duplicates {
@@ -1066,7 +1066,7 @@ impl ExplorerApp {
                 card = card.child(
                     div()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format!(
                             "{} groups \u{b7} {} wasted",
                             groups.len(),
@@ -1110,16 +1110,16 @@ fn duplicate_row(
                     div()
                         .font_features(ui::tnum())
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(format_bytes(group.size)),
                 )
                 .child(
                     div()
                         .px_1()
                         .rounded(px(theme::RADIUS_XS))
-                        .bg(rgba(theme::ACCENT_WASH))
+                        .bg(rgba(theme::accent_wash()))
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::ACCENT_SOFT))
+                        .text_color(rgb(theme::accent_soft()))
                         .child(format!("\u{d7} {}", group.paths.len())),
                 )
                 .child(div().flex_1())
@@ -1134,12 +1134,12 @@ fn duplicate_row(
                         .gap_1()
                         .cursor_pointer()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::ROSE))
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .text_color(rgb(theme::rose()))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.delete_duplicate_copies(copies.clone(), cx);
                         }))
-                        .child(icons::icon(icons::TRASH_2, 11., theme::ROSE))
+                        .child(icons::icon(icons::TRASH_2, 11., theme::rose()))
                         .child(format!("delete {copy_count} copy")),
                 ),
         )
@@ -1147,7 +1147,7 @@ fn duplicate_row(
             div()
                 .truncate()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(group.paths[0].clone()),
         )
 }
@@ -1164,7 +1164,7 @@ fn suggestion_card(
         .flex_1()
         .min_w(px(240.))
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -1173,7 +1173,7 @@ fn suggestion_card(
             div()
                 .size(px(30.))
                 .rounded(px(theme::RADIUS_SM))
-                .bg(rgba(theme::ACCENT_WASH))
+                .bg(rgba(theme::accent_wash()))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1183,14 +1183,14 @@ fn suggestion_card(
             div()
                 .text_size(px(theme::FONT_TITLE))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::text()))
                 .child(title),
         )
         .child(
             div()
                 .flex_1()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(detail),
         )
         .child(
@@ -1207,7 +1207,7 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
         .max(1);
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -1217,7 +1217,7 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
         card = card.child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("No files scanned."),
         );
     }
@@ -1233,7 +1233,7 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 .items_center()
                 .gap_2()
                 .cursor_pointer()
-                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .hover(|style| style.bg(rgba(theme::hover())))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let parent = std::path::Path::new(&path)
                         .parent()
@@ -1244,14 +1244,14 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                     this.pane_mut().anchor = None;
                     this.set_page(AppPage::Explorer, cx);
                 }))
-                .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                .child(icons::icon(icons::FILE, 13., theme::slate()))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(file.path.clone()),
                 )
                 .child(
@@ -1260,12 +1260,12 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         .h(px(4.))
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(rgba(theme::TRACK))
+                        .bg(rgba(theme::track()))
                         .child(
                             div()
                                 .h_full()
                                 .rounded_full()
-                                .bg(rgb(theme::ACCENT))
+                                .bg(rgb(theme::accent()))
                                 .w(relative(file.size as f32 / max as f32)),
                         ),
                 )
@@ -1275,7 +1275,7 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         .text_right()
                         .font_features(ui::tnum())
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format_bytes(file.size)),
                 ),
         );
@@ -1286,7 +1286,7 @@ fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
 fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -1296,7 +1296,7 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
         card = card.child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("No files scanned."),
         );
     }
@@ -1312,7 +1312,7 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                 .items_center()
                 .gap_2()
                 .cursor_pointer()
-                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .hover(|style| style.bg(rgba(theme::hover())))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let parent = std::path::Path::new(&path)
                         .parent()
@@ -1323,14 +1323,14 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                     this.pane_mut().anchor = None;
                     this.set_page(AppPage::Explorer, cx);
                 }))
-                .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                .child(icons::icon(icons::FILE, 13., theme::slate()))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(file.path.clone()),
                 )
                 .child(
@@ -1338,9 +1338,9 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         .px_2()
                         .py_0p5()
                         .rounded_full()
-                        .bg(rgba(theme::BORDER_SOFT))
+                        .bg(rgba(theme::border_soft()))
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(dfe_vfs::snapshot::format_age(file.modified)),
                 )
                 .child(
@@ -1349,7 +1349,7 @@ fn old_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
                         .text_right()
                         .font_features(ui::tnum())
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format_bytes(file.size)),
                 ),
         );
@@ -1374,10 +1374,10 @@ fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
             }
         }
         vec![
-            ("User files", user, theme::ACCENT),
-            ("System & apps", system, theme::VIOLET),
-            ("Recycle bin", recycle, theme::EMERALD),
-            ("Other", other, theme::SLATE),
+            ("User files", user, theme::accent()),
+            ("System & apps", system, theme::violet()),
+            ("Recycle bin", recycle, theme::emerald()),
+            ("Other", other, theme::slate()),
         ]
     } else {
         // Inside a folder, group by what the files are instead of by folder.
@@ -1420,12 +1420,12 @@ fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
             *bucket = bucket.saturating_add(size);
         }
         vec![
-            ("Images", images, theme::ACCENT),
-            ("Videos", videos, theme::VIOLET),
-            ("Audio", audio, theme::EMERALD),
-            ("Documents", documents, theme::AMBER),
-            ("Archives", archives, theme::ROSE),
-            ("Apps & code", code, theme::SLATE),
+            ("Images", images, theme::accent()),
+            ("Videos", videos, theme::violet()),
+            ("Audio", audio, theme::emerald()),
+            ("Documents", documents, theme::amber()),
+            ("Archives", archives, theme::rose()),
+            ("Apps & code", code, theme::slate()),
             ("Other", other, 0xeae3f8),
         ]
     };
@@ -1456,7 +1456,7 @@ fn scanning_note(path: &str) -> Div {
         .child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child("Reading the folder tree\u{2026}"),
         )
         .child(
@@ -1464,7 +1464,7 @@ fn scanning_note(path: &str) -> Div {
                 .max_w(px(420.))
                 .truncate()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(path.to_string()),
         )
 }
@@ -1480,7 +1480,7 @@ fn empty_note(cx: &mut Context<ExplorerApp>) -> Div {
         .child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("Nothing scanned yet"),
         )
         .child(

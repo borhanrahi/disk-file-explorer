@@ -47,7 +47,7 @@ impl ExplorerApp {
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_DISPLAY))
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .truncate()
                             .child(title),
                     )
@@ -55,7 +55,7 @@ impl ExplorerApp {
                         div()
                             .font_features(ui::tnum())
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!("{count} items · {}", format_bytes(size))),
                     ),
             )
@@ -92,20 +92,20 @@ impl ExplorerApp {
                     .border_color(if active {
                         rgba(theme::accent_alpha(0x40))
                     } else {
-                        rgba(theme::BORDER)
+                        rgba(theme::border())
                     })
                     .flex()
                     .items_center()
                     .cursor_pointer()
                     .text_size(px(theme::FONT_TINY))
                     .text_color(if active {
-                        rgb(theme::ACCENT_SOFT)
+                        rgb(theme::accent_soft())
                     } else {
-                        rgb(theme::MUTED)
+                        rgb(theme::muted())
                     })
-                    .when(active, |chip| chip.bg(rgba(theme::ACCENT_WASH)))
+                    .when(active, |chip| chip.bg(rgba(theme::accent_wash())))
                     .when(!active, |chip| {
-                        chip.hover(|style| style.bg(rgba(theme::HOVER)))
+                        chip.hover(|style| style.bg(rgba(theme::hover())))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.pane_mut().quick_filter = chip;
@@ -136,16 +136,16 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .gap_2()
-            .child(icons::icon(icons::PENCIL, 14., theme::ACCENT_SOFT))
+            .child(icons::icon(icons::PENCIL, 14., theme::accent_soft()))
             .child(
                 div()
                     .min_w_0()
                     .truncate()
                     .text_size(px(theme::FONT_BODY))
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child(draft),
             )
-            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
             .child(div().flex_1())
             .child(ui::kbd("esc"))
             .child(ui::kbd("enter"))

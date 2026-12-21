@@ -26,11 +26,11 @@ impl ExplorerApp {
             .flex_none()
             .flex()
             .items_center()
-            .bg(rgb(theme::WINDOW))
+            .bg(rgb(theme::window()))
             .gap_3()
             .px_3()
             .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
+            .border_color(rgba(theme::border_soft()))
             .min_w_0()
             .overflow_hidden()
             .child(
@@ -39,14 +39,14 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .flex_none()
-                    .child(icons::icon(icons::RUSTEX, 30., theme::ACCENT))
+                    .child(icons::icon(icons::RUSTEX, 30., theme::accent()))
                     .when(window_width >= 1080., |brand| {
                         brand.child(
                             div()
                                 .font_family(theme::DISPLAY_FONT)
                                 .text_size(px(theme::FONT_HEADLINE))
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child("RustEx"),
                         )
                     }),
@@ -61,7 +61,7 @@ impl ExplorerApp {
             .gap_1()
             .p(px(3.))
             .rounded_full()
-            .bg(rgba(theme::HOVER));
+            .bg(rgba(theme::hover()));
 
         for index in 0..count {
             let is_active = index == active;
@@ -89,20 +89,20 @@ impl ExplorerApp {
                 .font_weight(FontWeight::MEDIUM)
                 .text_size(px(theme::FONT_UI))
                 .text_color(if is_active {
-                    rgb(theme::TEXT)
+                    rgb(theme::text())
                 } else {
-                    rgb(theme::MUTED)
+                    rgb(theme::muted())
                 })
                 .when(is_active, |tab| {
-                    tab.bg(rgb(theme::RAISED))
+                    tab.bg(rgb(theme::raised()))
                         .border_1()
-                        .border_color(rgba(theme::BORDER_STRONG))
+                        .border_color(rgba(theme::border_strong()))
                 })
                 .when(!is_active, |tab| {
                     tab.hover(|style| {
                         style
-                            .bg(rgba(theme::HOVER))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .bg(rgba(theme::hover()))
+                            .text_color(rgb(theme::text_soft()))
                     })
                 })
                 .active(|style| style.opacity(0.85))
@@ -147,9 +147,9 @@ impl ExplorerApp {
                     if pinned { icons::PIN } else { icons::FOLDER },
                     14.,
                     if is_active {
-                        theme::ACCENT
+                        theme::accent()
                     } else {
-                        theme::FAINT
+                        theme::faint()
                     },
                 ));
 
@@ -159,10 +159,10 @@ impl ExplorerApp {
                         div()
                             .max_w(px(title_width))
                             .truncate()
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(draft),
                     )
-                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT))),
+                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft()))),
                 None => tab
                     .child(div().max_w(px(title_width)).truncate().child(title)),
             };
@@ -179,13 +179,13 @@ impl ExplorerApp {
                         .cursor_pointer()
                         .opacity(if is_active { 1. } else { 0. })
                         .group_hover(group, |style| style.opacity(1.))
-                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                        .hover(|style| style.bg(rgba(theme::hover_strong())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             this.close_tab(index, cx);
                         }))
                         .tooltip(ui::tooltip("Close tab"))
-                        .child(icons::icon(icons::X, 11., theme::MUTED)),
+                        .child(icons::icon(icons::X, 11., theme::muted())),
                 );
             }
             tabs = tabs.child(tab);
@@ -200,11 +200,11 @@ impl ExplorerApp {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                .hover(|style| style.bg(rgba(theme::hover_strong())))
                 .active(|style| style.opacity(0.7))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_tab(cx)))
                 .tooltip(ui::tooltip("New tab · Ctrl T"))
-                .child(icons::icon(icons::PLUS, 14., theme::MUTED)),
+                .child(icons::icon(icons::PLUS, 14., theme::muted())),
         );
 
         let ghost = self.tab_drag.clone();
@@ -227,10 +227,10 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .border_1()
-                    .border_color(rgba(theme::BORDER))
-                    .bg(rgb(theme::RAISED))
+                    .border_color(rgba(theme::border()))
+                    .bg(rgb(theme::raised()))
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.sessions_open = !this.sessions_open;
@@ -238,12 +238,12 @@ impl ExplorerApp {
                         cx.notify();
                     }))
                     .tooltip(ui::tooltip("Saved sessions · Ctrl Shift S"))
-                    .child(icons::icon(icons::ARCHIVE, 13., theme::MUTED))
+                    .child(icons::icon(icons::ARCHIVE, 13., theme::muted()))
                     .when(!narrow, |button| {
                         button.child(
                             div()
                                 .text_size(px(theme::FONT_UI))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .child("Sessions"),
                         )
                     }),
@@ -261,10 +261,10 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .border_1()
-                    .border_color(rgba(theme::BORDER))
-                    .bg(rgb(theme::RAISED))
+                    .border_color(rgba(theme::border()))
+                    .bg(rgb(theme::raised()))
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.palette_open = true;
@@ -273,13 +273,13 @@ impl ExplorerApp {
                         cx.notify();
                     }))
                     .tooltip(ui::tooltip("Command palette · Ctrl K"))
-                    .child(icons::icon(icons::COMMAND, 13., theme::ACCENT))
+                    .child(icons::icon(icons::COMMAND, 13., theme::accent()))
                     .when(!tiny, |button| {
                         button
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .text_color(rgb(theme::text_soft()))
                                     .child("Command"),
                             )
                             .child(ui::kbd("Ctrl K"))
@@ -312,19 +312,19 @@ impl ExplorerApp {
                     .rounded_full()
                     .border_1()
                     .border_color(rgba(theme::accent_alpha(0x66)))
-                    .bg(rgb(theme::POPOVER))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .items_center()
                     .gap_2()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
-                    .child(icons::icon(icons::FOLDER, 13., theme::ACCENT))
+                    .text_color(rgb(theme::text_soft()))
+                    .child(icons::icon(icons::FOLDER, 13., theme::accent()))
                     .child(drag.title.clone())
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("drag out for a window"),
                     ),
             );

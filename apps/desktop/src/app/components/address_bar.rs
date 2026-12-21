@@ -78,7 +78,7 @@ impl ExplorerApp {
                             .min_w_0()
                             .truncate()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .when(selected, |text| {
                                 text.rounded(px(theme::RADIUS_XS))
                                     .bg(rgba(theme::accent_alpha(0x33)))
@@ -86,7 +86,7 @@ impl ExplorerApp {
                             .child(self.pane().path_draft.clone()),
                     )
                     .when(!selected, |field| {
-                        field.child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                        field.child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
                     })
                     .child(div().flex_1())
                     .child(ui::kbd("esc"))
@@ -139,17 +139,17 @@ impl ExplorerApp {
                             .flex_none()
                             .px_1()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .tooltip(ui::tooltip(path.clone()))
                             .child("…"),
                     )
-                    .child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT));
+                    .child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::faint()));
             }
 
             for (position, (label, full)) in segments.iter().enumerate().skip(start) {
                 let last = position + 1 == segments.len();
                 if position > start {
-                    crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::FAINT));
+                    crumbs = crumbs.child(icons::icon(icons::CHEVRON_RIGHT, 11., theme::faint()));
                 }
                 let leading_icon = if position == 0 {
                     Some(if at_home {
@@ -172,20 +172,20 @@ impl ExplorerApp {
                         .cursor_pointer()
                         .text_size(px(theme::FONT_UI))
                         .text_color(if last {
-                            rgb(theme::ACCENT_SOFT)
+                            rgb(theme::accent_soft())
                         } else {
-                            rgb(theme::MUTED)
+                            rgb(theme::muted())
                         })
                         .when(last, |crumb| {
                             crumb
-                                .bg(rgba(theme::ACCENT_WASH))
+                                .bg(rgba(theme::accent_wash()))
                                 .font_weight(FontWeight::MEDIUM)
                         })
                         .when(!last, |crumb| {
                             crumb.hover(|style| {
                                 style
-                                    .bg(rgba(theme::HOVER))
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .bg(rgba(theme::hover()))
+                                    .text_color(rgb(theme::text_soft()))
                             })
                         })
                         .on_click(cx.listener({
@@ -205,9 +205,9 @@ impl ExplorerApp {
                                 icon,
                                 13.,
                                 if last {
-                                    theme::ACCENT_SOFT
+                                    theme::accent_soft()
                                 } else {
-                                    theme::MUTED
+                                    theme::muted()
                                 },
                             ))
                         })
@@ -229,9 +229,9 @@ impl ExplorerApp {
         }
 
         let search_color = if self.pane().filter.is_empty() {
-            rgb(theme::FAINT)
+            rgb(theme::faint())
         } else {
-            rgb(theme::TEXT)
+            rgb(theme::text())
         };
         let search_text = if !self.pane().filter.is_empty() {
             self.pane().filter.clone()
@@ -266,14 +266,14 @@ impl ExplorerApp {
                 .border_color(rgba(if filter_editing {
                     theme::accent_alpha(0x66)
                 } else {
-                    theme::BORDER
+                    theme::border()
                 }))
                 .bg(if filter_editing {
                     rgba(theme::accent_alpha(0x10))
                 } else {
-                    rgb(theme::RAISED)
+                    rgb(theme::raised())
                 })
-                .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                .hover(|style| style.bg(rgb(theme::raised_hover())))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.pane_mut().filter_editing = true;
                     cx.notify();
@@ -282,9 +282,9 @@ impl ExplorerApp {
                     icons::SEARCH,
                     14.,
                     if filter_editing {
-                        theme::ACCENT_SOFT
+                        theme::accent_soft()
                     } else {
-                        theme::FAINT
+                        theme::faint()
                     },
                 ))
                 .child(
@@ -297,7 +297,7 @@ impl ExplorerApp {
                         .child(search_text),
                 )
                 .when(filter_editing, |input| {
-                    input.child(div().w(px(1.)).h(px(12.)).bg(rgb(theme::ACCENT_SOFT)))
+                    input.child(div().w(px(1.)).h(px(12.)).bg(rgb(theme::accent_soft())))
                 })
                 .when(!filter_empty, |input| {
                     input
@@ -306,7 +306,7 @@ impl ExplorerApp {
                                 .flex_none()
                                 .font_features(ui::tnum())
                                 .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(match_count.to_string()),
                         )
                         .child(
@@ -318,7 +318,7 @@ impl ExplorerApp {
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                .hover(|style| style.bg(rgba(theme::hover_strong())))
                                 .active(|style| style.opacity(0.7))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     cx.stop_propagation();
@@ -326,7 +326,7 @@ impl ExplorerApp {
                                     this.refresh_visible();
                                     cx.notify();
                                 }))
-                                .child(icons::icon(icons::X, 12., theme::MUTED)),
+                                .child(icons::icon(icons::X, 12., theme::muted())),
                         )
                 }),
         );

@@ -46,7 +46,7 @@ impl ExplorerApp {
                     .items_center()
                     .gap_1()
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                         let position = event.position();
@@ -56,16 +56,16 @@ impl ExplorerApp {
                         cx.notify();
                     }))
                     .tooltip(ui::tooltip("Sort by name, date, type or size"))
-                    .child(icons::icon(icons::ARROW_UP_DOWN, 14., theme::MUTED))
+                    .child(icons::icon(icons::ARROW_UP_DOWN, 14., theme::muted()))
                     .when(!tight, |pill| {
                         pill.child(
                             div()
                                 .text_size(px(theme::FONT_UI))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .child(self.sort_label()),
                         )
                     })
-                    .child(icons::icon(sort_icon, 12., theme::FAINT)),
+                    .child(icons::icon(sort_icon, 12., theme::faint())),
             );
         if !compact {
             let mut switcher = div()
@@ -75,8 +75,8 @@ impl ExplorerApp {
                 .p(px(2.))
                 .rounded_full()
                 .border_1()
-                .border_color(rgba(theme::BORDER))
-                .bg(rgb(theme::RAISED));
+                .border_color(rgba(theme::border()))
+                .bg(rgb(theme::raised()));
             for (index, mode) in ViewMode::ALL.into_iter().enumerate() {
                 switcher = switcher.child(
                     view_tab(index, mode, self.pane().view == mode).on_click(cx.listener(
@@ -110,13 +110,13 @@ impl ExplorerApp {
                 .font_weight(FontWeight::MEDIUM)
                 .when(hidden, |button| {
                     button
-                        .bg(rgba(theme::ACCENT_WASH))
-                        .text_color(rgb(theme::ACCENT))
+                        .bg(rgba(theme::accent_wash()))
+                        .text_color(rgb(theme::accent()))
                 })
                 .when(!hidden, |button| {
                     button
-                        .text_color(rgb(theme::MUTED))
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .text_color(rgb(theme::muted()))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                 })
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let hidden = this.pane().show_hidden;
@@ -133,7 +133,7 @@ impl ExplorerApp {
                 .child(icons::icon(
                     if hidden { icons::EYE } else { icons::EYE_OFF },
                     14.,
-                    if hidden { theme::ACCENT } else { theme::MUTED },
+                    if hidden { theme::accent() } else { theme::muted() },
                 ));
             if !compact {
                 toggle = toggle.child(if hidden { "Hidden shown" } else { "Hidden" });
@@ -166,20 +166,20 @@ impl ExplorerApp {
                         .flex_none()
                         .rounded(px(theme::RADIUS_SM))
                         .border_1()
-                        .border_color(rgba((theme::ROSE << 8) | 0x55))
-                        .bg(rgba((theme::ROSE << 8) | 0x12))
+                        .border_color(rgba((theme::rose() << 8) | 0x55))
+                        .bg(rgba((theme::rose() << 8) | 0x12))
                         .flex()
                         .items_center()
                         .gap_1()
                         .cursor_pointer()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::ROSE))
-                        .hover(|style| style.bg(rgba((theme::ROSE << 8) | 0x22)))
+                        .text_color(rgb(theme::rose()))
+                        .hover(|style| style.bg(rgba((theme::rose() << 8) | 0x22)))
                         .active(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.request_empty_recycle(cx)
                         }))
-                        .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
+                        .child(icons::icon(icons::TRASH_2, 13., theme::rose()))
                         .when(!compact, |button| button.child("Empty Recycle Bin")),
                 )
             })
@@ -216,13 +216,13 @@ impl ExplorerApp {
             .font_weight(FontWeight::MEDIUM)
             .when(self.shelf_open, |button| {
                 button
-                    .bg(rgba(theme::ACCENT_WASH))
-                    .text_color(rgb(theme::ACCENT))
+                    .bg(rgba(theme::accent_wash()))
+                    .text_color(rgb(theme::accent()))
             })
             .when(!self.shelf_open, |button| {
                 button
-                    .text_color(rgb(theme::MUTED))
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .text_color(rgb(theme::muted()))
+                    .hover(|style| style.bg(rgba(theme::hover())))
             })
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.toggle_shelf(cx);
@@ -232,9 +232,9 @@ impl ExplorerApp {
                 icons::ARCHIVE,
                 14.,
                 if self.shelf_open {
-                    theme::ACCENT
+                    theme::accent()
                 } else {
-                    theme::MUTED
+                    theme::muted()
                 },
             ));
         if compact {
@@ -273,18 +273,18 @@ fn view_tab(index: usize, mode: ViewMode, active: bool) -> Stateful<Div> {
         .items_center()
         .justify_center()
         .cursor_pointer()
-        .when(active, |button| button.bg(rgb(theme::ACCENT)))
+        .when(active, |button| button.bg(rgb(theme::accent())))
         .when(!active, |button| {
-            button.hover(|style| style.bg(rgba(theme::HOVER)))
+            button.hover(|style| style.bg(rgba(theme::hover())))
         })
         .active(|style| style.opacity(0.85))
         .child(icons::icon(
             ui::view_icon(mode),
             15.,
             if active {
-                theme::ON_ACCENT
+                theme::on_accent()
             } else {
-                theme::MUTED
+                theme::muted()
             },
         ))
 }

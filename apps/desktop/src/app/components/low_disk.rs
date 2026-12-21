@@ -79,7 +79,7 @@ impl ExplorerApp {
                 .children(choices.into_iter().map(|(value, label)| {
                     ui::pill_button(("low-disk-choice", value as usize), label, icons::CHECK)
                         .when(current == value, |button| {
-                            button.bg(rgba(theme::ACCENT_WASH))
+                            button.bg(rgba(theme::accent_wash()))
                         })
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.set_low_disk_warning(value, cx);
@@ -105,9 +105,9 @@ impl ExplorerApp {
         Some(
             div()
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::RAISED))
+                .bg(rgb(theme::raised()))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
+                .border_color(rgba(theme::border()))
                 .p_3()
                 .flex()
                 .items_start()
@@ -117,11 +117,11 @@ impl ExplorerApp {
                         .size(px(32.))
                         .flex_none()
                         .rounded(px(theme::RADIUS_MD))
-                        .bg(rgba(theme::ACCENT_WASH))
+                        .bg(rgba(theme::accent_wash()))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(icons::icon(icons::SHIELD_ALERT, 16., theme::AMBER)),
+                        .child(icons::icon(icons::SHIELD_ALERT, 16., theme::amber())),
                 )
                 .child(
                     div()
@@ -134,14 +134,14 @@ impl ExplorerApp {
                             div()
                                 .text_size(px(theme::FONT_TITLE))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child("Low disk space"),
                         )
                         .children(low.iter().map(|row| {
                             let (_, body) = dfe_vfs::low_disk_message(row);
                             div()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(body)
                         })),
                 ),

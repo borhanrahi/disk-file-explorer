@@ -433,9 +433,9 @@ impl ExplorerApp {
             .py_3()
             .border_b_1()
             .border_color(rgba(theme::accent_alpha(0x66)))
-            .bg(rgb(theme::RAISED))
+            .bg(rgb(theme::raised()))
             .occlude()
-            .child(icons::icon(icon, 18., theme::ACCENT))
+            .child(icons::icon(icon, 18., theme::accent()))
             .child(
                 div()
                     .flex_1()
@@ -447,13 +447,13 @@ impl ExplorerApp {
                         div()
                             .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(title),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(hint),
                     )
                     .child(
@@ -462,7 +462,7 @@ impl ExplorerApp {
                             .truncate()
                             .font_family(theme::MONO_FONT)
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(if selected_ok { theme::ACCENT } else { theme::FAINT }))
+                            .text_color(rgb(if selected_ok { theme::accent() } else { theme::faint() }))
                             .child(status),
                     ),
             )
@@ -597,7 +597,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .occlude()
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.close_install_monitor(cx);
@@ -609,8 +609,8 @@ impl ExplorerApp {
                     .max_h(relative(0.85))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -635,13 +635,13 @@ impl ExplorerApp {
             .px_5()
             .py_4()
             .border_b_1()
-            .border_color(rgba(theme::BORDER))
+            .border_color(rgba(theme::border()))
             .child(
                 div()
                     .font_family(theme::DISPLAY_FONT)
                     .text_size(px(theme::FONT_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child("Install with monitoring"),
             )
             .child(
@@ -694,12 +694,12 @@ impl ExplorerApp {
                         Animation::new(millis(900)).repeat(),
                         |icon, delta| icon.opacity(0.35 + 0.65 * delta),
                     )
-                    .child(icons::icon(icons::ROTATE_CW, 26., theme::ACCENT)),
+                    .child(icons::icon(icons::ROTATE_CW, 26., theme::accent())),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .child("Taking the \"before\" snapshot. This can take a minute."),
             )
     }
@@ -719,7 +719,7 @@ impl ExplorerApp {
                 div()
                     .text_size(px(theme::FONT_UI))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child(if analyzing {
                         "Comparing this PC with the \"before\" snapshot…"
                     } else {
@@ -731,7 +731,7 @@ impl ExplorerApp {
                 div()
                     .font_family(theme::MONO_FONT)
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .line_height(relative(1.4))
                     .child(path),
             );
@@ -741,7 +741,7 @@ impl ExplorerApp {
                 column = column.child(
                     div()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .line_height(relative(1.45))
                         .child("The installer is running. Install the program as you normally would; RustEx is waiting for it."),
                 );
@@ -750,7 +750,7 @@ impl ExplorerApp {
                 column = column.child(
                     div()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .line_height(relative(1.45))
                         .child("The installer has closed. If the program is still installing in the background, wait for it to finish, then press Done installing."),
                 );
@@ -764,7 +764,7 @@ impl ExplorerApp {
                                 Animation::new(millis(900)).repeat(),
                                 |icon, delta| icon.opacity(0.35 + 0.65 * delta),
                             )
-                            .child(icons::icon(icons::ROTATE_CW, 18., theme::ACCENT)),
+                            .child(icons::icon(icons::ROTATE_CW, 18., theme::accent())),
                     ),
                 );
             }
@@ -774,7 +774,7 @@ impl ExplorerApp {
             column = column.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::ROSE))
+                    .text_color(rgb(theme::rose()))
                     .child(error),
             );
         }
@@ -826,7 +826,7 @@ impl ExplorerApp {
             .child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .line_height(relative(1.45))
                     .child(INTRO),
             );
@@ -847,10 +847,10 @@ impl ExplorerApp {
                 .py_2()
                 .rounded(px(theme::RADIUS_MD))
                 .border_1()
-                .border_color(rgba((theme::EMERALD << 8) | 0x40))
-                .bg(rgba((theme::EMERALD << 8) | 0x14))
+                .border_color(rgba((theme::emerald() << 8) | 0x40))
+                .bg(rgba((theme::emerald() << 8) | 0x14))
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::EMERALD))
+                .text_color(rgb(theme::emerald()))
                 .line_height(relative(1.45))
                 .child(linked)
                 .child(counts);
@@ -869,7 +869,7 @@ impl ExplorerApp {
             column = column.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::ROSE))
+                    .text_color(rgb(theme::rose()))
                     .line_height(relative(1.4))
                     .child(message),
             );
@@ -878,7 +878,7 @@ impl ExplorerApp {
             div()
                 .font_family(theme::MONO_FONT)
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child("Installer"),
         );
         column = column.child(
@@ -896,7 +896,7 @@ impl ExplorerApp {
                         .rounded(px(theme::RADIUS_MD))
                         .border_1()
                         .border_color(rgba(theme::accent_alpha(0x66)))
-                        .bg(rgb(theme::RAISED))
+                        .bg(rgb(theme::raised()))
                         .flex()
                         .items_center()
                         .gap_1()
@@ -905,12 +905,12 @@ impl ExplorerApp {
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_UI))
                         .child(if installer.is_empty() {
-                            div().text_color(rgb(theme::FAINT)).child("A .exe or .msi file")
+                            div().text_color(rgb(theme::faint())).child("A .exe or .msi file")
                         } else {
                             div()
                                 .min_w_0()
                                 .truncate()
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child(installer.clone())
                         })
                         .child(
@@ -918,7 +918,7 @@ impl ExplorerApp {
                                 .w(px(1.))
                                 .h(px(14.))
                                 .flex_none()
-                                .bg(rgb(theme::ACCENT_SOFT)),
+                                .bg(rgb(theme::accent_soft())),
                         )
                         .child(div().flex_1()),
                 )
@@ -933,7 +933,7 @@ impl ExplorerApp {
             column = column.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::ROSE))
+                    .text_color(rgb(theme::rose()))
                     .line_height(relative(1.4))
                     .child(error),
             );
@@ -955,7 +955,7 @@ impl ExplorerApp {
                 div()
                     .font_family(theme::MONO_FONT)
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("Recorded installs"),
             )
             .child(
@@ -992,7 +992,7 @@ impl ExplorerApp {
         traces_section = traces_section.child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .line_height(relative(1.4))
                 .child(HINT),
         );
@@ -1000,7 +1000,7 @@ impl ExplorerApp {
             traces_section = traces_section.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::ROSE))
+                    .text_color(rgb(theme::rose()))
                     .line_height(relative(1.4))
                     .child(error),
             );
@@ -1015,8 +1015,8 @@ impl ExplorerApp {
                     .py_2()
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
-                    .border_color(rgba((theme::EMERALD << 8) | 0x40))
-                    .bg(rgba((theme::EMERALD << 8) | 0x14))
+                    .border_color(rgba((theme::emerald() << 8) | 0x40))
+                    .bg(rgba((theme::emerald() << 8) | 0x14))
                     .child(
                         div()
                             .flex_1()
@@ -1027,7 +1027,7 @@ impl ExplorerApp {
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::EMERALD))
+                                    .text_color(rgb(theme::emerald()))
                                     .child("Exported"),
                             )
                             .child(
@@ -1036,7 +1036,7 @@ impl ExplorerApp {
                                     .truncate()
                                     .font_family(theme::MONO_FONT)
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .text_color(rgb(theme::text_soft()))
                                     .child(path.clone()),
                             ),
                     )
@@ -1052,7 +1052,7 @@ impl ExplorerApp {
             traces_section = traces_section.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("No installs recorded yet."),
             );
         } else {
@@ -1061,8 +1061,8 @@ impl ExplorerApp {
                 .flex_col()
                 .rounded(px(theme::RADIUS_MD))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
-                .bg(rgb(theme::RAISED))
+                .border_color(rgba(theme::border()))
+                .bg(rgb(theme::raised()))
                 .overflow_hidden();
             for (index, trace) in traces.iter().enumerate() {
                 let name = trace
@@ -1091,7 +1091,7 @@ impl ExplorerApp {
                             .min_w_0()
                             .truncate()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(name),
                     );
                 if not_here {
@@ -1102,17 +1102,17 @@ impl ExplorerApp {
                             .py_0p5()
                             .rounded(px(theme::RADIUS_XS))
                             .border_1()
-                            .border_color(rgba(theme::BORDER))
-                            .bg(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border()))
+                            .bg(rgba(theme::border_soft()))
                             .font_family(theme::MONO_FONT)
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child("Not installed here"),
                     );
                 }
                 let row = div()
                     .when(index > 0, |row| {
-                        row.border_t_1().border_color(rgba(theme::BORDER_SOFT))
+                        row.border_t_1().border_color(rgba(theme::border_soft()))
                     })
                     .flex()
                     .items_center()
@@ -1132,7 +1132,7 @@ impl ExplorerApp {
                                     .min_w_0()
                                     .truncate()
                                     .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(counts),
                             ),
                     )
@@ -1264,8 +1264,8 @@ fn monitor_button(
         .child(label);
     if primary {
         button = button
-            .bg(rgb(theme::ACCENT))
-            .text_color(rgb(theme::ON_ACCENT));
+            .bg(rgb(theme::accent()))
+            .text_color(rgb(theme::on_accent()));
         if enabled {
             button = button
                 .cursor_pointer()
@@ -1277,21 +1277,21 @@ fn monitor_button(
     } else {
         button = button
             .border_1()
-            .border_color(rgba(theme::BORDER))
-            .bg(rgb(theme::RAISED));
+            .border_color(rgba(theme::border()))
+            .bg(rgb(theme::raised()));
         if enabled {
             button = button
-                .text_color(rgb(theme::TEXT_SOFT))
+                .text_color(rgb(theme::text_soft()))
                 .cursor_pointer()
                 .hover(|style| {
                     style
-                        .bg(rgb(theme::RAISED_HOVER))
-                        .border_color(rgba(theme::BORDER_STRONG))
+                        .bg(rgb(theme::raised_hover()))
+                        .border_color(rgba(theme::border_strong()))
                 })
                 .active(|style| style.opacity(0.8));
         } else {
             button = button
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .opacity(0.6);
         }
     }

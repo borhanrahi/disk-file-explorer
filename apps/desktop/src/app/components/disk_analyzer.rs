@@ -17,14 +17,16 @@ use crate::state::{format_bytes, format_date};
 use crate::{theme, ui};
 
 /// Pastel surfaces shared by the treemap, the sunburst and the extension pills.
-const PALETTE: [u32; 6] = [
-    theme::FOLDER_PERIWINKLE,
-    theme::FOLDER_AMBER,
-    theme::FOLDER_ROSE,
-    theme::FOLDER_MINT,
-    0xeae3f8,
-    0xffe3d4,
-];
+fn palette() -> [u32; 6] {
+    [
+        theme::folder_periwinkle(),
+        theme::folder_amber(),
+        theme::folder_rose(),
+        theme::folder_mint(),
+        0xeae3f8,
+        0xffe3d4,
+    ]
+}
 
 /// Indent added per tree level.
 const TREE_INDENT: f32 = 16.;
@@ -116,7 +118,7 @@ impl ExplorerApp {
                 icons::HARD_DRIVE,
                 "Reading the folder tree\u{2026}",
                 &detail,
-                theme::ACCENT_SOFT,
+                theme::accent_soft(),
             )
         } else {
             div()
@@ -126,11 +128,11 @@ impl ExplorerApp {
                 .items_center()
                 .justify_center()
                 .gap_3()
-                .child(icons::icon(icons::HARD_DRIVE, 34., theme::FAINT))
+                .child(icons::icon(icons::HARD_DRIVE, 34., theme::faint()))
                 .child(
                     div()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child("Nothing scanned yet"),
                 )
                 .child(
@@ -246,12 +248,12 @@ impl ExplorerApp {
     fn elevate_banner(&mut self, cx: &mut Context<Self>) -> Div {
         div()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::FOLDER_AMBER))
+            .bg(rgb(theme::folder_amber()))
             .p_3()
             .flex()
             .items_center()
             .gap_3()
-            .child(icons::icon(icons::SHIELD_ALERT, 16., theme::ON_FOLDER_AMBER))
+            .child(icons::icon(icons::SHIELD_ALERT, 16., theme::on_folder_amber()))
             .child(
                 div()
                     .flex_1()
@@ -262,13 +264,13 @@ impl ExplorerApp {
                         div()
                             .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme::ON_FOLDER_AMBER))
+                            .text_color(rgb(theme::on_folder_amber()))
                             .child("Administrator rights unlock the $MFT scan"),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::ON_FOLDER_AMBER))
+                            .text_color(rgb(theme::on_folder_amber()))
                             .opacity(0.8)
                             .child("Without them this drive is walked folder by folder: slower, and protected system files are skipped."),
                     ),
@@ -303,7 +305,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.elevate_prompt = false;
                 cx.notify();
@@ -314,8 +316,8 @@ impl ExplorerApp {
                     .w(px(470.))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -331,21 +333,21 @@ impl ExplorerApp {
                                 div()
                                     .size(px(32.))
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::FOLDER_AMBER))
+                                    .bg(rgb(theme::folder_amber()))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(icons::icon(
                                         icons::SHIELD_ALERT,
                                         16.,
-                                        theme::ON_FOLDER_AMBER,
+                                        theme::on_folder_amber(),
                                     )),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(if junk || uninstaller {
                                         "Restart with administrator rights?"
                                     } else {
@@ -356,7 +358,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(if junk {
                                 "Some cleanup targets need administrator rights: Windows update cache, logs, Prefetch and other protected items. Cleaning them asks for elevation for that job only; the window never restarts."
                             } else if uninstaller {
@@ -368,7 +370,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(if junk {
                                 "Without approval those protected rules are skipped."
                             } else if uninstaller {
@@ -681,57 +683,57 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(chip(elapsed, theme::FOLDER_MINT, theme::ON_FOLDER_MINT))
+                            .child(chip(elapsed, theme::folder_mint(), theme::on_folder_mint()))
                             .when(scan.cached, |row| {
                                 row.child(chip(
                                     match scan.index_age {
                                         Some(age) => format!("cached \u{b7} {}", age_label(age)),
                                         None => "cached".to_string(),
                                     },
-                                    theme::FOLDER_MINT,
-                                    theme::ON_FOLDER_MINT,
+                                    theme::folder_mint(),
+                                    theme::on_folder_mint(),
                                 ))
                             })
                             .when(scan.truncated, |row| {
                                 row.child(chip(
                                     "entry limit hit".to_string(),
-                                    theme::FOLDER_AMBER,
-                                    theme::ON_FOLDER_AMBER,
+                                    theme::folder_amber(),
+                                    theme::on_folder_amber(),
                                 ))
                             })
                             .when(scan.errors > 0, |row| {
                                 row.child(chip(
                                     format!("{} unreadable", scan.errors),
-                                    theme::FOLDER_ROSE,
-                                    theme::ON_FOLDER_ROSE,
+                                    theme::folder_rose(),
+                                    theme::on_folder_rose(),
                                 ))
                             })
                             .when(scan.sparse > 0, |row| {
                                 row.child(chip(
                                     format!("{} sparse", scan.sparse),
-                                    theme::FOLDER_PERIWINKLE,
-                                    theme::ON_FOLDER_PERIWINKLE,
+                                    theme::folder_periwinkle(),
+                                    theme::on_folder_periwinkle(),
                                 ))
                             })
                             .when(scan.compressed > 0, |row| {
                                 row.child(chip(
                                     format!("{} compressed", scan.compressed),
-                                    theme::FOLDER_PERIWINKLE,
-                                    theme::ON_FOLDER_PERIWINKLE,
+                                    theme::folder_periwinkle(),
+                                    theme::on_folder_periwinkle(),
                                 ))
                             })
                             .when(scan.streams > 0, |row| {
                                 row.child(chip(
                                     format!("{} extra streams", scan.streams),
-                                    theme::FOLDER_PERIWINKLE,
-                                    theme::ON_FOLDER_PERIWINKLE,
+                                    theme::folder_periwinkle(),
+                                    theme::on_folder_periwinkle(),
                                 ))
                             })
                             .when_some(diff, |row, (age, delta)| {
                                 let (background, foreground) = if delta > 0 {
-                                    (theme::FOLDER_AMBER, theme::ON_FOLDER_AMBER)
+                                    (theme::folder_amber(), theme::on_folder_amber())
                                 } else {
-                                    (theme::FOLDER_MINT, theme::ON_FOLDER_MINT)
+                                    (theme::folder_mint(), theme::on_folder_mint())
                                 };
                                 row.child(chip(
                                     format!("{} since {age}", signed_bytes(delta)),
@@ -745,14 +747,14 @@ impl ExplorerApp {
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_DISPLAY))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("Disk Analyzer"),
                     )
                     .child(
                         div()
                             .truncate()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!(
                                 "{} files \u{b7} {} folders \u{b7} {} \u{b7} {}",
                                 scan.files,
@@ -819,14 +821,14 @@ impl ExplorerApp {
                     .font_family(theme::MONO_FONT)
                     .text_size(px(theme::FONT_TINY))
                     .text_color(if active {
-                        rgb(theme::ON_ACCENT)
+                        rgb(theme::on_accent())
                     } else {
-                        rgb(theme::MUTED)
+                        rgb(theme::muted())
                     })
-                    .when(active, |pill| pill.bg(rgb(theme::ACCENT)))
+                    .when(active, |pill| pill.bg(rgb(theme::accent())))
                     .when(!active, |pill| {
-                        pill.bg(rgb(theme::PANEL))
-                            .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                        pill.bg(rgb(theme::panel()))
+                            .hover(|style| style.bg(rgba(theme::hover_strong())))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate_keep_page(mount.clone(), cx);
@@ -867,14 +869,14 @@ impl ExplorerApp {
             Some((age, delta)) => (
                 signed_bytes(delta),
                 format!("Since a snapshot {age}"),
-                theme::FOLDER_ROSE,
-                theme::ON_FOLDER_ROSE,
+                theme::folder_rose(),
+                theme::on_folder_rose(),
             ),
             None => (
                 "No baseline".to_string(),
                 "Save a snapshot to compare".to_string(),
-                theme::FOLDER_ROSE,
-                theme::ON_FOLDER_ROSE,
+                theme::folder_rose(),
+                theme::on_folder_rose(),
             ),
         };
         let junk_total: u64 = self.junk_stats.iter().map(|(_, _, size)| *size).sum();
@@ -904,15 +906,15 @@ impl ExplorerApp {
                         _ => String::new(),
                     }
                 ),
-                theme::FOLDER_PERIWINKLE,
-                theme::ON_FOLDER_PERIWINKLE,
+                theme::folder_periwinkle(),
+                theme::on_folder_periwinkle(),
             ))
             .child(kpi_card(
                 "Allocated space",
                 allocated_value,
                 allocated_detail,
-                theme::FOLDER_AMBER,
-                theme::ON_FOLDER_AMBER,
+                theme::folder_amber(),
+                theme::on_folder_amber(),
             ))
             .child(kpi_card(
                 "Snapshot diff",
@@ -925,8 +927,8 @@ impl ExplorerApp {
                 "Junk presets",
                 junk_value,
                 junk_detail,
-                theme::FOLDER_MINT,
-                theme::ON_FOLDER_MINT,
+                theme::folder_mint(),
+                theme::on_folder_mint(),
             ))
     }
 
@@ -947,13 +949,13 @@ impl ExplorerApp {
                 .text_size(px(theme::FONT_UI))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(if view == current {
-                    rgb(theme::ON_ACCENT)
+                    rgb(theme::on_accent())
                 } else {
-                    rgb(theme::MUTED)
+                    rgb(theme::muted())
                 })
-                .when(view == current, |tab| tab.bg(rgb(theme::ACCENT)))
+                .when(view == current, |tab| tab.bg(rgb(theme::accent())))
                 .when(view != current, |tab| {
-                    tab.hover(|style| style.bg(rgba(theme::HOVER)))
+                    tab.hover(|style| style.bg(rgba(theme::hover())))
                 })
                 .active(|style| style.opacity(0.85))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -967,7 +969,7 @@ impl ExplorerApp {
             .h(px(36.))
             .px_1()
             .rounded_full()
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .flex()
             .items_center()
             .gap_1()
@@ -1006,7 +1008,7 @@ impl ExplorerApp {
             .h(px(22.))
             .px_2()
             .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
+            .border_color(rgba(theme::border_soft()))
             .child(div().w(px(TREE_TOGGLE)).flex_none())
             .child(div().w(px(14.)).flex_none())
             .child(self.tree_column_header("tree-head-folder", "FOLDER", None, Some(TreeSort::Name), sort, desc, cx))
@@ -1020,7 +1022,7 @@ impl ExplorerApp {
 
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .p_3()
             .flex()
             .flex_col()
@@ -1036,7 +1038,7 @@ impl ExplorerApp {
                         div()
                             .text_size(px(theme::FONT_LABEL))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("FOLDERS"),
                     )
                     .child(filter_field),
@@ -1049,7 +1051,7 @@ impl ExplorerApp {
                     .px_2()
                     .py_3()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(if filtering {
                         "No folder matches the filter."
                     } else {
@@ -1098,7 +1100,7 @@ impl ExplorerApp {
                             .when(!filtering, |button| {
                                 button
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         if this.just_activated() {
                                             return;
@@ -1117,7 +1119,7 @@ impl ExplorerApp {
                                     icons::CHEVRON_RIGHT
                                 },
                                 10.,
-                                theme::MUTED,
+                                theme::muted(),
                             ))
                             .into_any_element()
                     } else {
@@ -1133,7 +1135,7 @@ impl ExplorerApp {
                         .items_center()
                         .gap_1p5()
                         .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
                             // A click that started on the admin offer must not
                             // finish on a row that moved under the pointer.
@@ -1155,7 +1157,7 @@ impl ExplorerApp {
                         .child(icons::icon(
                             if *expanded { icons::FOLDER_OPEN } else { icons::FOLDER },
                             14.,
-                            theme::AMBER,
+                            theme::amber(),
                         ))
                         .child(
                             div()
@@ -1163,7 +1165,7 @@ impl ExplorerApp {
                                 .min_w_0()
                                 .truncate()
                                 .text_size(px(theme::FONT_UI))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .child(node.name.clone()),
                         )
                         .child(tree_cell(COL_PERCENT, format!("{:.1}%", percent * 100.)))
@@ -1179,7 +1181,7 @@ impl ExplorerApp {
                     .pl(px(8. + *depth as f32 * TREE_INDENT + TREE_TOGGLE + 6. + 14. + 6.))
                     .py_1()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .italic()
                     .child(text.clone())
                     .into_any_element(),
@@ -1194,9 +1196,9 @@ impl ExplorerApp {
                     .px_2()
                     .pt_1()
                     .border_t_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
+                    .border_color(rgba(theme::border_soft()))
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(self.tree_pager("tree-prev", "\u{2039} Prev", page > 0, -1, cx))
                     .child(format!("{} / {}", page + 1, page_count))
                     .child(self.tree_pager(
@@ -1230,14 +1232,14 @@ impl ExplorerApp {
             .items_center()
             .text_size(px(theme::FONT_TINY))
             .text_color(rgb(if enabled {
-                theme::ACCENT_SOFT
+                theme::accent_soft()
             } else {
-                theme::FAINT
+                theme::faint()
             }))
             .when(enabled, |button| {
                 button
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .hover(|style| style.bg(rgba(theme::hover())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if delta < 0 {
                             this.tree_page = this.tree_page.saturating_sub((-delta) as usize);
@@ -1288,13 +1290,13 @@ impl ExplorerApp {
             .px_2()
             .rounded(px(theme::RADIUS_XS))
             .border_1()
-            .border_color(rgba(theme::BORDER))
+            .border_color(rgba(theme::border()))
             .flex()
             .items_center()
             .text_size(px(theme::FONT_TINY))
-            .text_color(rgb(theme::MUTED))
+            .text_color(rgb(theme::muted()))
             .cursor_pointer()
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 on_click(this);
                 cx.notify();
@@ -1329,7 +1331,7 @@ impl ExplorerApp {
                     .min_w_0()
                     .truncate()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(if relative.is_empty() {
                         format!("{} - click a folder to drill in", scan.root.path)
                     } else {
@@ -1353,7 +1355,7 @@ impl ExplorerApp {
         let mut panel = div()
             .w_full()
             .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::panel()))
             .p_3()
             .flex()
             .flex_col()
@@ -1372,8 +1374,8 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::TEXT_SOFT))
-                    .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                    .text_color(rgb(theme::text_soft()))
+                    .child(icons::icon(icons::FILE, 13., theme::slate()))
                     .child(div().min_w_0().truncate().child(node.path.clone()))
                     .child(format_bytes(node.size))
                     .child(div().flex_1())
@@ -1399,7 +1401,7 @@ impl ExplorerApp {
             .h(px(TREEMAP_HEIGHT))
             .rounded(px(theme::RADIUS_SM))
             .overflow_hidden()
-            .bg(rgb(theme::PANEL));
+            .bg(rgb(theme::panel()));
         for (index, cell) in cells.into_iter().enumerate() {
             let path = cell.path;
             let is_dir = cell.is_dir;
@@ -1415,10 +1417,10 @@ impl ExplorerApp {
                 .overflow_hidden()
                 .bg(rgb(cell.color))
                 .border_1()
-                .border_color(rgba((theme::TEXT << 8) | 0x24))
+                .border_color(rgba((theme::text() << 8) | 0x24))
                 .p_0p5()
                 .cursor_pointer()
-                .hover(|style| style.border_color(rgba(theme::ACCENT)))
+                .hover(|style| style.border_color(rgba(theme::accent())))
                 .tooltip(ui::tooltip(format!("{name} \u{b7} {}", format_bytes(size))))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if is_dir {
@@ -1435,7 +1437,7 @@ impl ExplorerApp {
                         .truncate()
                         .text_size(px(theme::FONT_TINY))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(name),
                 );
             }
@@ -1444,7 +1446,7 @@ impl ExplorerApp {
                     div()
                         .truncate()
                         .text_size(px(9.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format_bytes(size)),
                 );
             }
@@ -1464,8 +1466,8 @@ impl ExplorerApp {
             .px_2()
             .rounded_full()
             .border_1()
-            .border_color(rgba(if editing { theme::ACCENT } else { theme::BORDER }))
-            .bg(rgb(theme::RAISED))
+            .border_color(rgba(if editing { theme::accent() } else { theme::border() }))
+            .bg(rgb(theme::raised()))
             .flex()
             .items_center()
             .gap_1p5()
@@ -1474,18 +1476,18 @@ impl ExplorerApp {
                 this.tree_filter_editing = true;
                 cx.notify();
             }))
-            .child(icons::icon(icons::SEARCH, 12., theme::FAINT))
+            .child(icons::icon(icons::SEARCH, 12., theme::faint()))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(if empty { theme::FAINT } else { theme::TEXT }))
+                    .text_color(rgb(if empty { theme::faint() } else { theme::text() }))
                     .child(if empty { "Filter folders".to_string() } else { query }),
             )
             .when(editing, |field| {
-                field.child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(theme::ACCENT)))
+                field.child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(theme::accent())))
             })
             .when(!empty, |field| {
                 field.child(
@@ -1498,12 +1500,12 @@ impl ExplorerApp {
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                        .hover(|style| style.bg(rgba(theme::hover_strong())))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.tree_filter.clear();
                             cx.notify();
                         }))
-                        .child(icons::icon(icons::X, 9., theme::MUTED)),
+                        .child(icons::icon(icons::X, 9., theme::muted())),
                 )
             })
     }
@@ -1528,7 +1530,7 @@ impl ExplorerApp {
             .gap_0p5()
             .text_size(px(theme::FONT_TINY))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(if active { theme::ACCENT_SOFT } else { theme::FAINT }));
+            .text_color(rgb(if active { theme::accent_soft() } else { theme::faint() }));
         cell = match width {
             Some(width) => cell.w(px(width)).justify_end(),
             None => cell.flex_1().min_w_0(),
@@ -1538,13 +1540,13 @@ impl ExplorerApp {
             cell = cell.child(icons::icon(
                 if desc { icons::CHEVRON_DOWN } else { icons::CHEVRON_UP },
                 9.,
-                theme::ACCENT_SOFT,
+                theme::accent_soft(),
             ));
         }
         if let Some(column) = column {
             cell = cell
                 .cursor_pointer()
-                .hover(|style| style.text_color(rgb(theme::MUTED)))
+                .hover(|style| style.text_color(rgb(theme::muted())))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if this.tree_sort == column {
                         this.tree_sort_desc = !this.tree_sort_desc;
@@ -1586,7 +1588,7 @@ fn tree_cell(width: f32, value: String) -> Div {
         .text_right()
         .font_features(ui::tnum())
         .text_size(px(theme::FONT_TINY))
-        .text_color(rgb(theme::MUTED))
+        .text_color(rgb(theme::muted()))
         .child(value)
 }
 
@@ -1772,7 +1774,7 @@ fn extension_card(
 ) -> Div {
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -1785,7 +1787,7 @@ fn extension_card(
                 .items_center()
                 .gap_1()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::ACCENT_SOFT))
+                .text_color(rgb(theme::accent_soft()))
                 .child(format!(".{active} files only"))
                 .child(
                     div()
@@ -1793,7 +1795,7 @@ fn extension_card(
                         .px_1()
                         .rounded(px(theme::RADIUS_XS))
                         .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.filter_by_extension(String::new(), cx);
                         }))
@@ -1805,12 +1807,12 @@ fn extension_card(
         card = card.child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("No files scanned."),
         );
     }
     for (index, stat) in scan.extensions.iter().take(8).enumerate() {
-        let color = PALETTE[index % PALETTE.len()];
+        let color = palette()[index % palette().len()];
         let extension = stat.extension.clone();
         let is_active = active == Some(stat.extension.as_str());
         card = card.child(
@@ -1823,9 +1825,9 @@ fn extension_card(
                 .items_center()
                 .gap_2()
                 .cursor_pointer()
-                .when(is_active, |row| row.bg(rgba(theme::SELECTED)))
+                .when(is_active, |row| row.bg(rgba(theme::selected())))
                 .when(!is_active, |row| {
-                    row.hover(|style| style.bg(rgba(theme::HOVER)))
+                    row.hover(|style| style.bg(rgba(theme::hover())))
                 })
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.filter_by_extension(extension.clone(), cx);
@@ -1838,7 +1840,7 @@ fn extension_card(
                         .bg(rgb(color))
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(format!(".{}", stat.extension)),
                 )
                 .child(
@@ -1847,7 +1849,7 @@ fn extension_card(
                         .text_right()
                         .font_features(ui::tnum())
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format_bytes(stat.size)),
                 ),
         );
@@ -1969,7 +1971,7 @@ fn treemap_layout(root: &ScanNode, width: f32, height: f32) -> Vec<TreemapCell> 
                 name: child.name.clone(),
                 size: child.size,
                 is_dir: child.is_dir,
-                color: shade(PALETTE[branch % PALETTE.len()], depth),
+                color: shade(palette()[branch % palette().len()], depth),
                 x: cell.0,
                 y: cell.1,
                 w: cell.2,
@@ -2016,7 +2018,7 @@ fn sunburst_panel(scan: &ScanResult) -> Div {
             (
                 child.name.clone(),
                 child.size,
-                PALETTE[index % PALETTE.len()],
+                palette()[index % palette().len()],
             )
         })
         .collect();
@@ -2025,7 +2027,7 @@ fn sunburst_panel(scan: &ScanResult) -> Div {
         .h(px(260.))
         .w_full()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .gap_4()
@@ -2078,14 +2080,14 @@ fn sunburst_panel(scan: &ScanResult) -> Div {
                                 .min_w_0()
                                 .truncate()
                                 .text_size(px(theme::FONT_UI))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .child(name),
                         )
                         .child(
                             div()
                                 .font_features(ui::tnum())
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(format_bytes(size)),
                         )
                 })),
@@ -2106,7 +2108,7 @@ fn largest_panel(
     let max = files.first().map(|file| file.size).unwrap_or(1).max(1);
     let mut panel = div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -2123,10 +2125,10 @@ fn largest_panel(
                             .px_2()
                             .py_0p5()
                             .rounded_full()
-                            .bg(rgba(theme::ACCENT_WASH))
+                            .bg(rgba(theme::accent_wash()))
                             .font_family(theme::MONO_FONT)
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .text_color(rgb(theme::accent_soft()))
                             .child(format!(".{extension}")),
                     )
                 }),
@@ -2136,7 +2138,7 @@ fn largest_panel(
             div()
                 .py_2()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(if extension.is_some() {
                     "No files with this extension."
                 } else {
@@ -2157,7 +2159,7 @@ fn largest_panel(
                 .items_center()
                 .gap_2()
                 .cursor_pointer()
-                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .hover(|style| style.bg(rgba(theme::hover())))
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, _window, cx| {
@@ -2181,14 +2183,14 @@ fn largest_panel(
                         cx.notify();
                     }),
                 )
-                .child(icons::icon(icons::FILE, 13., theme::SLATE))
+                .child(icons::icon(icons::FILE, 13., theme::slate()))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(file.path.clone()),
                 )
                 .child(
@@ -2197,12 +2199,12 @@ fn largest_panel(
                         .h(px(4.))
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(rgba(theme::TRACK))
+                        .bg(rgba(theme::track()))
                         .child(
                             div()
                                 .h_full()
                                 .rounded_full()
-                                .bg(rgb(theme::ACCENT))
+                                .bg(rgb(theme::accent()))
                                 .w(relative(file.size as f32 / max as f32)),
                         ),
                 )
@@ -2212,7 +2214,7 @@ fn largest_panel(
                         .text_right()
                         .font_features(ui::tnum())
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format_bytes(file.size)),
                 ),
         );
@@ -2245,7 +2247,7 @@ fn sunburst_segments(scan: &ScanResult) -> Vec<RingSegment> {
 
     for (index, (node, size)) in spans.iter().enumerate() {
         let sweep = std::f32::consts::TAU * (size / span_total);
-        let color = PALETTE[index % PALETTE.len()];
+        let color = palette()[index % palette().len()];
         segments.push(RingSegment {
             start: angle,
             end: angle + sweep,
@@ -2313,7 +2315,7 @@ fn lighten(color: u32, amount: f32) -> u32 {
 fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -2322,23 +2324,23 @@ fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
         .child(
             div()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(format!("against a snapshot from {age}")),
         );
     if deltas.is_empty() {
         card = card.child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("Nothing changed."),
         );
     }
     for (index, delta) in deltas.iter().take(8).enumerate() {
         let change = delta.delta();
         let color = if change > 0 {
-            theme::ROSE
+            theme::rose()
         } else {
-            theme::EMERALD
+            theme::emerald()
         };
         card = card.child(
             div()
@@ -2352,7 +2354,7 @@ fn changes_card(age: &str, deltas: &[FolderDelta]) -> Div {
                         .min_w_0()
                         .truncate()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(delta.path.clone()),
                 )
                 .child(
@@ -2440,7 +2442,7 @@ fn signed_bytes(delta: i64) -> String {
 fn skipped_card(scan: &ScanResult) -> Div {
     div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .flex_col()
@@ -2449,7 +2451,7 @@ fn skipped_card(scan: &ScanResult) -> Div {
         .child(
             div()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(format!(
                     "{} folders could not be read (access denied). Run the app as administrator to include them.",
                     scan.skipped.len()
@@ -2459,7 +2461,7 @@ fn skipped_card(scan: &ScanResult) -> Div {
             div()
                 .truncate()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child(path.clone())
         }))
 }
@@ -2533,7 +2535,7 @@ fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> 
         .child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child(title.to_string()),
         )
         .child(
@@ -2541,7 +2543,7 @@ fn centered_note(icon: &'static [u8], title: &str, detail: &str, color: u32) -> 
                 .max_w(px(420.))
                 .truncate()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(detail.to_string()),
         )
         .into_any_element()

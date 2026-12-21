@@ -194,13 +194,13 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.run_tab_action(action, cx);
             }))
-            .child(icons::icon(icon, 14., theme::MUTED))
+            .child(icons::icon(icon, 14., theme::muted()))
             .child(label)
     }
 
@@ -239,8 +239,8 @@ impl ExplorerApp {
             .p_1()
             .rounded(px(theme::RADIUS_LG))
             .border_1()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -280,7 +280,7 @@ impl ExplorerApp {
                 TabAction::NewWindow,
                 cx,
             ))
-            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(self.tab_menu_item(
                 "tab-close",
                 "Close tab",
@@ -295,7 +295,7 @@ impl ExplorerApp {
                 TabAction::CloseOthers,
                 cx,
             ))
-            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(self.tab_menu_item(
                 "tab-save-session",
                 "Save session…",

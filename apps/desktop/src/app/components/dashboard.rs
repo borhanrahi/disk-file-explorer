@@ -65,13 +65,13 @@ impl ExplorerApp {
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_DISPLAY))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("Dashboard"),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!(
                                 "{} drives \u{b7} {} apps \u{b7} everything at a glance",
                                 self.drives.len(),
@@ -91,7 +91,7 @@ impl ExplorerApp {
                             .flex_1()
                             .min_w_0()
                             .rounded(px(theme::RADIUS_LG))
-                            .bg(rgb(theme::PANEL))
+                            .bg(rgb(theme::panel()))
                             .p_3()
                             .flex()
                             .flex_col()
@@ -120,7 +120,7 @@ impl ExplorerApp {
                                 card.child(
                                     div()
                                         .text_size(px(theme::FONT_UI))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child("No apps measured yet."),
                                 )
                             })
@@ -137,7 +137,7 @@ impl ExplorerApp {
                                             .min_w_0()
                                             .truncate()
                                             .text_size(px(theme::FONT_UI))
-                                            .text_color(rgb(theme::TEXT_SOFT))
+                                            .text_color(rgb(theme::text_soft()))
                                             .child(name),
                                     )
                                     .child(
@@ -146,12 +146,12 @@ impl ExplorerApp {
                                             .h(px(4.))
                                             .rounded_full()
                                             .overflow_hidden()
-                                            .bg(rgba(theme::TRACK))
+                                            .bg(rgba(theme::track()))
                                             .child(
                                                 div()
                                                     .h_full()
                                                     .rounded_full()
-                                                    .bg(rgb(theme::ACCENT))
+                                                    .bg(rgb(theme::accent()))
                                                     .w(gpui::relative(size as f32 / max as f32)),
                                             ),
                                     )
@@ -161,7 +161,7 @@ impl ExplorerApp {
                                             .text_right()
                                             .font_features(ui::tnum())
                                             .text_size(px(theme::FONT_META))
-                                            .text_color(rgb(theme::MUTED))
+                                            .text_color(rgb(theme::muted()))
                                             .child(format_bytes(size)),
                                     )
                             }))
@@ -169,7 +169,7 @@ impl ExplorerApp {
                                 div()
                                     .pt_1()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format!("{} total", format_bytes(apps_total))),
                             ),
                     )
@@ -178,7 +178,7 @@ impl ExplorerApp {
                             .w(px(320.))
                             .flex_none()
                             .rounded(px(theme::RADIUS_LG))
-                            .bg(rgb(theme::PANEL))
+                            .bg(rgb(theme::panel()))
                             .p_3()
                             .flex()
                             .flex_col()
@@ -190,13 +190,13 @@ impl ExplorerApp {
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .font_features(ui::tnum())
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(format_bytes(junk_total)),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format!("{junk_count} rules to clean")),
                             )
                             .child(

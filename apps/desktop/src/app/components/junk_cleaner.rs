@@ -91,7 +91,7 @@ impl ExplorerApp {
 
             let mut card = div()
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::PANEL))
+                .bg(rgb(theme::panel()))
                 .p_3()
                 .flex()
                 .flex_col()
@@ -109,12 +109,12 @@ impl ExplorerApp {
                                 .rounded(px(theme::RADIUS_XS))
                                 .border_1()
                                 .border_color(if all_selected {
-                                    rgb(theme::ACCENT)
+                                    rgb(theme::accent())
                                 } else {
-                                    rgba(theme::BORDER_STRONG)
+                                    rgba(theme::border_strong())
                                 })
                                 .bg(if all_selected {
-                                    rgb(theme::ACCENT)
+                                    rgb(theme::accent())
                                 } else {
                                     rgba(0x00000000)
                                 })
@@ -137,7 +137,7 @@ impl ExplorerApp {
                                     check.child(icons::icon(
                                         icons::CHECK,
                                         11.,
-                                        theme::ON_ACCENT,
+                                        theme::on_accent(),
                                     ))
                                 }),
                         )
@@ -145,7 +145,7 @@ impl ExplorerApp {
                             div()
                                 .text_size(px(theme::FONT_UI))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child(*title),
                         )
                         .child(div().flex_1())
@@ -153,7 +153,7 @@ impl ExplorerApp {
                             div()
                                 .font_features(ui::tnum())
                                 .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child(format_bytes(group_total)),
                         ),
                 );
@@ -185,7 +185,7 @@ impl ExplorerApp {
                         .items_center()
                         .gap_3()
                         .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             if !this.junk_selected.remove(&toggle) {
                                 this.junk_selected.insert(toggle.clone());
@@ -199,12 +199,12 @@ impl ExplorerApp {
                                 .rounded(px(theme::RADIUS_XS))
                                 .border_1()
                                 .border_color(if checked {
-                                    rgb(theme::ACCENT)
+                                    rgb(theme::accent())
                                 } else {
-                                    rgba(theme::BORDER_STRONG)
+                                    rgba(theme::border_strong())
                                 })
                                 .bg(if checked {
-                                    rgb(theme::ACCENT)
+                                    rgb(theme::accent())
                                 } else {
                                     rgba(0x00000000)
                                 })
@@ -215,11 +215,11 @@ impl ExplorerApp {
                                     check.child(icons::icon(
                                         icons::CHECK,
                                         11.,
-                                        theme::ON_ACCENT,
+                                        theme::on_accent(),
                                     ))
                                 }),
                         )
-                        .child(icons::icon(icon, 14., theme::SLATE))
+                        .child(icons::icon(icon, 14., theme::slate()))
                         .child(
                             div()
                                 .flex_1()
@@ -231,7 +231,7 @@ impl ExplorerApp {
                                     div()
                                         .truncate()
                                         .text_size(px(theme::FONT_UI))
-                                        .text_color(rgb(theme::TEXT_SOFT))
+                                        .text_color(rgb(theme::text_soft()))
                                         .child(name),
                                 )
                                 .when(!description.is_empty(), |column| {
@@ -240,7 +240,7 @@ impl ExplorerApp {
                                             .truncate()
                                             .font_family(theme::MONO_FONT)
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .child(description),
                                     )
                                 }),
@@ -254,8 +254,8 @@ impl ExplorerApp {
                                     .py_0p5()
                                     .text_size(px(theme::FONT_TINY))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .bg(rgb(theme::FOLDER_AMBER))
-                                    .text_color(rgb(theme::ON_FOLDER_AMBER))
+                                    .bg(rgb(theme::folder_amber()))
+                                    .text_color(rgb(theme::on_folder_amber()))
                                     .child("Admin"),
                             )
                         })
@@ -268,8 +268,8 @@ impl ExplorerApp {
                                     .py_0p5()
                                     .text_size(px(theme::FONT_TINY))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .bg(rgb(theme::FOLDER_AMBER))
-                                    .text_color(rgb(theme::ON_FOLDER_AMBER))
+                                    .bg(rgb(theme::folder_amber()))
+                                    .text_color(rgb(theme::on_folder_amber()))
                                     .child(format!("{locked} locked")),
                             )
                         })
@@ -282,8 +282,8 @@ impl ExplorerApp {
                                     .py_0p5()
                                     .text_size(px(theme::FONT_TINY))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .bg(rgb(theme::FOLDER_ROSE))
-                                    .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                    .bg(rgb(theme::folder_rose()))
+                                    .text_color(rgb(theme::on_folder_rose()))
                                     .child(format!("{denied} denied")),
                             )
                         })
@@ -296,14 +296,14 @@ impl ExplorerApp {
                                 .text_size(px(theme::FONT_TINY))
                                 .font_weight(FontWeight::MEDIUM)
                                 .bg(rgb(if safe {
-                                    theme::FOLDER_MINT
+                                    theme::folder_mint()
                                 } else {
-                                    theme::FOLDER_AMBER
+                                    theme::folder_amber()
                                 }))
                                 .text_color(rgb(if safe {
-                                    theme::ON_FOLDER_MINT
+                                    theme::on_folder_mint()
                                 } else {
-                                    theme::ON_FOLDER_AMBER
+                                    theme::on_folder_amber()
                                 }))
                                 .child(if safe { "Safe" } else { "Advanced" }),
                         )
@@ -314,7 +314,7 @@ impl ExplorerApp {
                                 .text_right()
                                 .font_features(ui::tnum())
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(format_bytes(size)),
                         ),
                 );
@@ -327,13 +327,13 @@ impl ExplorerApp {
             div()
                 .id("junk-recycle")
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgb(theme::PANEL))
+                .bg(rgb(theme::panel()))
                 .p_3()
                 .flex()
                 .items_center()
                 .gap_3()
                 .cursor_pointer()
-                .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                .hover(|style| style.bg(rgb(theme::raised_hover())))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let key = crate::app::RECYCLE_BIN.to_string();
                     if !this.junk_selected.remove(&key) {
@@ -348,12 +348,12 @@ impl ExplorerApp {
                         .rounded(px(theme::RADIUS_XS))
                         .border_1()
                         .border_color(if bin_checked {
-                            rgb(theme::ACCENT)
+                            rgb(theme::accent())
                         } else {
-                            rgba(theme::BORDER_STRONG)
+                            rgba(theme::border_strong())
                         })
                         .bg(if bin_checked {
-                            rgb(theme::ACCENT)
+                            rgb(theme::accent())
                         } else {
                             rgba(0x00000000)
                         })
@@ -361,23 +361,23 @@ impl ExplorerApp {
                         .items_center()
                         .justify_center()
                         .when(bin_checked, |check| {
-                            check.child(icons::icon(icons::CHECK, 11., theme::ON_ACCENT))
+                            check.child(icons::icon(icons::CHECK, 11., theme::on_accent()))
                         }),
                 )
-                .child(icons::icon(icons::TRASH_2, 14., theme::SLATE))
+                .child(icons::icon(icons::TRASH_2, 14., theme::slate()))
                 .child(
                     div()
                         .flex_1()
                         .text_size(px(theme::FONT_UI))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child("Recycle Bin"),
                 )
                 .child(
                     div()
                         .font_features(ui::tnum())
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(format_bytes(self.recycle_size)),
                 ),
         );
@@ -392,8 +392,8 @@ impl ExplorerApp {
                     .gap_2()
                     .py_8()
                     .text_size(px(theme::FONT_BODY))
-                    .text_color(rgb(theme::FAINT))
-                    .child(icons::icon(icons::TRASH_2, 24., theme::FAINT))
+                    .text_color(rgb(theme::faint()))
+                    .child(icons::icon(icons::TRASH_2, 24., theme::faint()))
                     .child("Nothing to clean right now."),
             );
         }
@@ -426,14 +426,14 @@ impl ExplorerApp {
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_DISPLAY))
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .truncate()
                                     .child("Junk Cleaner"),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_BODY))
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(format!(
                                         "{} rules · {} reclaimable · {} selected · {} protected",
                                         visible_count,
@@ -457,15 +457,15 @@ impl ExplorerApp {
                                         .px_3()
                                         .rounded_full()
                                         .border_1()
-                                        .border_color(rgba((theme::ACCENT << 8) | 0x66))
+                                        .border_color(rgba((theme::accent() << 8) | 0x66))
                                         .flex()
                                         .items_center()
                                         .gap_1()
                                         .text_size(px(theme::FONT_UI))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(theme::ACCENT))
+                                        .text_color(rgb(theme::accent()))
                                         .cursor_pointer()
-                                        .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                                        .hover(|style| style.bg(rgb(theme::raised_hover())))
                                         .active(|style| style.opacity(0.8))
                                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                             if this.just_activated() {
@@ -473,7 +473,7 @@ impl ExplorerApp {
                                             }
                                             this.restart_elevated(cx)
                                         }))
-                                        .child(icons::icon(icons::SHIELD_ALERT, 13., theme::ACCENT))
+                                        .child(icons::icon(icons::SHIELD_ALERT, 13., theme::accent()))
                                         .child("Run as administrator"),
                                 )
                             })
@@ -504,8 +504,8 @@ impl ExplorerApp {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .when(selected_count > 0, |button| {
                                         button
-                                            .bg(rgb(theme::ACCENT))
-                                            .text_color(rgb(theme::ON_ACCENT))
+                                            .bg(rgb(theme::accent()))
+                                            .text_color(rgb(theme::on_accent()))
                                             .cursor_pointer()
                                             .hover(|style| style.opacity(0.9))
                                             .active(|style| style.opacity(0.8))
@@ -518,16 +518,16 @@ impl ExplorerApp {
                                     })
                                     .when(selected_count == 0, |button| {
                                         button
-                                            .bg(rgba(theme::BORDER_SOFT))
-                                            .text_color(rgb(theme::FAINT))
+                                            .bg(rgba(theme::border_soft()))
+                                            .text_color(rgb(theme::faint()))
                                     })
                                     .child(icons::icon(
                                         icons::TRASH_2,
                                         13.,
                                         if selected_count > 0 {
-                                            theme::ON_ACCENT
+                                            theme::on_accent()
                                         } else {
-                                            theme::FAINT
+                                            theme::faint()
                                         },
                                     ))
                                     .child(format!("Clean ({selected_count})")),
@@ -546,16 +546,16 @@ impl ExplorerApp {
                                     .cursor_pointer()
                                     .when(deep_armed, |button| {
                                         button
-                                            .bg(rgb(theme::ROSE))
+                                            .bg(rgb(theme::rose()))
                                             .text_color(rgb(0xffffff))
                                             .hover(|style| style.opacity(0.9))
                                     })
                                     .when(!deep_armed, |button| {
                                         button
                                             .border_1()
-                                            .border_color(rgba((theme::ROSE << 8) | 0x40))
-                                            .text_color(rgb(theme::ROSE))
-                                            .hover(|style| style.bg(rgb(theme::FOLDER_ROSE)))
+                                            .border_color(rgba((theme::rose() << 8) | 0x40))
+                                            .text_color(rgb(theme::rose()))
+                                            .hover(|style| style.bg(rgb(theme::folder_rose())))
                                     })
                                     .active(|style| style.opacity(0.8))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -567,7 +567,7 @@ impl ExplorerApp {
                                         if deep_armed {
                                             0xffffff
                                         } else {
-                                            theme::ROSE
+                                            theme::rose()
                                         },
                                     ))
                                     .child(if deep_armed {
@@ -582,13 +582,13 @@ impl ExplorerApp {
                 page.child(
                     div()
                         .rounded(px(theme::RADIUS_SM))
-                        .bg(rgb(theme::FOLDER_ROSE))
+                        .bg(rgb(theme::folder_rose()))
                         .px_3()
                         .py_2()
                         .flex()
                         .items_start()
                         .gap_2()
-                        .child(icons::icon(icons::SHIELD_ALERT, 14., theme::ON_FOLDER_ROSE))
+                        .child(icons::icon(icons::SHIELD_ALERT, 14., theme::on_folder_rose()))
                         .child(
                             div()
                                 .flex()
@@ -598,13 +598,13 @@ impl ExplorerApp {
                                     div()
                                         .text_size(px(theme::FONT_UI))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                        .text_color(rgb(theme::on_folder_rose()))
                                         .child("Confirm the deep clean"),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(theme::FONT_META))
-                                        .text_color(rgb(theme::ON_FOLDER_ROSE))
+                                        .text_color(rgb(theme::on_folder_rose()))
                                         .opacity(0.85)
                                         .child("Everything except app and browser data is selected. Uncheck what you want to keep. This also empties the Recycle Bin."),
                                 ),
@@ -662,7 +662,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(if scanning {
                                 "Scanning…".to_string()
                             } else {
@@ -696,19 +696,19 @@ impl ExplorerApp {
                         Animation::new(millis(900)).repeat(),
                         |icon, delta| icon.opacity(0.45 + 0.55 * delta),
                     )
-                    .child(icons::icon(icons::SEARCH, 34., theme::ACCENT)),
+                    .child(icons::icon(icons::SEARCH, 34., theme::accent())),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_HEADLINE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child("Scanning for junk…"),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_BODY))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("Measuring every rule · temp, caches, logs and app data"),
             )
             .child(
@@ -722,7 +722,7 @@ impl ExplorerApp {
                             .h(px(34.))
                             .px_3()
                             .rounded(px(theme::RADIUS_SM))
-                            .bg(rgb(theme::PANEL))
+                            .bg(rgb(theme::panel()))
                             .flex()
                             .items_center()
                             .gap_2()
@@ -733,14 +733,14 @@ impl ExplorerApp {
                                     icons::TRASH_2
                                 },
                                 13.,
-                                theme::FAINT,
+                                theme::faint(),
                             ))
                             .child(
                                 div()
                                     .flex_1()
                                     .truncate()
                                     .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .child(*title),
                             )
                             .child(
@@ -748,7 +748,7 @@ impl ExplorerApp {
                                     .w(px(54.))
                                     .h(px(8.))
                                     .rounded_full()
-                                    .bg(rgba(theme::TRACK)),
+                                    .bg(rgba(theme::track())),
                             )
                     })),
             )
@@ -759,13 +759,13 @@ impl ExplorerApp {
                     .px_4()
                     .rounded_full()
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
+                    .border_color(rgba(theme::border_strong()))
                     .flex()
                     .items_center()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.cancel_junk_scan(cx)
                     }))
@@ -804,19 +804,19 @@ impl ExplorerApp {
                         Animation::new(millis(700)).repeat(),
                         |icon, delta| icon.opacity(0.45 + 0.55 * delta),
                     )
-                    .child(icons::icon(icons::TRASH_2, 34., theme::ROSE)),
+                    .child(icons::icon(icons::TRASH_2, 34., theme::rose())),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_HEADLINE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child("Cleaning…"),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_BODY))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(current),
             )
             .child(
@@ -825,12 +825,12 @@ impl ExplorerApp {
                     .h(px(10.))
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(rgba(theme::TRACK))
+                    .bg(rgba(theme::track()))
                     .child(
                         div()
                             .h_full()
                             .rounded_full()
-                            .bg(rgb(theme::ACCENT))
+                            .bg(rgb(theme::accent()))
                             .w(relative(progress.ratio())),
                     ),
             )
@@ -839,7 +839,7 @@ impl ExplorerApp {
                     .font_family(theme::MONO_FONT)
                     .font_features(ui::tnum())
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(format!(
                         "{} of {} · {} items removed · {} skipped",
                         format_bytes(freed),
@@ -855,15 +855,15 @@ impl ExplorerApp {
                     .px_4()
                     .rounded_full()
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
+                    .border_color(rgba(theme::border_strong()))
                     .flex()
                     .items_center()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .when(!cancelled, |button| {
                         button
                             .cursor_pointer()
-                            .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                            .hover(|style| style.bg(rgb(theme::raised_hover())))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.cancel_junk_clean(cx)
                             }))

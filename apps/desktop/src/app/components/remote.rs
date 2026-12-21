@@ -166,7 +166,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.dismiss_remote_ask(cx);
             }))
@@ -176,8 +176,8 @@ impl ExplorerApp {
                     .w(px((self.window_width - 48.).min(460.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -189,13 +189,13 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icons::icon(icons::EXTERNAL_LINK, 16., theme::ACCENT))
+                            .child(icons::icon(icons::EXTERNAL_LINK, 16., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(title),
                             ),
                     )
@@ -203,13 +203,13 @@ impl ExplorerApp {
                         div()
                             .font_family(theme::MONO_FONT)
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(target),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(body),
                     )
                     .when(is_password, |panel| {
@@ -220,19 +220,19 @@ impl ExplorerApp {
                                 .rounded(px(theme::RADIUS_SM))
                                 .border_1()
                                 .border_color(rgba(theme::accent_alpha(0x66)))
-                                .bg(rgb(theme::RAISED))
+                                .bg(rgb(theme::raised()))
                                 .flex()
                                 .items_center()
                                 .gap_1()
                                 .text_size(px(theme::FONT_UI))
                                 .child(if dots.is_empty() {
                                     div()
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child("Password…")
                                 } else {
-                                    div().text_color(rgb(theme::TEXT)).child(dots)
+                                    div().text_color(rgb(theme::text())).child(dots)
                                 })
-                                .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                                .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
                                 .child(div().flex_1()),
                         )
                     })
@@ -256,14 +256,14 @@ impl ExplorerApp {
                                     .h(px(28.))
                                     .px_3()
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::ACCENT))
+                                    .bg(rgb(theme::accent()))
                                     .flex()
                                     .items_center()
                                     .gap_1()
                                     .cursor_pointer()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(theme::ON_ACCENT))
+                                    .text_color(rgb(theme::on_accent()))
                                     .hover(|style| style.opacity(0.9))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.submit_remote_ask(cx);
@@ -288,7 +288,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.dismiss_remote_connect(cx);
             }))
@@ -298,8 +298,8 @@ impl ExplorerApp {
                     .w(px((self.window_width - 48.).min(500.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -311,20 +311,20 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icons::icon(icons::EXTERNAL_LINK, 16., theme::ACCENT))
+                            .child(icons::icon(icons::EXTERNAL_LINK, 16., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("Connect to a server"),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child("Type an ftp:// or sftp:// address. No scheme means sftp://."),
                     )
                     .child(
@@ -334,19 +334,19 @@ impl ExplorerApp {
                             .rounded(px(theme::RADIUS_SM))
                             .border_1()
                             .border_color(rgba(theme::accent_alpha(0x66)))
-                            .bg(rgb(theme::RAISED))
+                            .bg(rgb(theme::raised()))
                             .flex()
                             .items_center()
                             .gap_1()
                             .text_size(px(theme::FONT_UI))
                             .child(if draft.is_empty() {
                                 div()
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child("sftp://user@host:22/folder")
                             } else {
-                                div().text_color(rgb(theme::TEXT)).child(draft)
+                                div().text_color(rgb(theme::text())).child(draft)
                             })
-                            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
                             .child(div().flex_1()),
                     )
                     .child(
@@ -368,14 +368,14 @@ impl ExplorerApp {
                                     .h(px(28.))
                                     .px_3()
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::ACCENT))
+                                    .bg(rgb(theme::accent()))
                                     .flex()
                                     .items_center()
                                     .gap_1()
                                     .cursor_pointer()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(theme::ON_ACCENT))
+                                    .text_color(rgb(theme::on_accent()))
                                     .hover(|style| style.opacity(0.9))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.submit_remote_connect(cx);

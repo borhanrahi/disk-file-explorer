@@ -89,7 +89,7 @@ fn track_menu_empty(text: &str) -> Div {
         .px_2()
         .py_2()
         .text_size(px(theme::FONT_TINY))
-        .text_color(rgb(theme::FAINT))
+        .text_color(rgb(theme::faint()))
         .child(text.to_string())
 }
 
@@ -723,9 +723,9 @@ impl ExplorerApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let marker = if selected {
-            icons::icon(icons::CHECK, 14., theme::ACCENT).into_any_element()
+            icons::icon(icons::CHECK, 14., theme::accent()).into_any_element()
         } else {
-            icons::icon(icon, 14., theme::MUTED).into_any_element()
+            icons::icon(icon, 14., theme::muted()).into_any_element()
         };
         div()
             .id(id)
@@ -737,14 +737,14 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| on_click(this, cx)))
             .child(marker)
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(trailing, |row, trailing| {
-                row.child(icons::icon(trailing, 13., theme::FAINT))
+                row.child(icons::icon(trailing, 13., theme::faint()))
             })
     }
 
@@ -762,8 +762,8 @@ impl ExplorerApp {
                 .p_1()
                 .rounded(px(theme::RADIUS_LG))
                 .border_1()
-                .border_color(rgba(theme::BORDER_STRONG))
-                .bg(rgb(theme::POPOVER))
+                .border_color(rgba(theme::border_strong()))
+                .bg(rgb(theme::popover()))
                 .shadow_lg()
                 .flex()
                 .flex_col()
@@ -819,7 +819,7 @@ impl ExplorerApp {
                         .px_2()
                         .py_1()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .whitespace_normal()
                         .child("Drop an .srt / .ass / .vtt file here to add subtitles"),
                 );
@@ -883,8 +883,8 @@ impl ExplorerApp {
                 .p_1()
                 .rounded(px(theme::RADIUS_LG))
                 .border_1()
-                .border_color(rgba(theme::BORDER_STRONG))
-                .bg(rgb(theme::POPOVER))
+                .border_color(rgba(theme::border_strong()))
+                .bg(rgb(theme::popover()))
                 .shadow_lg()
                 .flex()
                 .flex_col()
@@ -966,8 +966,8 @@ impl ExplorerApp {
             .gap_3()
             .px_4()
             .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
-            .child(icons::icon(icons::CLAPPERBOARD, 20., theme::ACCENT))
+            .border_color(rgba(theme::border_soft()))
+            .child(icons::icon(icons::CLAPPERBOARD, 20., theme::accent()))
             .child(
                 div()
                     .flex()
@@ -978,14 +978,14 @@ impl ExplorerApp {
                         div()
                             .text_size(px(theme::FONT_LABEL))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .truncate()
                             .child(title),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!("Media Engine · {state_label}")),
                     ),
             )
@@ -1005,7 +1005,7 @@ impl ExplorerApp {
                 header
                     .child(
                         ui_pill("media-playlist-toggle", "Playlist", icons::PANEL_RIGHT)
-                            .when(show_playlist, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .when(show_playlist, |button| button.bg(rgba(theme::accent_wash())))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.settings.player.show_playlist =
                                     !this.settings.player.show_playlist;
@@ -1035,7 +1035,7 @@ impl ExplorerApp {
                     )
                     .child(
                         ui_pill("media-settings-toggle", "Settings", icons::LIST)
-                            .when(settings_open, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .when(settings_open, |button| button.bg(rgba(theme::accent_wash())))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 let open = if let Some(media) = this.media.as_mut() {
                                     media.settings_open = !media.settings_open;
@@ -1058,7 +1058,7 @@ impl ExplorerApp {
                                 if fullscreen { "Exit full" } else { "Fullscreen" },
                                 icons::MONITOR,
                             )
-                            .when(fullscreen, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .when(fullscreen, |button| button.bg(rgba(theme::accent_wash())))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.toggle_media_fullscreen(cx);
                             })),
@@ -1066,7 +1066,7 @@ impl ExplorerApp {
                     })
                     .child(
                         ui_pill("media-pip", "PiP", icons::EXTERNAL_LINK)
-                            .when(pip, |button| button.bg(rgba(theme::ACCENT_WASH)))
+                            .when(pip, |button| button.bg(rgba(theme::accent_wash())))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.media_enter_pip(cx);
                             })),
@@ -1098,20 +1098,20 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(rgba(theme::ACCENT_WASH))
-                    .child(icons::icon(icons::CLAPPERBOARD, 34., theme::ACCENT)),
+                    .bg(rgba(theme::accent_wash()))
+                    .child(icons::icon(icons::CLAPPERBOARD, 34., theme::accent())),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_TITLE))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::TEXT))
+                    .text_color(rgb(theme::text()))
                     .child("Media Engine"),
             )
             .child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("Double-click any audio or video file in Explorer to play it here. Scroll up rewinds, scroll down forwards."),
             );
         if !recent.is_empty() {
@@ -1120,7 +1120,7 @@ impl ExplorerApp {
                 div()
                     .text_size(px(theme::FONT_LABEL))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .pb_1()
                     .child("Recently played"),
             );
@@ -1141,12 +1141,12 @@ impl ExplorerApp {
                         .gap_2()
                         .cursor_pointer()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::TEXT_SOFT))
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .text_color(rgb(theme::text_soft()))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.open_media_file(open.clone(), cx);
                         }))
-                        .child(icons::icon(icons::MUSIC, 13., theme::MUTED))
+                        .child(icons::icon(icons::MUSIC, 13., theme::muted()))
                         .child(div().flex_1().min_w_0().truncate().child(name)),
                 );
             }
@@ -1193,12 +1193,12 @@ impl ExplorerApp {
                 div()
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
-                    .border_color(rgba(theme::ROSE))
+                    .border_color(rgba(theme::rose()))
                     .bg(rgba(0x1e1f260d))
                     .px_3()
                     .py_2()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::ROSE))
+                    .text_color(rgb(theme::rose()))
                     .child(format!("Playback error: {error}")),
             );
         }
@@ -1214,7 +1214,7 @@ impl ExplorerApp {
                 .overflow_hidden()
                 .bg(rgb(0x101116))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
+                .border_color(rgba(theme::border()))
                 .on_prepaint(move |payload, window, _cx| {
                     remember_window(window);
                     let scale = window.scale_factor();
@@ -1239,18 +1239,18 @@ impl ExplorerApp {
                     .gap_3()
                     .rounded(px(theme::RADIUS_MD))
                     .bg(rgb(0x101116))
-                    .child(icons::icon(icons::VIDEO, 42., theme::ACCENT_SOFT))
+                    .child(icons::icon(icons::VIDEO, 42., theme::accent_soft()))
                     .child(
                         div()
                             .text_size(px(theme::FONT_TITLE))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("Playing in picture-in-picture"),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child("Double-click the small window to bring the video back."),
                     )
                     .child(
@@ -1272,9 +1272,9 @@ impl ExplorerApp {
                 .justify_center()
                 .gap_3()
                 .rounded(px(theme::RADIUS_LG))
-                .bg(rgba(theme::BORDER_SOFT))
+                .bg(rgba(theme::border_soft()))
                 .border_1()
-                .border_color(rgba(theme::BORDER));
+                .border_color(rgba(theme::border()));
             match cover {
                 Some(image) => {
                     card = card.child(
@@ -1292,8 +1292,8 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .bg(rgba(theme::ACCENT_WASH))
-                            .child(icons::icon(icons::MUSIC, 64., theme::ACCENT)),
+                            .bg(rgba(theme::accent_wash()))
+                            .child(icons::icon(icons::MUSIC, 64., theme::accent())),
                     );
                 }
             }
@@ -1302,13 +1302,13 @@ impl ExplorerApp {
                     div()
                         .text_size(px(theme::FONT_TITLE))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(name.clone()),
                 )
                 .child(
                     div()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(path.clone()),
                 );
             column = column.child(card);
@@ -1375,9 +1375,9 @@ impl ExplorerApp {
                         .h(px(height))
                         .rounded(px(1.))
                         .bg(rgb(if index <= played_bars {
-                            theme::ACCENT
+                            theme::accent()
                         } else {
-                            theme::SLATE
+                            theme::slate()
                         }))
                         .when(index > played_bars, |bar| bar.opacity(0.35)),
                 );
@@ -1388,14 +1388,14 @@ impl ExplorerApp {
                 .flex_1()
                 .h(px(6.))
                 .rounded_full()
-                .bg(rgba(theme::BORDER))
+                .bg(rgba(theme::border()))
                 .child(
                     div()
                         .h_full()
                         .w(px(fraction * 600.))
                         .max_w_full()
                         .rounded_full()
-                        .bg(rgb(theme::ACCENT)),
+                        .bg(rgb(theme::accent())),
                 );
             bars = bars.child(track);
         }
@@ -1438,7 +1438,7 @@ impl ExplorerApp {
             .child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .child(format!(
                         "{} / {}",
                         format_clock(position),
@@ -1460,7 +1460,7 @@ impl ExplorerApp {
                 div()
                     .min_w(px(42.))
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(if muted {
                         "Muted".to_string()
                     } else {
@@ -1498,7 +1498,7 @@ impl ExplorerApp {
             .flex()
             .flex_col()
             .border_l_1()
-            .border_color(rgba(theme::BORDER_SOFT))
+            .border_color(rgba(theme::border_soft()))
             .child(
                 div()
                     .h(px(36.))
@@ -1507,10 +1507,10 @@ impl ExplorerApp {
                     .items_center()
                     .px_3()
                     .border_b_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
+                    .border_color(rgba(theme::border_soft()))
                     .text_size(px(theme::FONT_LABEL))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(format!("Playlist · {}", playlist.len())),
             )
             .child(
@@ -1542,16 +1542,16 @@ impl ExplorerApp {
                             .gap_2()
                             .cursor_pointer()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(if current { theme::ACCENT_SOFT } else { theme::TEXT_SOFT }))
-                            .when(current, |row| row.bg(rgba(theme::ACCENT_WASH)))
-                            .when(!current, |row| row.hover(|style| style.bg(rgba(theme::HOVER))))
+                            .text_color(rgb(if current { theme::accent_soft() } else { theme::text_soft() }))
+                            .when(current, |row| row.bg(rgba(theme::accent_wash())))
+                            .when(!current, |row| row.hover(|style| style.bg(rgba(theme::hover()))))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.media_play_index(index, cx);
                             }))
                             .child(icons::icon(
                                 if current { icons::VIDEO } else { icons::MUSIC },
                                 12.,
-                                if current { theme::ACCENT } else { theme::FAINT },
+                                if current { theme::accent() } else { theme::faint() },
                             ))
                             .child(div().flex_1().min_w_0().truncate().child(label))
                     })),
@@ -1607,7 +1607,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!("Current: {step}s")),
                     )
                     .into_any_element(),
@@ -1636,7 +1636,7 @@ impl ExplorerApp {
                     div()
                         .min_w(px(64.))
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(format!("{:.0}%", player.volume * 100.0)),
                 )
                 .child(
@@ -1682,7 +1682,7 @@ impl ExplorerApp {
                     div()
                         .min_w(px(54.))
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(format!("{} px", player.subtitle_size)),
                 )
                 .child(chip_button(
@@ -1703,7 +1703,7 @@ impl ExplorerApp {
                     div()
                         .min_w(px(74.))
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(format!("{} ms", player.subtitle_delay_ms)),
                 )
                 .child(chip_button(
@@ -1750,7 +1750,7 @@ impl ExplorerApp {
                     div()
                         .w(px(1.))
                         .h(px(18.))
-                        .bg(rgba(theme::BORDER))
+                        .bg(rgba(theme::border()))
                         .into_any_element(),
                 )
                 .child(chip_button(
@@ -1827,7 +1827,7 @@ impl ExplorerApp {
         column = column.child(
             div()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("Media Engine is the default player for audio and video in Explorer. Change it per file type from a file's Details panel (Opens with)."),
         );
 
@@ -1861,18 +1861,18 @@ fn ui_pill(id: &'static str, label: &str, icon: &'static [u8]) -> Stateful<Div> 
         .px_3()
         .rounded_full()
         .border_1()
-        .border_color(rgba(theme::BORDER))
-        .bg(rgb(theme::RAISED))
+        .border_color(rgba(theme::border()))
+        .bg(rgb(theme::raised()))
         .flex()
         .items_center()
         .gap_2()
         .cursor_pointer()
         .text_size(px(theme::FONT_META))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(rgb(theme::TEXT_SOFT))
-        .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+        .text_color(rgb(theme::text_soft()))
+        .hover(|style| style.bg(rgb(theme::raised_hover())))
         .active(|style| style.opacity(0.8))
-        .child(icons::icon(icon, 13., theme::ACCENT_SOFT))
+        .child(icons::icon(icon, 13., theme::accent_soft()))
         .child(label.to_string())
 }
 
@@ -1889,15 +1889,15 @@ fn chip_button(
         .px_2()
         .rounded_full()
         .border_1()
-        .border_color(rgba(if active { theme::ACCENT } else { theme::BORDER }))
-        .when(active, |chip| chip.bg(rgba(theme::ACCENT_WASH)))
+        .border_color(rgba(if active { theme::accent() } else { theme::border() }))
+        .when(active, |chip| chip.bg(rgba(theme::accent_wash())))
         .flex()
         .items_center()
         .cursor_pointer()
         .text_size(px(theme::FONT_TINY))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(rgb(if active { theme::ACCENT_SOFT } else { theme::TEXT_SOFT }))
-        .hover(|style| style.bg(rgba(theme::HOVER)))
+        .text_color(rgb(if active { theme::accent_soft() } else { theme::text_soft() }))
+        .hover(|style| style.bg(rgba(theme::hover())))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.change_player_setting(cx, change);
             cx.notify();
@@ -1913,8 +1913,8 @@ fn setting_row(title: &str, hint: &str, control: AnyElement) -> Div {
         .p_3()
         .rounded(px(theme::RADIUS_MD))
         .border_1()
-        .border_color(rgba(theme::BORDER_SOFT))
-        .bg(rgb(theme::RAISED))
+        .border_color(rgba(theme::border_soft()))
+        .bg(rgb(theme::raised()))
         .child(
             div()
                 .flex()
@@ -1924,13 +1924,13 @@ fn setting_row(title: &str, hint: &str, control: AnyElement) -> Div {
                     div()
                         .text_size(px(theme::FONT_UI))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(title.to_string()),
                 )
                 .child(
                     div()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(hint.to_string()),
                 ),
         )

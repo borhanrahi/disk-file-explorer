@@ -43,9 +43,9 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
-                    .when(is_active, |row| row.bg(rgba(theme::SELECTED)))
+                    .when(is_active, |row| row.bg(rgba(theme::selected())))
                     .when(!is_active, |row| {
-                        row.hover(|style| style.bg(rgba(theme::HOVER)))
+                        row.hover(|style| style.bg(rgba(theme::hover())))
                     })
                     .active(|style| style.opacity(0.85))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -56,9 +56,9 @@ impl ExplorerApp {
                         icon,
                         15.,
                         if is_active {
-                            theme::ACCENT_SOFT
+                            theme::accent_soft()
                         } else {
-                            theme::MUTED
+                            theme::muted()
                         },
                     ))
                     .child(
@@ -67,7 +67,7 @@ impl ExplorerApp {
                             .min_w_0()
                             .truncate()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child(label),
                     )
                     .child(
@@ -75,7 +75,7 @@ impl ExplorerApp {
                             .max_w(px(200.))
                             .truncate()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(hint),
                     ),
             );
@@ -90,8 +90,8 @@ impl ExplorerApp {
                     .gap_1()
                     .py_8()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
-                    .child(icons::icon(icons::SEARCH, 20., theme::FAINT))
+                    .text_color(rgb(theme::faint()))
+                    .child(icons::icon(icons::SEARCH, 20., theme::faint()))
                     .child("No matching places or commands"),
             );
         }
@@ -101,8 +101,8 @@ impl ExplorerApp {
             .h(px((self.window_height - 96.).min(440.)))
             .rounded(px(theme::RADIUS_XL))
             .border_1()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .overflow_hidden()
             .flex()
@@ -121,16 +121,16 @@ impl ExplorerApp {
                     .gap_2()
                     .px_3()
                     .border_b_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
-                    .child(icons::icon(icons::SEARCH, 16., theme::FAINT))
+                    .border_color(rgba(theme::border_soft()))
+                    .child(icons::icon(icons::SEARCH, 16., theme::faint()))
                     .child(
                         div()
                             .flex_1()
                             .text_size(px(theme::FONT_BODY))
                             .text_color(if placeholder {
-                                rgb(theme::FAINT)
+                                rgb(theme::faint())
                             } else {
-                                rgb(theme::TEXT)
+                                rgb(theme::text())
                             })
                             .child(if placeholder {
                                 "Jump to a folder or run a command…".to_string()
@@ -138,7 +138,7 @@ impl ExplorerApp {
                                 query.clone()
                             }),
                     )
-                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                    .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
                     .child(ui::kbd("esc")),
             )
             .child(list)
@@ -151,9 +151,9 @@ impl ExplorerApp {
                     .gap_2()
                     .px_3()
                     .border_t_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
+                    .border_color(rgba(theme::border_soft()))
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(ui::kbd("↑↓"))
                     .child("navigate")
                     .child(ui::kbd("↵"))
@@ -174,7 +174,7 @@ impl ExplorerApp {
             .flex()
             .justify_center()
             .items_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .child(panel)
     }
 }

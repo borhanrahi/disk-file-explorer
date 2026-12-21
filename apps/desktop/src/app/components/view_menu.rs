@@ -40,16 +40,16 @@ impl ExplorerApp {
                     .px_2()
                     .rounded_full()
                     .border_1()
-                    .border_color(rgba(theme::BORDER))
-                    .bg(rgb(theme::RAISED))
+                    .border_color(rgba(theme::border()))
+                    .bg(rgb(theme::raised()))
                     .gap_1()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
             })
             .when(!compact, |button| {
                 button
                     .size(px(28.))
                     .rounded_full()
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .hover(|style| style.bg(rgba(theme::hover())))
             })
             .flex()
             .items_center()
@@ -65,8 +65,8 @@ impl ExplorerApp {
             .tooltip(ui::tooltip(format!(
                 "Views, grouping and panes · {view_label}"
             )))
-            .when(compact, |button| button.child(icons::icon(icon, 14., theme::MUTED)))
-            .child(icons::icon(icons::CHEVRON_DOWN, 13., theme::MUTED))
+            .when(compact, |button| button.child(icons::icon(icon, 14., theme::muted())))
+            .child(icons::icon(icons::CHEVRON_DOWN, 13., theme::muted()))
     }
 
     fn view_menu_item(
@@ -89,15 +89,15 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.run_view_action(action, cx);
             }))
-            .child(icons::icon(icon, 14., theme::MUTED))
+            .child(icons::icon(icon, 14., theme::muted()))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when(checked, |item| {
-                item.child(icons::icon(icons::CHECK, 12., theme::ACCENT))
+                item.child(icons::icon(icons::CHECK, 12., theme::accent()))
             })
     }
 
@@ -160,8 +160,8 @@ impl ExplorerApp {
             .p_1()
             .rounded(px(theme::RADIUS_LG))
             .border_1()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -175,7 +175,7 @@ impl ExplorerApp {
                 cx,
             ));
         }
-        menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)));
+        menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())));
         for option in GroupBy::ALL {
             menu = menu.child(self.view_menu_item(
                 format!("Group by {}", option.label()),
@@ -185,14 +185,14 @@ impl ExplorerApp {
                 cx,
             ));
         }
-        menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)));
+        menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())));
         menu = menu.child(
             div()
                 .px_2()
                 .pt_1()
                 .text_size(px(theme::FONT_TINY))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("COLUMNS"),
         );
         for column in Column::ALL {
@@ -206,7 +206,7 @@ impl ExplorerApp {
             ));
         }
         menu = menu
-            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(self.view_menu_item(
                 "Show hidden",
                 icons::EYE,
@@ -249,7 +249,7 @@ impl ExplorerApp {
                 ViewAction::Shelf,
                 cx,
             ))
-            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(self.view_menu_item(
                 "Refresh",
                 icons::ROTATE_CW,

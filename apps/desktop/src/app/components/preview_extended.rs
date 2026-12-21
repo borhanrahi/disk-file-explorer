@@ -38,11 +38,11 @@ pub(crate) fn csv_body(table: &CsvTable, id_base: &'static str) -> AnyElement {
             .h(px(26.))
             .items_center()
             .border_b_1()
-            .border_color(rgba(theme::BORDER_SOFT))
-            .when(header, |row| row.bg(rgba(theme::BORDER_SOFT)))
+            .border_color(rgba(theme::border_soft()))
+            .when(header, |row| row.bg(rgba(theme::border_soft())))
             .text_size(px(theme::FONT_META))
             .when(header, |row| row.font_weight(FontWeight::SEMIBOLD))
-            .text_color(rgb(if header { theme::TEXT } else { theme::TEXT_SOFT }));
+            .text_color(rgb(if header { theme::text() } else { theme::text_soft() }));
         for index in 0..columns {
             let value = cells.get(index).cloned().unwrap_or_default();
             row = row.child(
@@ -69,7 +69,7 @@ pub(crate) fn csv_body(table: &CsvTable, id_base: &'static str) -> AnyElement {
                 .px_3()
                 .py_2()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(format!("… {hidden} more row(s)")),
         );
     }
@@ -97,14 +97,14 @@ pub(crate) fn email_body(mail: &EmailPreview, id_base: &'static str) -> AnyEleme
                 div()
                     .w(px(64.))
                     .flex_none()
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(label),
             )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .whitespace_normal()
                     .child(value.to_string()),
             )
@@ -121,7 +121,7 @@ pub(crate) fn email_body(mail: &EmailPreview, id_base: &'static str) -> AnyEleme
             div()
                 .text_size(px(theme::FONT_TITLE))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::text()))
                 .whitespace_normal()
                 .child(if mail.subject.trim().is_empty() {
                     "(no subject)".to_string()
@@ -141,9 +141,9 @@ pub(crate) fn email_body(mail: &EmailPreview, id_base: &'static str) -> AnyEleme
                     .py_1()
                     .rounded(px(theme::RADIUS_SM))
                     .border_1()
-                    .border_color(rgba(theme::BORDER))
+                    .border_color(rgba(theme::border()))
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(format!("{} · {}", name, format_bytes(*size as u64))),
             );
         }
@@ -151,12 +151,12 @@ pub(crate) fn email_body(mail: &EmailPreview, id_base: &'static str) -> AnyEleme
     }
     if !mail.body.trim().is_empty() {
         column = column
-            .child(div().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(
                 div()
                     .text_size(px(theme::FONT_BODY))
                     .line_height(gpui::relative(1.5))
-                    .text_color(rgb(theme::TEXT_SOFT))
+                    .text_color(rgb(theme::text_soft()))
                     .whitespace_normal()
                     .child(mail.body.clone()),
             );
@@ -191,9 +191,9 @@ pub(crate) fn hex_body(bytes: Arc<Vec<u8>>, total: u64, id_base: &'static str) -
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_TINY))
                         .whitespace_nowrap()
-                        .child(div().flex_none().text_color(rgb(theme::FAINT)).child(offset))
-                        .child(div().flex_none().text_color(rgb(theme::TEXT_SOFT)).child(hex))
-                        .child(div().flex_none().text_color(rgb(theme::ACCENT_SOFT)).child(ascii))
+                        .child(div().flex_none().text_color(rgb(theme::faint())).child(offset))
+                        .child(div().flex_none().text_color(rgb(theme::text_soft())).child(hex))
+                        .child(div().flex_none().text_color(rgb(theme::accent_soft())).child(ascii))
                         .into_any_element()
                 })
                 .collect::<Vec<_>>()
@@ -207,7 +207,7 @@ pub(crate) fn hex_body(bytes: Arc<Vec<u8>>, total: u64, id_base: &'static str) -
                 .px_4()
                 .py_1()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(format!(
                     "First {} of {}",
                     format_bytes(bytes.len() as u64),
@@ -241,11 +241,11 @@ pub(crate) fn archive_body(entries: &[ArchiveEntryInfo], id_base: &'static str) 
                         .pl(px(8. + depth as f32 * 14.))
                         .pr(px(8.))
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(if entry.is_dir { theme::TEXT } else { theme::TEXT_SOFT }))
+                        .text_color(rgb(if entry.is_dir { theme::text() } else { theme::text_soft() }))
                         .child(icons::icon(
                             if entry.is_dir { icons::FOLDER } else { icons::FILE },
                             13.,
-                            if entry.is_dir { theme::AMBER } else { theme::FAINT },
+                            if entry.is_dir { theme::amber() } else { theme::faint() },
                         ))
                         .child(div().flex_1().min_w_0().truncate().child(name.to_string()))
                         .when(!entry.is_dir, |row| {
@@ -253,7 +253,7 @@ pub(crate) fn archive_body(entries: &[ArchiveEntryInfo], id_base: &'static str) 
                                 div()
                                     .flex_none()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format_bytes(entry.size)),
                             )
                         })
@@ -272,9 +272,9 @@ pub(crate) fn archive_body(entries: &[ArchiveEntryInfo], id_base: &'static str) 
                 .px_4()
                 .py_2()
                 .border_b_1()
-                .border_color(rgba(theme::BORDER_SOFT))
+                .border_color(rgba(theme::border_soft()))
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child(format!(
                     "{folders} folder(s) · {files} file(s) · {}",
                     format_bytes(bytes)
@@ -296,7 +296,7 @@ pub(crate) fn document_body(text: &str, id_base: &'static str) -> AnyElement {
         .p_4()
         .text_size(px(theme::FONT_BODY))
         .line_height(gpui::relative(1.55))
-        .text_color(rgb(theme::TEXT_SOFT))
+        .text_color(rgb(theme::text_soft()))
         .when(rtl, |body| body.rtl().text_align(TextAlign::Right));
     let mut column = body;
     for paragraph in text.split('\n') {
@@ -323,7 +323,7 @@ fn note(message: &str) -> AnyElement {
         .justify_center()
         .p_6()
         .text_size(px(theme::FONT_META))
-        .text_color(rgb(theme::FAINT))
+        .text_color(rgb(theme::faint()))
         .child(message.to_string())
         .into_any_element()
 }

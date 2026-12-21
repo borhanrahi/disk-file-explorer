@@ -43,7 +43,7 @@ impl ExplorerApp {
             .flex()
             .flex_col()
             .when(index > 0, |pane| {
-                pane.border_l_1().border_color(rgba(theme::BORDER_SOFT))
+                pane.border_l_1().border_color(rgba(theme::border_soft()))
             })
             .on_mouse_down_all({
                 let weak = cx.weak_entity();
@@ -95,7 +95,7 @@ impl ExplorerApp {
                     .left(px(0.))
                     .bottom(px(0.))
                     .w(px(1.))
-                    .bg(rgba(theme::BORDER)),
+                    .bg(rgba(theme::border())),
             );
         }
         self.active_pane = previous;
@@ -233,12 +233,12 @@ impl ExplorerApp {
             .gap_0p5();
         for (index, row) in rows.iter().enumerate() {
             let (label, color) = match &row.kind {
-                crate::state::CompareKind::LeftOnly => ("Only in left", theme::ROSE),
-                crate::state::CompareKind::RightOnly => ("Only in right", theme::ORANGE),
+                crate::state::CompareKind::LeftOnly => ("Only in left", theme::rose()),
+                crate::state::CompareKind::RightOnly => ("Only in right", theme::orange()),
                 crate::state::CompareKind::Different(reason) => {
-                    (reason.as_str(), theme::ACCENT)
+                    (reason.as_str(), theme::accent())
                 }
-                crate::state::CompareKind::Same => ("Same", theme::EMERALD),
+                crate::state::CompareKind::Same => ("Same", theme::emerald()),
             };
             let left = row.left.clone();
             let right = row.right.clone();
@@ -253,9 +253,9 @@ impl ExplorerApp {
                 .gap_2()
                 .cursor_pointer()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::TEXT_SOFT))
+                .text_color(rgb(theme::text_soft()))
                 .when(same, |item| item.opacity(0.65))
-                .hover(|style| style.bg(rgba(theme::HOVER)))
+                .hover(|style| style.bg(rgba(theme::hover())))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Some(entry) = right.clone() {
                         let pane = if this.panes.len() > 1 { 1 } else { 0 };
@@ -293,7 +293,7 @@ impl ExplorerApp {
                             .flex_none()
                             .font_features(ui::tnum())
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(format!(
                                 "{} / {}",
                                 crate::state::format_bytes(left.size),
@@ -311,7 +311,7 @@ impl ExplorerApp {
                     .flex()
                     .justify_center()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child("Both folders are empty"),
             );
         }
@@ -326,7 +326,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_compare(cx)))
             .child(
                 div()
@@ -335,8 +335,8 @@ impl ExplorerApp {
                     .h(px((self.window_height - 96.).min(560.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -351,14 +351,14 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
-                            .child(icons::icon(icons::LIST, 16., theme::ACCENT))
+                            .border_color(rgba(theme::border_soft()))
+                            .child(icons::icon(icons::LIST, 16., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("Compare panes"),
                             )
                             .child(ui::badge(format!("{differs} different")))
@@ -372,12 +372,12 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.close_compare(cx)
                                     }))
                                     .tooltip(ui::tooltip("Close compare"))
-                                    .child(icons::icon(icons::X, 13., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 13., theme::muted())),
                             ),
                     )
                     .child(
@@ -388,9 +388,9 @@ impl ExplorerApp {
                             .px_4()
                             .py_2()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(
                                 div()
                                     .flex_1()
@@ -418,9 +418,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("Click a row to jump to it in its pane")
                             .child(div().flex_1())
                             .child(format!("{} names", rows.len())),

@@ -88,15 +88,15 @@ impl ExplorerApp {
                 .gap_2()
                 .py_1()
                 .border_b_1()
-                .border_color(rgba(theme::BORDER_SOFT))
-                .child(icons::icon(icons::FILE, 14., theme::MUTED))
+                .border_color(rgba(theme::border_soft()))
+                .child(icons::icon(icons::FILE, 14., theme::muted()))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .truncate()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(name),
                 );
             for (label, option, icon) in [
@@ -112,7 +112,7 @@ impl ExplorerApp {
                         icon,
                     )
                     .when(active, |pill| {
-                        pill.bg(rgba(theme::ACCENT_WASH))
+                        pill.bg(rgba(theme::accent_wash()))
                             .border_color(rgba(theme::accent_alpha(0x55)))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -132,7 +132,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_conflict(cx)))
             .child(
                 div()
@@ -140,8 +140,8 @@ impl ExplorerApp {
                     .w(px(560.))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -157,28 +157,28 @@ impl ExplorerApp {
                                 div()
                                     .size(px(32.))
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::FOLDER_AMBER))
+                                    .bg(rgb(theme::folder_amber()))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(icons::icon(
                                         icons::COPY,
                                         16.,
-                                        theme::ON_FOLDER_AMBER,
+                                        theme::on_folder_amber(),
                                     )),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(format!("{count} item(s) already exist")),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(destination),
                     )
                     .child(list)
@@ -269,15 +269,15 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .child(
                 div()
                     .id("resume-panel")
                     .w(px(480.))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -292,28 +292,28 @@ impl ExplorerApp {
                                 div()
                                     .size(px(32.))
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::FOLDER_PERIWINKLE))
+                                    .bg(rgb(theme::folder_periwinkle()))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(icons::icon(
                                         icons::ROTATE_CW,
                                         16.,
-                                        theme::ON_FOLDER_PERIWINKLE,
+                                        theme::on_folder_periwinkle(),
                                     )),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("An unfinished copy was found"),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(format!(
                                 "{count} file(s) still to copy. Resuming continues where it stopped."
                             )),
@@ -322,7 +322,7 @@ impl ExplorerApp {
                         div()
                             .text_size(px(theme::FONT_META))
                             .font_family(theme::MONO_FONT)
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .truncate()
                             .child(first),
                     )

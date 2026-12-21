@@ -313,13 +313,13 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.run_context_action(action, window, cx);
             }))
-            .child(icons::icon(icon, 14., theme::MUTED))
+            .child(icons::icon(icon, 14., theme::muted()))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(shortcut, |item, shortcut| item.child(ui::kbd(shortcut)))
     }
@@ -343,9 +343,9 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .when(open, |item| item.bg(rgba(theme::HOVER)))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .when(open, |item| item.bg(rgba(theme::hover())))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .active(|style| style.opacity(0.8))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered {
@@ -368,9 +368,9 @@ impl ExplorerApp {
                 }
                 cx.stop_propagation();
             }))
-            .child(icons::icon(icon, 14., theme::MUTED))
+            .child(icons::icon(icon, 14., theme::muted()))
             .child(div().flex_1().min_w_0().truncate().child(label))
-            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::FAINT));
+            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::faint()));
         let mut wrap = div()
             .id("ctx-add-archive-wrap")
             .relative()
@@ -395,8 +395,8 @@ impl ExplorerApp {
                 .p_1()
                 .rounded(px(theme::RADIUS_LG))
                 .border_1()
-                .border_color(rgba(theme::BORDER_STRONG))
-                .bg(rgb(theme::POPOVER))
+                .border_color(rgba(theme::border_strong()))
+                .bg(rgb(theme::popover()))
                 .shadow_lg()
                 .flex()
                 .flex_col()
@@ -454,18 +454,18 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.run_context_action(action, window, cx);
             }))
-            .child(icons::icon(icons::ARCHIVE, 14., theme::MUTED))
+            .child(icons::icon(icons::ARCHIVE, 14., theme::muted()))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .child(
                 div()
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(hint),
             )
     }
@@ -488,9 +488,9 @@ impl ExplorerApp {
             .gap_2()
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::TEXT_SOFT))
-            .when(open, |item| item.bg(rgba(theme::HOVER)))
-            .hover(|style| style.bg(rgba(theme::HOVER)))
+            .text_color(rgb(theme::text_soft()))
+            .when(open, |item| item.bg(rgba(theme::hover())))
+            .hover(|style| style.bg(rgba(theme::hover())))
             .active(|style| style.opacity(0.8))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered {
@@ -513,9 +513,9 @@ impl ExplorerApp {
                 }
                 cx.stop_propagation();
             }))
-            .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::MUTED))
+            .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::muted()))
             .child(div().flex_1().min_w_0().truncate().child("Send to"))
-            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::FAINT));
+            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::faint()));
         let mut wrap = div()
             .id("ctx-sendto-wrap")
             .relative()
@@ -540,8 +540,8 @@ impl ExplorerApp {
                 .p_1()
                 .rounded(px(theme::RADIUS_LG))
                 .border_1()
-                .border_color(rgba(theme::BORDER_STRONG))
-                .bg(rgb(theme::POPOVER))
+                .border_color(rgba(theme::border_strong()))
+                .bg(rgb(theme::popover()))
                 .shadow_lg()
                 .flex()
                 .flex_col()
@@ -553,7 +553,7 @@ impl ExplorerApp {
                         .px_2()
                         .py_1p5()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child("Nothing in SendTo"),
                 );
             }
@@ -569,14 +569,14 @@ impl ExplorerApp {
                         .gap_2()
                         .cursor_pointer()
                         .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::TEXT_SOFT))
-                        .hover(|style| style.bg(rgba(theme::HOVER)))
+                        .text_color(rgb(theme::text_soft()))
+                        .hover(|style| style.bg(rgba(theme::hover())))
                         .active(|style| style.opacity(0.8))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.context_menu = None;
                             this.send_selection_to(path.clone(), cx);
                         }))
-                        .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::MUTED))
+                        .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::muted()))
                         .child(div().flex_1().min_w_0().truncate().child(label)),
                 );
             }
@@ -670,8 +670,8 @@ impl ExplorerApp {
             .p_1()
             .rounded(px(theme::RADIUS_LG))
             .border_1()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .flex()
             .flex_col()

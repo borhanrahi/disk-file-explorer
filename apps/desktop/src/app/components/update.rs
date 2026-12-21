@@ -202,7 +202,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.dismiss_update(cx);
             }))
@@ -212,8 +212,8 @@ impl ExplorerApp {
                     .w(px(470.))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -229,35 +229,35 @@ impl ExplorerApp {
                                 div()
                                     .size(px(32.))
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::FOLDER_PERIWINKLE))
+                                    .bg(rgb(theme::folder_periwinkle()))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(icons::icon(
                                         icons::DOWNLOAD,
                                         16.,
-                                        theme::ON_FOLDER_PERIWINKLE,
+                                        theme::on_folder_periwinkle(),
                                     )),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("Update available"),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(body),
                     )
                     .when_some(error, |panel, error| {
                         panel.child(
                             div()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::ROSE))
+                                .text_color(rgb(theme::rose()))
                                 .child(error),
                         )
                     })
@@ -265,7 +265,7 @@ impl ExplorerApp {
                         panel.child(
                             div()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child("Downloading the installer…"),
                         )
                     })
@@ -279,9 +279,9 @@ impl ExplorerApp {
                                 div()
                                     .id("update-notes")
                                     .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::MUTED))
+                                    .text_color(rgb(theme::muted()))
                                     .cursor_pointer()
-                                    .hover(|style| style.text_color(rgb(theme::ACCENT)))
+                                    .hover(|style| style.text_color(rgb(theme::accent())))
                                     .on_click(cx.listener(move |_, _: &ClickEvent, _, _| {
                                         crate::app::open_path(&page_url);
                                     }))
@@ -323,14 +323,14 @@ impl ExplorerApp {
                                     .gap_1()
                                     .cursor_pointer()
                                     .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::ACCENT))
+                                    .text_color(rgb(theme::accent()))
                                     .when(downloading, |button| button.opacity(0.6))
                                     .hover(|style| style.bg(rgba(theme::accent_alpha(0x22))))
                                     .active(|style| style.opacity(0.8))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.install_update(cx);
                                     }))
-                                    .child(icons::icon(icons::DOWNLOAD, 13., theme::ACCENT))
+                                    .child(icons::icon(icons::DOWNLOAD, 13., theme::accent()))
                                     .child(if downloading {
                                         "Downloading…"
                                     } else if installer.is_some() {

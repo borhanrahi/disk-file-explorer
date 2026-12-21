@@ -123,7 +123,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.dismiss_recycle_confirm(cx);
             }))
@@ -133,8 +133,8 @@ impl ExplorerApp {
                     .w(px(450.))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_5()
                     .flex()
@@ -150,28 +150,28 @@ impl ExplorerApp {
                                 div()
                                     .size(px(32.))
                                     .rounded(px(theme::RADIUS_SM))
-                                    .bg(rgb(theme::FOLDER_ROSE))
+                                    .bg(rgb(theme::folder_rose()))
                                     .flex()
                                     .items_center()
                                     .justify_center()
                                     .child(icons::icon(
                                         icons::TRASH_2,
                                         16.,
-                                        theme::ON_FOLDER_ROSE,
+                                        theme::on_folder_rose(),
                                     )),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(title),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child(body),
                     )
                     .child(
@@ -194,20 +194,20 @@ impl ExplorerApp {
                                     .px_2()
                                     .rounded(px(theme::RADIUS_SM))
                                     .border_1()
-                                    .border_color(rgba((theme::ROSE << 8) | 0x55))
-                                    .bg(rgba((theme::ROSE << 8) | 0x12))
+                                    .border_color(rgba((theme::rose() << 8) | 0x55))
+                                    .bg(rgba((theme::rose() << 8) | 0x12))
                                     .flex()
                                     .items_center()
                                     .gap_1()
                                     .cursor_pointer()
                                     .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::ROSE))
-                                    .hover(|style| style.bg(rgba((theme::ROSE << 8) | 0x22)))
+                                    .text_color(rgb(theme::rose()))
+                                    .hover(|style| style.bg(rgba((theme::rose() << 8) | 0x22)))
                                     .active(|style| style.opacity(0.8))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.confirm_recycle(cx);
                                     }))
-                                    .child(icons::icon(icons::TRASH_2, 13., theme::ROSE))
+                                    .child(icons::icon(icons::TRASH_2, 13., theme::rose()))
                                     .child(action),
                             ),
                     ),

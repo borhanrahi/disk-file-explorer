@@ -67,12 +67,12 @@ impl ExplorerApp {
                     .px_3()
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
-                    .bg(rgb(theme::RAISED))
+                    .border_color(rgba(theme::border_soft()))
+                    .bg(rgb(theme::raised()))
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(icons::icon(icons::ARCHIVE, 16., theme::ACCENT))
+                    .child(icons::icon(icons::ARCHIVE, 16., theme::accent()))
                     .child(
                         div()
                             .flex_1()
@@ -85,13 +85,13 @@ impl ExplorerApp {
                                     .truncate()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(label.clone()),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format!("{tabs} tab(s) · saved {when}")),
                             ),
                     )
@@ -103,21 +103,21 @@ impl ExplorerApp {
                             .rounded(px(theme::RADIUS_SM))
                             .border_1()
                             .border_color(rgba(theme::accent_alpha(0x40)))
-                            .bg(rgba(theme::ACCENT_WASH))
+                            .bg(rgba(theme::accent_wash()))
                             .flex()
                             .items_center()
                             .gap_1()
                             .cursor_pointer()
                             .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(theme::ACCENT_SOFT))
+                            .text_color(rgb(theme::accent_soft()))
                             .hover(|style| style.bg(rgba(theme::accent_alpha(0x26))))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.restore_saved_session(&saved, cx);
                                 this.notice = Some(format!("Restored session \"{restore_name}\""));
                                 cx.notify();
                             }))
-                            .child(icons::icon(icons::ROTATE_CW, 12., theme::ACCENT_SOFT))
+                            .child(icons::icon(icons::ROTATE_CW, 12., theme::accent_soft()))
                             .child("Restore"),
                     )
                     .child(
@@ -137,8 +137,8 @@ impl ExplorerApp {
                     .gap_1()
                     .py_8()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
-                    .child(icons::icon(icons::ARCHIVE, 22., theme::FAINT))
+                    .text_color(rgb(theme::faint()))
+                    .child(icons::icon(icons::ARCHIVE, 22., theme::faint()))
                     .child("No saved sessions yet"),
             );
         }
@@ -154,7 +154,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.sessions_open = false;
                 cx.notify();
@@ -166,8 +166,8 @@ impl ExplorerApp {
                     .h(px((self.window_height - 96.).min(520.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -182,14 +182,14 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
-                            .child(icons::icon(icons::ARCHIVE, 16., theme::ACCENT))
+                            .border_color(rgba(theme::border_soft()))
+                            .child(icons::icon(icons::ARCHIVE, 16., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child("Sessions"),
                             )
                             .child(div().flex_1())
@@ -202,12 +202,12 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.sessions_open = false;
                                         cx.notify();
                                     }))
-                                    .child(icons::icon(icons::X, 13., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 13., theme::muted())),
                             ),
                     )
                     .child(
@@ -218,12 +218,12 @@ impl ExplorerApp {
                             .gap_2()
                             .p_3()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_LABEL))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format!(
                                         "SAVE THE {open_tabs} OPEN TAB(S) AS A SESSION"
                                     )),
@@ -244,9 +244,9 @@ impl ExplorerApp {
                                             .border_color(rgba(if can_save {
                                                 theme::accent_alpha(0x66)
                                             } else {
-                                                theme::BORDER
+                                                theme::border()
                                             }))
-                                            .bg(rgb(theme::RAISED))
+                                            .bg(rgb(theme::raised()))
                                             .flex()
                                             .items_center()
                                             .gap_1()
@@ -255,10 +255,10 @@ impl ExplorerApp {
                                                 div().child(name.clone())
                                             } else {
                                                 div()
-                                                    .text_color(rgb(theme::FAINT))
+                                                    .text_color(rgb(theme::faint()))
                                                     .child("Session name…")
                                             })
-                                            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::ACCENT_SOFT)))
+                                            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
                                             .child(div().flex_1()),
                                     )
                                     .child(
@@ -268,9 +268,9 @@ impl ExplorerApp {
                                             .px_4()
                                             .rounded(px(theme::RADIUS_SM))
                                             .bg(if can_save {
-                                                rgb(theme::ACCENT)
+                                                rgb(theme::accent())
                                             } else {
-                                                rgb(theme::RAISED_HOVER)
+                                                rgb(theme::raised_hover())
                                             })
                                             .flex()
                                             .items_center()
@@ -279,9 +279,9 @@ impl ExplorerApp {
                                             .text_size(px(theme::FONT_UI))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(if can_save {
-                                                rgb(theme::ON_ACCENT)
+                                                rgb(theme::on_accent())
                                             } else {
-                                                rgb(theme::FAINT)
+                                                rgb(theme::faint())
                                             })
                                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                                 this.save_named_session(cx);
@@ -300,9 +300,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("The open tabs come back automatically on the next launch")
                             .child(div().flex_1())
                             .child(ui::kbd("enter"))

@@ -38,13 +38,13 @@ impl ExplorerApp {
             .cursor_pointer()
             .text_size(px(theme::FONT_UI))
             .text_color(if active {
-                rgb(theme::TEXT)
+                rgb(theme::text())
             } else {
-                rgb(theme::TEXT_SOFT)
+                rgb(theme::text_soft())
             })
-            .when(active, |item| item.bg(rgba(theme::ACCENT_WASH)))
+            .when(active, |item| item.bg(rgba(theme::accent_wash())))
             .when(!active, |item| {
-                item.hover(|style| style.bg(rgba(theme::HOVER)))
+                item.hover(|style| style.bg(rgba(theme::hover())))
             })
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -54,9 +54,9 @@ impl ExplorerApp {
                 arrow,
                 12.,
                 if active {
-                    theme::ACCENT_SOFT
+                    theme::accent_soft()
                 } else {
-                    theme::FAINT
+                    theme::faint()
                 },
             ))
             .child(label)
@@ -78,8 +78,8 @@ impl ExplorerApp {
             .p_1()
             .rounded(px(theme::RADIUS_LG))
             .border_1()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .flex()
             .flex_col()
@@ -88,12 +88,12 @@ impl ExplorerApp {
             .child(self.sort_menu_item(SortKey::Modified, "Date modified", cx))
             .child(self.sort_menu_item(SortKey::Type, "Type", cx))
             .child(self.sort_menu_item(SortKey::Size, "Size", cx))
-            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(self.sort_menu_item(SortKey::Created, "Date created", cx))
             .child(self.sort_menu_item(SortKey::Accessed, "Date accessed", cx))
             .child(self.sort_menu_item(SortKey::Extension, "Extension", cx))
             .child(self.sort_menu_item(SortKey::Path, "Path", cx))
-            .child(div().my_1().h(px(1.)).bg(rgba(theme::BORDER_SOFT)))
+            .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(
                 div()
                     .id("sort-direction")
@@ -105,8 +105,8 @@ impl ExplorerApp {
                     .gap_2()
                     .cursor_pointer()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::TEXT_SOFT))
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .text_color(rgb(theme::text_soft()))
+                    .hover(|style| style.bg(rgba(theme::hover())))
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         let dir = this.pane().sort_dir;
@@ -115,7 +115,7 @@ impl ExplorerApp {
                         this.refresh_visible();
                         cx.notify();
                     }))
-                    .child(icons::icon(direction_icon, 12., theme::FAINT))
+                    .child(icons::icon(direction_icon, 12., theme::faint()))
                     .child(direction_label),
             )
     }

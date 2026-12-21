@@ -261,7 +261,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.close_quick_look(cx);
             }))
@@ -272,8 +272,8 @@ impl ExplorerApp {
                     .h(px(panel_h))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .overflow_hidden()
                     .flex()
@@ -304,7 +304,7 @@ impl ExplorerApp {
                             .gap_3()
                             .px_4()
                             .border_b_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .child(ui::entry_badge(&entry, 30.))
                             .child(
                                 div()
@@ -317,14 +317,14 @@ impl ExplorerApp {
                                         div()
                                             .text_size(px(theme::FONT_BODY))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::TEXT))
+                                            .text_color(rgb(theme::text()))
                                             .truncate()
                                             .child(entry.name.clone()),
                                     )
                                     .child(
                                         div()
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .truncate()
                                             .child(format!(
                                                 "{} · {}",
@@ -351,9 +351,9 @@ impl ExplorerApp {
                             .gap_2()
                             .px_4()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(ui::kbd("space"))
                             .child("close")
                             .child(div().w(px(10.)))
@@ -393,9 +393,9 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .truncate()
                             .child(entry.path.clone()),
                     ),
@@ -500,14 +500,14 @@ fn zoom_chip(id: &'static str, label: impl Into<String>) -> Stateful<Div> {
         .px_2()
         .rounded(px(theme::RADIUS_SM))
         .border_1()
-        .border_color(rgba(theme::BORDER))
+        .border_color(rgba(theme::border()))
         .flex()
         .items_center()
         .justify_center()
         .cursor_pointer()
         .text_size(px(theme::FONT_TINY))
-        .text_color(rgb(theme::TEXT_SOFT))
-        .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+        .text_color(rgb(theme::text_soft()))
+        .hover(|style| style.bg(rgba(theme::hover_strong())))
         .child(label.into())
 }
 
@@ -558,7 +558,7 @@ pub(crate) fn preview_body_for(
         QuickLookBody::Audio(state) => match state {
             ImageState::Empty => quick_look_note(
                 icons::MUSIC,
-                theme::VIOLET,
+                theme::violet(),
                 "Audio file",
                 "No cover art in this file.",
             ),
@@ -567,7 +567,7 @@ pub(crate) fn preview_body_for(
         QuickLookBody::Video(state) => match state {
             ImageState::Empty => quick_look_note(
                 icons::VIDEO,
-                theme::CYAN,
+                theme::cyan(),
                 "Video file",
                 "No frame preview available.",
             ),
@@ -575,7 +575,7 @@ pub(crate) fn preview_body_for(
         },
         QuickLookBody::Folder => quick_look_note(
             icons::FOLDER_OPEN,
-            theme::AMBER,
+            theme::amber(),
             "Folder",
             "Open it to browse its contents.",
         ),
@@ -587,7 +587,7 @@ pub(crate) fn preview_body_for(
         ),
         QuickLookBody::Error(error) => quick_look_note(
             icons::SHIELD_ALERT,
-            theme::ROSE,
+            theme::rose(),
             "Couldn't read this file",
             error,
         ),
@@ -598,20 +598,20 @@ fn image_state_body(state: &ImageState, zoom: f32, view_w: f32, view_h: f32, id_
     match state {
         ImageState::Loading => quick_look_note(
             icons::EYE,
-            theme::ACCENT,
+            theme::accent(),
             "Loading preview…",
             "Please wait a moment.",
         ),
         ImageState::Ready(image) => quick_look_image(image.clone(), zoom, view_w, view_h, id_base),
         ImageState::Empty => quick_look_note(
             icons::IMAGE,
-            theme::MUTED,
+            theme::muted(),
             "No preview",
             "This file has no picture to show.",
         ),
         ImageState::Failed(error) => quick_look_note(
             icons::SHIELD_ALERT,
-            theme::ROSE,
+            theme::rose(),
             "Couldn't read this file",
             error,
         ),
@@ -670,7 +670,7 @@ fn quick_look_text_body(text: &str, is_code: bool, id_base: &'static str) -> Any
         .font_family(theme::MONO_FONT)
         .text_size(px(theme::FONT_META))
         .line_height(relative(1.55))
-        .text_color(rgb(theme::TEXT_SOFT))
+        .text_color(rgb(theme::text_soft()))
         .whitespace_normal()
         .when(dfe_vfs::has_rtl(text), |body| {
             body.rtl().text_align(TextAlign::Right)
@@ -708,13 +708,13 @@ fn quick_look_note(icon: &'static [u8], color: u32, title: &str, hint: &str) -> 
             div()
                 .text_size(px(theme::FONT_UI))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(theme::TEXT_SOFT))
+                .text_color(rgb(theme::text_soft()))
                 .child(title.to_string()),
         )
         .child(
             div()
                 .text_size(px(theme::FONT_TINY))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(hint.to_string()),
         )
         .into_any_element()
@@ -954,13 +954,13 @@ fn font_preview(family: &str, style: &str, glyphs: u16, id_base: &'static str) -
                     div()
                         .text_size(px(theme::FONT_HEADLINE))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(family.to_string()),
                 )
                 .child(
                     div()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(format!("{style_label} · {glyphs} glyphs")),
                 ),
         )
@@ -968,7 +968,7 @@ fn font_preview(family: &str, style: &str, glyphs: u16, id_base: &'static str) -
             div()
                 .font_family(family.to_string())
                 .text_size(px(26.))
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::text()))
                 .whitespace_normal()
                 .child(FONT_SAMPLE),
         );
@@ -983,7 +983,7 @@ fn font_preview(family: &str, style: &str, glyphs: u16, id_base: &'static str) -
                         .w(px(30.))
                         .flex_none()
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(format!("{size:.0}")),
                 )
                 .child(
@@ -991,7 +991,7 @@ fn font_preview(family: &str, style: &str, glyphs: u16, id_base: &'static str) -
                         .font_family(family.to_string())
                         .text_size(px(size))
                         .line_height(relative(1.25))
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .child(FONT_SAMPLE),
@@ -1021,7 +1021,7 @@ fn markdown_preview(text: &str, id_base: &'static str) -> AnyElement {
         return scroll_body(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("This Markdown file is empty.")
                 .into_any_element(),
             id_base,
@@ -1031,7 +1031,7 @@ fn markdown_preview(text: &str, id_base: &'static str) -> AnyElement {
         .flex()
         .flex_col()
         .gap_2()
-        .text_color(rgb(theme::TEXT_SOFT))
+        .text_color(rgb(theme::text_soft()))
         .text_size(px(theme::FONT_BODY))
         .line_height(relative(1.5))
         .when(rtl, |column| column.rtl().text_align(TextAlign::Right));
@@ -1055,7 +1055,7 @@ fn markdown_block(block: MdBlock) -> AnyElement {
                 .font_family(theme::DISPLAY_FONT)
                 .text_size(px(size))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::text()))
                 .child(text)
                 .into_any_element()
         }
@@ -1063,26 +1063,26 @@ fn markdown_block(block: MdBlock) -> AnyElement {
         MdBlock::Code(code) => div()
             .p_3()
             .rounded(px(theme::RADIUS_MD))
-            .bg(rgba(theme::BORDER_SOFT))
+            .bg(rgba(theme::border_soft()))
             .border_1()
-            .border_color(rgba(theme::BORDER))
+            .border_color(rgba(theme::border()))
             .font_family(theme::MONO_FONT)
             .text_size(px(theme::FONT_META))
-            .text_color(rgb(theme::TEXT_SOFT))
+            .text_color(rgb(theme::text_soft()))
             .whitespace_normal()
             .child(StyledText::new(code.clone()).with_highlights(highlight_code(&code)))
             .into_any_element(),
         MdBlock::Quote(text) => div()
             .pl_3()
             .border_l_2()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .text_color(rgb(theme::MUTED))
+            .border_color(rgba(theme::border_strong()))
+            .text_color(rgb(theme::muted()))
             .child(text)
             .into_any_element(),
         MdBlock::Bullet(text) => div()
             .flex()
             .gap_2()
-            .child(div().flex_none().text_color(rgb(theme::FAINT)).child("•"))
+            .child(div().flex_none().text_color(rgb(theme::faint())).child("•"))
             .child(div().flex_1().min_w_0().whitespace_normal().child(text))
             .into_any_element(),
         MdBlock::Ordered(index, text) => div()
@@ -1091,7 +1091,7 @@ fn markdown_block(block: MdBlock) -> AnyElement {
             .child(
                 div()
                     .flex_none()
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(index),
             )
             .child(div().flex_1().min_w_0().whitespace_normal().child(text))
@@ -1100,7 +1100,7 @@ fn markdown_block(block: MdBlock) -> AnyElement {
             .h(px(1.))
             .w_full()
             .my_1()
-            .bg(rgba(theme::BORDER))
+            .bg(rgba(theme::border()))
             .into_any_element(),
     }
 }

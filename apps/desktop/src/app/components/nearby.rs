@@ -596,6 +596,15 @@ impl ExplorerApp {
     }
 
     /// Settings > Nearby Send.
+    /// Switch the palette and remember it.
+    pub(crate) fn set_theme(&mut self, mode: &str, accent: &str, cx: &mut Context<Self>) {
+        self.settings.theme_mode = mode.to_string();
+        self.settings.accent = accent.to_string();
+        dfe_vfs::settings::save(&self.settings);
+        theme::apply(mode, accent);
+        cx.notify();
+    }
+
     pub(crate) fn settings_view(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let enabled = self.settings.nearby_enabled;
         let auto = self.settings.nearby_auto_accept;
@@ -627,13 +636,13 @@ impl ExplorerApp {
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_DISPLAY))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("Settings"),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::muted()))
                             .child("Nearby Send, previews, updates, the Explorer menu and the low disk warning"),
                     ),
             )
@@ -665,7 +674,7 @@ impl ExplorerApp {
                 .gap_2()
                 .child(
                     ui::pill_button("preview-side", "Right side", icons::PANEL_RIGHT)
-                        .when(!preview_bottom, |b| b.bg(rgba(theme::ACCENT_WASH)))
+                        .when(!preview_bottom, |b| b.bg(rgba(theme::accent_wash())))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.settings.preview_bottom = false;
                             dfe_vfs::settings::save(&this.settings);
@@ -674,7 +683,7 @@ impl ExplorerApp {
                 )
                 .child(
                     ui::pill_button("preview-bottom-pos", "Bottom", icons::LIST)
-                        .when(preview_bottom, |b| b.bg(rgba(theme::ACCENT_WASH)))
+                        .when(preview_bottom, |b| b.bg(rgba(theme::accent_wash())))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.settings.preview_bottom = true;
                             dfe_vfs::settings::save(&this.settings);
@@ -690,6 +699,82 @@ impl ExplorerApp {
             "Checks GitHub once a week for a newer release and offers to install it. Nothing is downloaded until you say so.",
             ui::pill_button("check-updates", "Check for updates", icons::ROTATE_CW)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates_now(cx))),
+        ));
+
+        let dark = theme::is_dark();
+        let accent_now = theme::accent_name();
+        let mut accent_row = div().flex().flex_wrap().items_center().gap_1();
+        for accent in theme::ACCENTS {
+            let active = accent.name == accent_now;
+            let swatch = if dark { accent.dark } else { accent.light };
+            let name = accent.name;
+            accent_row = accent_row.child(
+                div()
+                    .id(format!("accent-{name}"))
+                    .h(px(28.))
+                    .px_2()
+                    .rounded(px(theme::RADIUS_SM))
+                    .border_1()
+                    .border_color(rgba(if active {
+                        theme::accent()
+                    } else {
+                        theme::border()
+                    }))
+                    .when(active, |pill| pill.bg(rgba(theme::accent_wash())))
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .cursor_pointer()
+                    .text_size(px(theme::FONT_UI))
+                    .text_color(rgb(if active {
+                        theme::accent_soft()
+                    } else {
+                        theme::text_soft()
+                    }))
+                    .hover(|style| style.bg(rgba(theme::hover())))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_theme(
+                            if dark { "dark" } else { "light" },
+                            name,
+                            cx,
+                        );
+                    }))
+                    .child(div().size(px(10.)).rounded_full().bg(rgb(swatch)))
+                    .child(name)
+                    .when(active, |pill| {
+                        pill.child(icons::icon(icons::CHECK, 11., theme::accent()))
+                    }),
+            );
+        }
+        page = page.child(nearby_card(
+            icons::EYE,
+            "Appearance",
+            "The light Kestrel workspace or its dark twin, plus the accent colour used for buttons, selection and highlights. Changes apply at once.",
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            ui::pill_button("theme-light", "Light", icons::EYE)
+                                .when(!dark, |pill| pill.bg(rgba(theme::accent_wash())))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.set_theme("light", accent_now, cx);
+                                })),
+                        )
+                        .child(
+                            ui::pill_button("theme-dark", "Dark", icons::EYE)
+                                .when(dark, |pill| pill.bg(rgba(theme::accent_wash())))
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.set_theme("dark", accent_now, cx);
+                                })),
+                        ),
+                )
+                .child(accent_row),
         ));
 
         let explorer_menu = dfe_vfs::shell::explorer_menu_registered();
@@ -761,7 +846,7 @@ impl ExplorerApp {
                             icons::CHECK,
                         )
                         .when(visibility == Visibility::Trusted, |b| {
-                            b.bg(rgba(theme::ACCENT_WASH))
+                            b.bg(rgba(theme::accent_wash()))
                         })
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.set_nearby_visibility(Visibility::Trusted, cx);
@@ -774,7 +859,7 @@ impl ExplorerApp {
                             icons::EXTERNAL_LINK,
                         )
                         .when(visibility == Visibility::Everyone, |b| {
-                            b.bg(rgba(theme::ACCENT_WASH))
+                            b.bg(rgba(theme::accent_wash()))
                         })
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.set_nearby_visibility(Visibility::Everyone, cx);
@@ -802,7 +887,7 @@ impl ExplorerApp {
             page = page.child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child("No paired devices yet. Pair with a nearby device using the same six-digit code on both screens."),
             );
         } else {
@@ -822,12 +907,12 @@ impl ExplorerApp {
                 page = page.child(
                     div()
                         .rounded(px(theme::RADIUS_LG))
-                        .bg(rgb(theme::PANEL))
+                        .bg(rgb(theme::panel()))
                         .p_3()
                         .flex()
                         .items_center()
                         .gap_3()
-                        .child(icons::icon(icons::CHECK, 16., theme::EMERALD))
+                        .child(icons::icon(icons::CHECK, 16., theme::emerald()))
                         .child(
                             div()
                                 .flex_1()
@@ -840,13 +925,13 @@ impl ExplorerApp {
                                         .truncate()
                                         .text_size(px(theme::FONT_UI))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(theme::TEXT))
+                                        .text_color(rgb(theme::text()))
                                         .child(peer.name.clone()),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(desc),
                                 ),
                         )
@@ -877,7 +962,7 @@ impl ExplorerApp {
             page = page.child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child("No nearby devices found. The other computer must have the app open with Nearby Send on. If the two are not paired yet, make sure at least one side is visible to everyone."),
             );
         } else {
@@ -907,7 +992,7 @@ impl ExplorerApp {
                 page = page.child(
                     div()
                         .rounded(px(theme::RADIUS_LG))
-                        .bg(rgb(theme::PANEL))
+                        .bg(rgb(theme::panel()))
                         .p_3()
                         .flex()
                         .items_center()
@@ -919,7 +1004,7 @@ impl ExplorerApp {
                                 icons::MONITOR
                             },
                             16.,
-                            if trusted { theme::EMERALD } else { theme::SLATE },
+                            if trusted { theme::emerald() } else { theme::slate() },
                         ))
                         .child(
                             div()
@@ -933,13 +1018,13 @@ impl ExplorerApp {
                                         .truncate()
                                         .text_size(px(theme::FONT_UI))
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(theme::TEXT))
+                                        .text_color(rgb(theme::text()))
                                         .child(peer.name.clone()),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::FAINT))
+                                        .text_color(rgb(theme::faint()))
                                         .child(desc),
                                 ),
                         )
@@ -1092,7 +1177,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.nearby_answer_offer(false, cx);
             }))
@@ -1102,8 +1187,8 @@ impl ExplorerApp {
                     .w(px((self.window_width - 48.).min(480.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_4()
                     .flex()
@@ -1115,7 +1200,7 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icons::icon(icons::DOWNLOAD, 18., theme::ACCENT))
+                            .child(icons::icon(icons::DOWNLOAD, 18., theme::accent()))
                             .child(
                                 div()
                                     .flex_1()
@@ -1124,7 +1209,7 @@ impl ExplorerApp {
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(format!("{} wants to send files", offer.from_name)),
                             )
                             .when(waiting > 0, |row| {
@@ -1134,7 +1219,7 @@ impl ExplorerApp {
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child(format!(
                                 "{} · {} file(s) · {}",
                                 names,
@@ -1146,10 +1231,10 @@ impl ExplorerApp {
                         panel.child(
                             div()
                                 .rounded(px(theme::RADIUS_SM))
-                                .bg(rgba(theme::ACCENT_WASH))
+                                .bg(rgba(theme::accent_wash()))
                                 .p_2()
                                 .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child("Unpaired device: its name is not verified. Accept only if you expect this."),
                         )
                     })
@@ -1166,8 +1251,8 @@ impl ExplorerApp {
                             )
                             .child(
                                 ui::pill_button("nearby-offer-accept", "Accept", icons::CHECK)
-                                    .bg(rgb(theme::ACCENT))
-                                    .text_color(rgb(theme::ON_ACCENT))
+                                    .bg(rgb(theme::accent()))
+                                    .text_color(rgb(theme::on_accent()))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.nearby_answer_offer(true, cx);
                                     })),
@@ -1195,15 +1280,15 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .child(
                 div()
                     .id("nearby-pair-panel")
                     .w(px((self.window_width - 48.).min(440.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_4()
                     .flex()
@@ -1215,20 +1300,20 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .child(icons::icon(icons::CHECK, 18., theme::ACCENT))
+                            .child(icons::icon(icons::CHECK, 18., theme::accent()))
                             .child(
                                 div()
                                     .font_family(theme::DISPLAY_FONT)
                                     .text_size(px(theme::FONT_HEADLINE))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(format!("Pair with {}", prompt.name)),
                             ),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child("Check that the other computer shows the same six-digit code. Paired devices can send to each other without asking again."),
                     )
                     .child(
@@ -1239,7 +1324,7 @@ impl ExplorerApp {
                             .font_family(theme::MONO_FONT)
                             .text_size(px(34.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(code),
                     )
                     .child(
@@ -1255,8 +1340,8 @@ impl ExplorerApp {
                             )
                             .child(
                                 ui::pill_button("nearby-pair-confirm", "Pair", icons::CHECK)
-                                    .bg(rgb(theme::ACCENT))
-                                    .text_color(rgb(theme::ON_ACCENT))
+                                    .bg(rgb(theme::accent()))
+                                    .text_color(rgb(theme::on_accent()))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.confirm_nearby_pairing(true, cx);
                                     })),
@@ -1282,7 +1367,7 @@ impl ExplorerApp {
                 div()
                     .py_4()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child("No nearby devices found. Make sure the other computer has Nearby Send on and is discoverable."),
             );
         }
@@ -1300,20 +1385,20 @@ impl ExplorerApp {
                     .px_3()
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
-                    .bg(rgb(theme::RAISED))
+                    .border_color(rgba(theme::border_soft()))
+                    .bg(rgb(theme::raised()))
                     .flex()
                     .items_center()
                     .gap_3()
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.send_nearby_to(target.clone(), cx);
                     }))
                     .child(icons::icon(
                         if peer.trusted { icons::CHECK } else { icons::MONITOR },
                         16.,
-                        if peer.trusted { theme::EMERALD } else { theme::SLATE },
+                        if peer.trusted { theme::emerald() } else { theme::slate() },
                     ))
                     .child(
                         div()
@@ -1326,13 +1411,13 @@ impl ExplorerApp {
                                     .truncate()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(peer.name),
                             )
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(desc),
                             ),
                     ),
@@ -1348,7 +1433,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.nearby.send_paths = None;
                 cx.notify();
@@ -1359,8 +1444,8 @@ impl ExplorerApp {
                     .w(px((self.window_width - 48.).min(460.)))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .p_4()
                     .flex()
@@ -1372,7 +1457,7 @@ impl ExplorerApp {
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_HEADLINE))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child(format!("Send {} item(s) to…", paths.len())),
                     )
                     .child(list)
@@ -1418,7 +1503,7 @@ impl ExplorerApp {
         let percent = (ratio * 100.).round() as u32;
         div()
             .rounded_full()
-            .bg(rgb(theme::POPOVER))
+            .bg(rgb(theme::popover()))
             .shadow_sm()
             .pl_3()
             .pr_2()
@@ -1434,8 +1519,8 @@ impl ExplorerApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(rgba(theme::ACCENT_WASH))
-                    .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::ACCENT)),
+                    .bg(rgba(theme::accent_wash()))
+                    .child(icons::icon(icons::EXTERNAL_LINK, 14., theme::accent())),
             )
             .child(
                 div()
@@ -1455,7 +1540,7 @@ impl ExplorerApp {
                                     .truncate()
                                     .text_size(px(theme::FONT_TINY))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::TEXT_SOFT))
+                                    .text_color(rgb(theme::text_soft()))
                                     .child(label),
                             )
                             .child(
@@ -1464,7 +1549,7 @@ impl ExplorerApp {
                                     .font_family(theme::MONO_FONT)
                                     .font_features(ui::tnum())
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::ACCENT))
+                                    .text_color(rgb(theme::accent()))
                                     .child(format!("{percent}%")),
                             ),
                     )
@@ -1474,12 +1559,12 @@ impl ExplorerApp {
                             .w_full()
                             .rounded_full()
                             .overflow_hidden()
-                            .bg(rgba(theme::TRACK))
+                            .bg(rgba(theme::track()))
                             .child(
                                 div()
                                     .h_full()
                                     .rounded_full()
-                                    .bg(rgb(theme::ACCENT))
+                                    .bg(rgb(theme::accent()))
                                     .w(gpui::relative(ratio)),
                             ),
                     ),
@@ -1489,7 +1574,7 @@ impl ExplorerApp {
                     .font_family(theme::MONO_FONT)
                     .font_features(ui::tnum())
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(format!("{} / {}", format_bytes(done), format_bytes(total))),
             )
             .child(
@@ -1501,12 +1586,12 @@ impl ExplorerApp {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                     .active(|style| style.opacity(0.7))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.cancel_nearby_transfer(id, cx);
                     }))
-                    .child(icons::icon(icons::X, 11., theme::MUTED)),
+                    .child(icons::icon(icons::X, 11., theme::muted())),
             )
     }
 }
@@ -1519,7 +1604,7 @@ pub(crate) fn nearby_card(
 ) -> Div {
     div()
         .rounded(px(theme::RADIUS_LG))
-        .bg(rgb(theme::PANEL))
+        .bg(rgb(theme::panel()))
         .p_3()
         .flex()
         .items_start()
@@ -1529,11 +1614,11 @@ pub(crate) fn nearby_card(
                 .size(px(32.))
                 .flex_none()
                 .rounded(px(theme::RADIUS_MD))
-                .bg(rgba(theme::ACCENT_WASH))
+                .bg(rgba(theme::accent_wash()))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icons::icon(icon, 16., theme::ACCENT)),
+                .child(icons::icon(icon, 16., theme::accent())),
         )
         .child(
             div()
@@ -1546,13 +1631,13 @@ pub(crate) fn nearby_card(
                     div()
                         .text_size(px(theme::FONT_TITLE))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(theme::TEXT))
+                        .text_color(rgb(theme::text()))
                         .child(title.to_string()),
                 )
                 .child(
                     div()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(description.to_string()),
                 ),
         )

@@ -365,13 +365,13 @@ impl ExplorerApp {
                     .cursor_pointer()
                     .text_size(px(theme::FONT_META))
                     .text_color(if active {
-                        rgb(theme::ACCENT_SOFT)
+                        rgb(theme::accent_soft())
                     } else {
-                        rgb(theme::MUTED)
+                        rgb(theme::muted())
                     })
-                    .when(active, |pill| pill.bg(rgba(theme::ACCENT_WASH)))
+                    .when(active, |pill| pill.bg(rgba(theme::accent_wash())))
                     .when(!active, |pill| {
-                        pill.hover(|style| style.bg(rgba(theme::HOVER)))
+                        pill.hover(|style| style.bg(rgba(theme::hover())))
                     })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.select_property_tab(candidate, cx);
@@ -379,7 +379,7 @@ impl ExplorerApp {
                     .child(icons::icon(
                         candidate.icon(),
                         12.,
-                        if active { theme::ACCENT } else { theme::MUTED },
+                        if active { theme::accent() } else { theme::muted() },
                     ))
                     .child(candidate.label()),
             );
@@ -395,7 +395,7 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(theme::SCRIM))
+            .bg(rgba(theme::scrim()))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.close_properties(cx);
             }))
@@ -406,8 +406,8 @@ impl ExplorerApp {
                     .h(px(560.))
                     .rounded(px(theme::RADIUS_XL))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_STRONG))
-                    .bg(rgb(theme::POPOVER))
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
                     .shadow_lg()
                     .flex()
                     .flex_col()
@@ -427,7 +427,7 @@ impl ExplorerApp {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(rgba(theme::ACCENT_WASH))
+                                    .bg(rgba(theme::accent_wash()))
                                     .child(icons::icon(
                                         ui::entry_icon(&target),
                                         18.,
@@ -443,14 +443,14 @@ impl ExplorerApp {
                                         div()
                                             .text_size(px(theme::FONT_TITLE))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::TEXT))
+                                            .text_color(rgb(theme::text()))
                                             .truncate()
                                             .child(target.name.clone()),
                                     )
                                     .child(
                                         div()
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .truncate()
                                             .child(target.path.clone()),
                                     ),
@@ -465,11 +465,11 @@ impl ExplorerApp {
                                     .items_center()
                                     .justify_center()
                                     .cursor_pointer()
-                                    .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                    .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.close_properties(cx);
                                     }))
-                                    .child(icons::icon(icons::X, 12., theme::MUTED)),
+                                    .child(icons::icon(icons::X, 12., theme::muted())),
                             ),
                     )
                     .child(tab_row)
@@ -479,7 +479,7 @@ impl ExplorerApp {
                             .mt_3()
                             .h(px(1.))
                             .flex_none()
-                            .bg(rgba(theme::BORDER_SOFT)),
+                            .bg(rgba(theme::border_soft())),
                     )
                     .child(
                         div()
@@ -503,7 +503,7 @@ impl ExplorerApp {
                             .gap_2()
                             .px_5()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .child(
                                 ui::pill_button("properties-done", "Done", icons::CHECK).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -526,7 +526,7 @@ impl ExplorerApp {
                 .items_center()
                 .justify_center()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child("Reading properties…")
                 .into_any_element();
         }
@@ -592,7 +592,7 @@ impl ExplorerApp {
             let tokens = tokens.clone();
             modes = modes.child(
                 ui::pill_button("compat-mode", candidate, icons::APP_WINDOW)
-                    .when(active, |pill| pill.bg(rgba(theme::ACCENT_WASH)))
+                    .when(active, |pill| pill.bg(rgba(theme::accent_wash())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let mut next: Vec<String> = tokens
                             .iter()
@@ -634,7 +634,7 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgba(theme::HOVER)))
+                    .hover(|style| style.bg(rgba(theme::hover())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let mut next = tokens.clone();
                         if let Some(index) = next.iter().position(|item| item == token) {
@@ -650,22 +650,22 @@ impl ExplorerApp {
                             .rounded(px(theme::RADIUS_XS))
                             .border_1()
                             .border_color(rgba(if active {
-                                theme::ACCENT
+                                theme::accent()
                             } else {
-                                theme::BORDER_STRONG
+                                theme::border_strong()
                             }))
-                            .when(active, |box_| box_.bg(rgb(theme::ACCENT)))
+                            .when(active, |box_| box_.bg(rgb(theme::accent())))
                             .flex()
                             .items_center()
                             .justify_center()
                             .when(active, |box_| {
-                                box_.child(icons::icon(icons::CHECK, 10., theme::ON_ACCENT))
+                                box_.child(icons::icon(icons::CHECK, 10., theme::on_accent()))
                             }),
                     )
                     .child(
                         div()
                             .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::TEXT_SOFT))
+                            .text_color(rgb(theme::text_soft()))
                             .child(label),
                     ),
             );
@@ -673,7 +673,7 @@ impl ExplorerApp {
         page.child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child("Saved for your Windows account in the compatibility flags Explorer uses."),
         )
     }
@@ -708,7 +708,7 @@ impl ExplorerApp {
             page = page.child(ui::section_label("NETWORK SHARING")).child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("This item is not shared over the network."),
             );
         } else {
@@ -721,7 +721,7 @@ impl ExplorerApp {
             let mut card = div()
                 .rounded(px(theme::RADIUS_SM))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
+                .border_color(rgba(theme::border()))
                 .p_3()
                 .flex()
                 .flex_col()
@@ -735,7 +735,7 @@ impl ExplorerApp {
                             div()
                                 .text_size(px(theme::FONT_UI))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(theme::TEXT))
+                                .text_color(rgb(theme::text()))
                                 .child(format!("\\\\{}\\{}", "this computer", share.name)),
                         )
                         .child(ui::badge(format!("{} open", share.current_uses))),
@@ -755,13 +755,13 @@ impl ExplorerApp {
                                 .min_w_0()
                                 .truncate()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::TEXT_SOFT))
+                                .text_color(rgb(theme::text_soft()))
                                 .child(permission.identity.clone()),
                         )
                         .child(
                             div()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(permission.access.clone()),
                         ),
                 );
@@ -888,7 +888,7 @@ impl ExplorerApp {
             .child(
                 div()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child(if customize.folder_type.is_empty() {
                         "Not customized".to_string()
                     } else {
@@ -905,7 +905,7 @@ impl ExplorerApp {
                     folder_type,
                     icons::FOLDER,
                 )
-                .when(active, |pill| pill.bg(rgba(theme::ACCENT_WASH)))
+                .when(active, |pill| pill.bg(rgba(theme::accent_wash())))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     let path = path.clone();
                     let folder_type = folder_type.to_string();
@@ -933,7 +933,7 @@ impl ExplorerApp {
         page = page.child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::FAINT))
+                .text_color(rgb(theme::faint()))
                 .child(if customize.has_desktop_ini {
                     "Stored in this folder's desktop.ini"
                 } else {
@@ -1000,11 +1000,11 @@ impl ExplorerApp {
                     .gap_3()
                     .py_1p5()
                     .border_b_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
+                    .border_color(rgba(theme::border_soft()))
                     .child(
                         div()
                             .text_size(px(theme::FONT_LABEL))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child("Size"),
                     )
                     .child(
@@ -1014,18 +1014,18 @@ impl ExplorerApp {
                             .px_2()
                             .rounded(px(theme::RADIUS_SM))
                             .border_1()
-                            .border_color(rgba(theme::BORDER))
+                            .border_color(rgba(theme::border()))
                             .flex()
                             .items_center()
                             .gap_1()
                             .cursor_pointer()
                             .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::ACCENT_SOFT))
-                            .hover(|style| style.bg(rgba(theme::HOVER)))
+                            .text_color(rgb(theme::accent_soft()))
+                            .hover(|style| style.bg(rgba(theme::hover())))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.calculate_folder_size(path.clone(), cx);
                             }))
-                            .child(icons::icon(icons::ROTATE_CW, 12., theme::ACCENT_SOFT))
+                            .child(icons::icon(icons::ROTATE_CW, 12., theme::accent_soft()))
                             .child(if busy { "Calculating…" } else { "Calculate" }),
                     ),
             });
@@ -1079,7 +1079,7 @@ impl ExplorerApp {
                         div()
                             .rounded(px(theme::RADIUS_SM))
                             .border_1()
-                            .border_color(rgba(theme::BORDER))
+                            .border_color(rgba(theme::border()))
                             .p_2()
                             .flex()
                             .flex_col()
@@ -1088,7 +1088,7 @@ impl ExplorerApp {
                                 div()
                                     .text_size(px(theme::FONT_TINY))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(label),
                             )
                             .child(
@@ -1102,7 +1102,7 @@ impl ExplorerApp {
                                             .min_w_0()
                                             .font_family(theme::MONO_FONT)
                                             .text_size(px(theme::FONT_META))
-                                            .text_color(rgb(theme::TEXT_SOFT))
+                                            .text_color(rgb(theme::text_soft()))
                                             .child(value),
                                     )
                                     .child(
@@ -1114,13 +1114,13 @@ impl ExplorerApp {
                                             .items_center()
                                             .justify_center()
                                             .cursor_pointer()
-                                            .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                                            .hover(|style| style.bg(rgba(theme::hover_strong())))
                                             .on_click(cx.listener(
                                                 move |this, _: &ClickEvent, _, cx| {
                                                     this.copy_property_value(copy.clone(), cx);
                                                 },
                                             ))
-                                            .child(icons::icon(icons::COPY, 12., theme::MUTED)),
+                                            .child(icons::icon(icons::COPY, 12., theme::muted())),
                                     ),
                             ),
                     );
@@ -1137,7 +1137,7 @@ impl ExplorerApp {
                         .child(
                             div()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::MUTED))
+                                .text_color(rgb(theme::muted()))
                                 .child(format!(
                                     "Hashing… {} of {}",
                                     format_bytes(read),
@@ -1150,12 +1150,12 @@ impl ExplorerApp {
                                 .w_full()
                                 .rounded_full()
                                 .overflow_hidden()
-                                .bg(rgba(theme::TRACK))
+                                .bg(rgba(theme::track()))
                                 .child(
                                     div()
                                         .h_full()
                                         .rounded_full()
-                                        .bg(rgb(theme::ACCENT))
+                                        .bg(rgb(theme::accent()))
                                         .w(px(600. * fraction)),
                                 ),
                         );
@@ -1185,7 +1185,7 @@ impl ExplorerApp {
             return page.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("Checking the digital signature…"),
             );
         }
@@ -1193,7 +1193,7 @@ impl ExplorerApp {
             return page.child(
                 div()
                     .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("Signature information is not available."),
             );
         };
@@ -1203,7 +1203,7 @@ impl ExplorerApp {
                 div()
                     .rounded(px(theme::RADIUS_SM))
                     .border_1()
-                    .border_color(rgba(theme::BORDER))
+                    .border_color(rgba(theme::border()))
                     .p_3()
                     .flex()
                     .flex_col()
@@ -1220,16 +1220,16 @@ impl ExplorerApp {
                                     icons::SHIELD_ALERT
                                 },
                                 14.,
-                                if valid { theme::EMERALD } else { theme::AMBER },
+                                if valid { theme::emerald() } else { theme::amber() },
                             ))
                             .child(
                                 div()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(if valid {
-                                        theme::EMERALD
+                                        theme::emerald()
                                     } else {
-                                        theme::AMBER
+                                        theme::amber()
                                     }))
                                     .child(if signature.status.is_empty() {
                                         "Unknown".to_string()
@@ -1286,7 +1286,7 @@ fn shortcut_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
     let Some(shortcut) = data.shortcut.clone() else {
         return div()
             .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::MUTED))
+            .text_color(rgb(theme::muted()))
             .child("This item is not a shortcut.");
     };
     div()
@@ -1311,7 +1311,7 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
         .child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::TEXT_SOFT))
+                .text_color(rgb(theme::text_soft()))
                 .child(if security.owner.is_empty() {
                     "Unknown".to_string()
                 } else {
@@ -1322,7 +1322,7 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
         .child(
             div()
                 .text_size(px(theme::FONT_UI))
-                .text_color(rgb(theme::TEXT_SOFT))
+                .text_color(rgb(theme::text_soft()))
                 .child(security.group.clone()),
         )
         .child(ui::section_label("PERMISSIONS"));
@@ -1330,7 +1330,7 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
         page = page.child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child("No permission entries could be read."),
         );
     }
@@ -1339,7 +1339,7 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
             div()
                 .rounded(px(theme::RADIUS_SM))
                 .border_1()
-                .border_color(rgba(theme::BORDER))
+                .border_color(rgba(theme::border()))
                 .px_2()
                 .py_1()
                 .flex()
@@ -1352,9 +1352,9 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
                         .rounded_full()
                         .flex_none()
                         .bg(rgb(if entry.allow {
-                            theme::EMERALD
+                            theme::emerald()
                         } else {
-                            theme::ROSE
+                            theme::rose()
                         })),
                 )
                 .child(
@@ -1363,7 +1363,7 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
                         .flex_none()
                         .truncate()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(entry.identity.clone()),
                 )
                 .child(
@@ -1372,7 +1372,7 @@ fn security_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
                         .min_w_0()
                         .truncate()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::muted()))
                         .child(entry.access.clone()),
                 )
                 .when(entry.inherited, |line| line.child(ui::badge("inherited"))),
@@ -1388,7 +1388,7 @@ fn details_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
         page = page.child(
             div()
                 .text_size(px(theme::FONT_META))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::muted()))
                 .child("No extended details for this item."),
         );
     }
@@ -1404,7 +1404,7 @@ fn details_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
                         .w(px(150.))
                         .flex_none()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::FAINT))
+                        .text_color(rgb(theme::faint()))
                         .child(label.clone()),
                 )
                 .child(
@@ -1412,7 +1412,7 @@ fn details_tab(data: &dfe_vfs::properties::PropertiesData) -> Div {
                         .flex_1()
                         .min_w_0()
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::TEXT_SOFT))
+                        .text_color(rgb(theme::text_soft()))
                         .child(value.clone()),
                 ),
         );

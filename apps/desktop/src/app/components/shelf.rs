@@ -142,13 +142,13 @@ impl ExplorerApp {
                     .py_1()
                     .rounded(px(theme::RADIUS_MD))
                     .border_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
-                    .bg(rgb(theme::RAISED))
+                    .border_color(rgba(theme::border_soft()))
+                    .bg(rgb(theme::raised()))
                     .flex()
                     .items_center()
                     .gap_2()
                     .cursor_pointer()
-                    .hover(|style| style.bg(rgb(theme::RAISED_HOVER)))
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -159,7 +159,7 @@ impl ExplorerApp {
                             }
                         }),
                     )
-                    .child(icons::icon(icon, 16., theme::ACCENT_SOFT))
+                    .child(icons::icon(icon, 16., theme::accent_soft()))
                     .child(
                         div()
                             .flex_1()
@@ -172,14 +172,14 @@ impl ExplorerApp {
                                     .truncate()
                                     .text_size(px(theme::FONT_UI))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(theme::TEXT))
+                                    .text_color(rgb(theme::text()))
                                     .child(file_name),
                             )
                             .child(
                                 div()
                                     .truncate()
                                     .text_size(px(theme::FONT_TINY))
-                                    .text_color(rgb(theme::FAINT))
+                                    .text_color(rgb(theme::faint()))
                                     .child(format!("{size} · {parent}")),
                             ),
                     )
@@ -202,8 +202,8 @@ impl ExplorerApp {
                     .gap_1()
                     .py_8()
                     .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::FAINT))
-                    .child(icons::icon(icons::ARCHIVE, 22., theme::FAINT))
+                    .text_color(rgb(theme::faint()))
+                    .child(icons::icon(icons::ARCHIVE, 22., theme::faint()))
                     .child("Select files and press Ctrl Shift A")
                     .child(
                         div()
@@ -222,8 +222,8 @@ impl ExplorerApp {
             .max_h(px(460.))
             .rounded(px(theme::RADIUS_XL))
             .border_1()
-            .border_color(rgba(theme::BORDER_STRONG))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
             .shadow_lg()
             .overflow_hidden()
             .flex()
@@ -241,14 +241,14 @@ impl ExplorerApp {
                     .gap_2()
                     .px_3()
                     .border_b_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
-                    .child(icons::icon(icons::ARCHIVE, 15., theme::ACCENT))
+                    .border_color(rgba(theme::border_soft()))
+                    .child(icons::icon(icons::ARCHIVE, 15., theme::accent()))
                     .child(
                         div()
                             .font_family(theme::DISPLAY_FONT)
                             .text_size(px(theme::FONT_TITLE))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::TEXT))
+                            .text_color(rgb(theme::text()))
                             .child("Shelf"),
                     )
                     .child(ui::badge(items.len().to_string()))
@@ -264,8 +264,8 @@ impl ExplorerApp {
                                 .items_center()
                                 .cursor_pointer()
                                 .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::MUTED))
-                                .hover(|style| style.bg(rgba(theme::HOVER)))
+                                .text_color(rgb(theme::muted()))
+                                .hover(|style| style.bg(rgba(theme::hover())))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.shelf_clear(cx);
                                 }))
@@ -287,9 +287,9 @@ impl ExplorerApp {
                     .px_3()
                     .py_2()
                     .border_t_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
+                    .border_color(rgba(theme::border_soft()))
                     .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::FAINT))
+                    .text_color(rgb(theme::faint()))
                     .child(if let Some(last) = items.last() {
                         let _ = last;
                         format!("{} item(s) held across restarts", items.len())

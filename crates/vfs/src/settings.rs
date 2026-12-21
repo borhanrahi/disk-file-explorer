@@ -192,6 +192,10 @@ pub struct Settings {
         deserialize_with = "deserialize_low_disk_percent"
     )]
     pub low_disk_warning: u8,
+    /// Appearance: "light" or "dark".
+    pub theme_mode: String,
+    /// Accent name from `theme::ACCENTS` (empty means Periwinkle).
+    pub accent: String,
 }
 
 impl Default for Settings {
@@ -217,6 +221,8 @@ impl Default for Settings {
             update_checked_at: 0,
             update_skipped: String::new(),
             low_disk_warning: DEFAULT_LOW_DISK_PERCENT,
+            theme_mode: String::new(),
+            accent: String::new(),
         }
     }
 }

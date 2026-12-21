@@ -48,8 +48,8 @@ impl ExplorerApp {
             })
             .flex()
             .flex_col()
-            .border_color(rgba(theme::BORDER_SOFT))
-            .bg(rgb(theme::POPOVER))
+            .border_color(rgba(theme::border_soft()))
+            .bg(rgb(theme::popover()))
             .child(
                 div()
                     .h(px(38.))
@@ -59,10 +59,10 @@ impl ExplorerApp {
                     .gap_2()
                     .px_3()
                     .border_b_1()
-                    .border_color(rgba(theme::BORDER_SOFT))
+                    .border_color(rgba(theme::border_soft()))
                     .text_size(px(theme::FONT_LABEL))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::muted()))
                     .child("Preview")
                     .child(div().flex_1())
                     .child(
@@ -74,11 +74,11 @@ impl ExplorerApp {
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
-                            .hover(|style| style.bg(rgba(theme::HOVER_STRONG)))
+                            .hover(|style| style.bg(rgba(theme::hover_strong())))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.toggle_preview(cx);
                             }))
-                            .child(icons::icon(icons::X, 12., theme::MUTED)),
+                            .child(icons::icon(icons::X, 12., theme::muted())),
                     ),
             );
 
@@ -93,11 +93,11 @@ impl ExplorerApp {
                         .justify_center()
                         .gap_2()
                         .p_6()
-                        .child(icons::icon(icons::EYE, 22., theme::FAINT))
+                        .child(icons::icon(icons::EYE, 22., theme::faint()))
                         .child(
                             div()
                                 .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::FAINT))
+                                .text_color(rgb(theme::faint()))
                                 .child("Select a file to preview it here."),
                         ),
                 );
@@ -134,14 +134,14 @@ impl ExplorerApp {
                                             .truncate()
                                             .text_size(px(theme::FONT_UI))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(theme::TEXT))
+                                            .text_color(rgb(theme::text()))
                                             .child(entry.name.clone()),
                                     )
                                     .child(
                                         div()
                                             .truncate()
                                             .text_size(px(theme::FONT_TINY))
-                                            .text_color(rgb(theme::FAINT))
+                                            .text_color(rgb(theme::faint()))
                                             .child(format!(
                                                 "{} · {}",
                                                 ui::type_label(&entry),
@@ -157,12 +157,12 @@ impl ExplorerApp {
                             .px_3()
                             .py_2()
                             .border_t_1()
-                            .border_color(rgba(theme::BORDER_SOFT))
+                            .border_color(rgba(theme::border_soft()))
                             .flex()
                             .items_center()
                             .gap_2()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::FAINT))
+                            .text_color(rgb(theme::faint()))
                             .child(format_date(entry.modified_ms))
                             .child(div().flex_1())
                             .child("Space for full quick look"),
