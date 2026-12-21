@@ -3,7 +3,10 @@ name: Release
 # Release builds only run when the repository variable RELEASE_BUILD is set to
 # "true" (Settings -> Secrets and variables -> Actions -> Variables), or when
 # started by hand from the Actions tab (Run workflow).
-# The app version comes from [workspace.package] version in Cargo.toml.
+# The version is bumped automatically: one patch above the newest v* tag (or
+# above [workspace.package] version in Cargo.toml when that is higher). A pushed
+# tag keeps its own version. So the first build was v0.1.10, then v0.1.11, and
+# the next one is v0.1.12 without editing anything.
 on:
   push:
     branches:
@@ -16,8 +19,37 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: next
+        run: |
+          base=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          version="$base"
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            # A pushed tag names the release exactly.
+            version="${GITHUB_REF_NAME#v}"
+          else
+            latest=$(git tag -l 'v*' --sort=-v:refname | head -n1 | sed 's/^v//')
+            if [[ -n "$latest" ]] && [[ "$latest" == "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n1)" ]]; then
+              major=${latest%%.*}
+              rest=${latest#*.}
+              minor=${rest%%.*}
+              patch=${rest#*.}
+              version="$major.$minor.$((patch + 1))"
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "next release version: $version"
+
   windows:
-    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
+    needs: version
+    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,10 +61,13 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Read app version
+      - name: Set app version
         shell: pwsh
         run: |
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $version = "${{ needs.version.outputs.version }}"
+          $text = Get-Content Cargo.toml -Raw
+          $text = $text -replace '(?m)^version = ".*"', "version = `"$version`""
+          Set-Content Cargo.toml $text
           "APP_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # The mpv DLL stays out of the repo. Fetch it into target/mpvdev, where
@@ -80,7 +115,8 @@ jobs:
             dist/RustEx-Setup-*.exe
 
   linux:
-    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
+    needs: version
+    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -90,9 +126,10 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Read app version
+      - name: Set app version
         run: |
-          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          version="${{ needs.version.outputs.version }}"
+          perl -pi -e "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
 
       # System libraries the GPUI window stack needs on Linux.
@@ -126,7 +163,8 @@ jobs:
             dist/RustEx-*-x86_64.AppImage
 
   macos:
-    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
+    needs: version
+    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -136,9 +174,10 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
 
-      - name: Read app version
+      - name: Set app version
         run: |
-          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          version="${{ needs.version.outputs.version }}"
+          perl -pi -e "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build release
@@ -157,16 +196,14 @@ jobs:
   publish:
     # A manual run publishes too: the build jobs above already run for
     # workflow_dispatch, so the release should not silently stop here.
-    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
-    needs: [windows, linux, macos]
+    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: [version, windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
       - name: Read app version
-        run: |
-          version=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+        run: echo "APP_VERSION=${{ needs.version.outputs.version }}" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v8
         with:
