@@ -41,9 +41,13 @@ impl ExplorerApp {
                     .flex_none()
                     .child(
                         div()
-                            .size(px(30.))
-                            .flex_none()
-                            .child(icons::color_icon(icons::RUSTEX, 30.)),
+                            .size(px(34.))
+                            .rounded_full()
+                            .bg(rgb(theme::ACCENT))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icons::icon(icons::FOLDER, 18., theme::ON_ACCENT)),
                     )
                     .when(window_width >= 1080., |brand| {
                         brand.child(

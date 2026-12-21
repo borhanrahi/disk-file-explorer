@@ -63,7 +63,6 @@ icon_set! {
     CORNER_DOWN_LEFT => "corner-down-left.svg",
     CHECK => "check.svg",
     PIN => "pin.svg",
-    RUSTEX => "rustex.svg",
 }
 
 /// An icon sized in logical pixels and tinted with `color`.
@@ -73,9 +72,4 @@ pub fn icon(data: &'static [u8], size: f32, color: u32) -> Svg {
         .size(px(size))
         .flex_none()
         .text_color(rgb(color))
-}
-
-/// An icon drawn in its own colours, for the multi-colour brand mark.
-pub fn color_icon(data: &'static [u8], size: f32) -> Svg {
-    svg().data(data).size(px(size)).flex_none()
 }
