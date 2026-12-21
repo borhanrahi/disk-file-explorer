@@ -803,6 +803,61 @@ impl ExplorerApp {
             })),
         ));
 
+        let starts_with_windows = dfe_vfs::shell::starts_with_windows();
+        page = page.child(nearby_card(
+            icons::MONITOR,
+            "Start with Windows",
+            "Starts RustEx when you sign in, through the per-user Run key (no administrator rights needed).",
+            ui::pill_button(
+                "start-with-windows",
+                if starts_with_windows { "On" } else { "Off" },
+                icons::CHECK,
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                let enable = !dfe_vfs::shell::starts_with_windows();
+                match dfe_vfs::shell::set_start_with_windows(enable) {
+                    Ok(()) => {
+                        this.notice = Some(if enable {
+                            "RustEx will start with Windows".to_string()
+                        } else {
+                            "RustEx will no longer start with Windows".to_string()
+                        });
+                    }
+                    Err(error) => this.notice = Some(error),
+                }
+                cx.notify();
+            })),
+        ));
+
+        let mut tools_row = div().flex().flex_wrap().gap_1();
+        for (label, program, through_shell) in [
+            ("Task Manager", "taskmgr.exe", false),
+            ("Services", "services.msc", true),
+            ("Event Viewer", "eventvwr.exe", false),
+            ("Disk Cleanup", "cleanmgr.exe", false),
+            ("Device Manager", "devmgmt.msc", true),
+            ("Registry Editor", "regedit.exe", false),
+            ("System Restore", "rstrui.exe", false),
+            ("Windows Update", "ms-settings:windowsupdate", true),
+        ] {
+            tools_row = tools_row.child(
+                ui::pill_button(format!("win-tool-{label}"), label, icons::APP_WINDOW)
+                    .on_click(cx.listener(move |_, _: &ClickEvent, _, _| {
+                        if through_shell {
+                            crate::app::open_path(program);
+                        } else {
+                            let _ = std::process::Command::new(program).spawn();
+                        }
+                    })),
+            );
+        }
+        page = page.child(nearby_card(
+            icons::APP_WINDOW,
+            "Windows tools",
+            "The built-in maintenance tools, opened in place.",
+            tools_row,
+        ));
+
         page = page.child(self.low_disk_card(cx));
 
         if !enabled {

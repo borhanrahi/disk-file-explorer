@@ -192,6 +192,53 @@ pub fn show_shell_context_menu(_hwnd: isize, _x: i32, _y: i32, _paths: &[String]
     false
 }
 
+/// The per-user Run key entry that starts the app at sign-in.
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_VALUE: &str = "RustEx";
+
+/// True when RustEx is registered to start with Windows.
+#[cfg(windows)]
+pub fn starts_with_windows() -> bool {
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(RUN_KEY)
+        .ok()
+        .and_then(|key| key.get_value::<String, _>(RUN_VALUE).ok())
+        .is_some()
+}
+
+/// Add or remove the start-with-Windows entry (no administrator needed).
+#[cfg(windows)]
+pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_ALL_ACCESS};
+
+    let root = RegKey::predef(HKEY_CURRENT_USER);
+    if enabled {
+        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        let (key, _) = root.create_subkey(RUN_KEY).map_err(|error| error.to_string())?;
+        key.set_value(RUN_VALUE, &format!("\"{}\"", exe.display()))
+            .map_err(|error| error.to_string())
+    } else {
+        if let Ok(key) = root.open_subkey_with_flags(RUN_KEY, KEY_ALL_ACCESS) {
+            let _ = key.delete_value(RUN_VALUE);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+pub fn starts_with_windows() -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub fn set_start_with_windows(_enabled: bool) -> Result<(), String> {
+    Err("Starting with the system is Windows-only".to_string())
+}
+
 /// Start a native file drag for `paths` from the window, so they can be
 /// dropped on Explorer, the desktop or any other app. Blocks until the drag
 /// ends. Returns true when the user dropped instead of cancelling.

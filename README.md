@@ -53,6 +53,10 @@ Grab the latest release from [GitHub Releases](https://github.com/borhanrahi/rus
 
 Windows 10/11 x64 is the primary target; the same code builds on Linux and macOS.
 
+Builds are not code-signed yet, so Windows SmartScreen may warn on first run
+(**More info → Run anyway**) and a single antivirus engine may flag the installer as a
+false positive. Every release ships a `SHA256SUMS.txt` so you can verify your download.
+
 Versions are automatic: every release build takes the next patch version after the newest
 `v*` tag (the tag itself wins when you push one), so there is nothing to edit by hand.
 

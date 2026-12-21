@@ -210,6 +210,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # Users and antivirus vendors can check what they downloaded against
+      # these, especially while the builds are not code-signed.
+      - name: Write checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       # On a tag push use the tag name. On a push to main use v<Cargo version>:
       # updating the same release replaces its files; bump the version for a new
       # release.
