@@ -191,3 +191,96 @@ pub fn show_shell_context_menu(hwnd: isize, x: i32, y: i32, paths: &[String]) ->
 pub fn show_shell_context_menu(_hwnd: isize, _x: i32, _y: i32, _paths: &[String]) -> bool {
     false
 }
+
+/// Start a native file drag for `paths` from the window, so they can be
+/// dropped on Explorer, the desktop or any other app. Blocks until the drag
+/// ends. Returns true when the user dropped instead of cancelling.
+#[cfg(windows)]
+pub fn start_file_drag(hwnd: isize, paths: &[String]) -> bool {
+    use std::ptr::null_mut;
+
+    use windows::Win32::Foundation::{
+        DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS,
+    };
+    use windows::Win32::System::Com::{CoTaskMemFree, IDataObject};
+    use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE, DoDragDrop, IDropSource, IDropSource_Impl};
+    use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+    use windows::Win32::UI::Shell::{
+        Common, ILClone, ILFindLastID, ILRemoveLastID, SHCreateDataObject, SHParseDisplayName,
+    };
+    use windows::core::{BOOL, HRESULT, PCWSTR, implement};
+
+    #[implement(IDropSource)]
+    struct FileDropSource;
+
+    impl IDropSource_Impl for FileDropSource_Impl {
+        fn QueryContinueDrag(&self, escape: BOOL, keys: MODIFIERKEYS_FLAGS) -> HRESULT {
+            if escape.as_bool() {
+                return DRAGDROP_S_CANCEL;
+            }
+            // MK_LBUTTON: the user let go of the button, so drop.
+            if keys.0 & 0x0001 == 0 {
+                return DRAGDROP_S_DROP;
+            }
+            HRESULT(0)
+        }
+
+        fn GiveFeedback(&self, _effect: windows::Win32::System::Ole::DROPEFFECT) -> HRESULT {
+            DRAGDROP_S_USEDEFAULTCURSORS
+        }
+    }
+
+    let _ = hwnd;
+    unsafe {
+        // Keep every absolute PIDL alive until the data object is created.
+        let mut absolute: Vec<*mut Common::ITEMIDLIST> = Vec::new();
+        for path in paths {
+            let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut pidl = null_mut();
+            if SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None).is_ok() {
+                absolute.push(pidl);
+            }
+        }
+        if absolute.is_empty() {
+            return false;
+        }
+        let parent = ILClone(absolute[0]);
+        let _ = ILRemoveLastID(Some(parent));
+        let relatives: Vec<*const Common::ITEMIDLIST> = absolute
+            .iter()
+            .map(|pidl| ILFindLastID(*pidl) as *const _)
+            .collect();
+        let data: IDataObject =
+            match SHCreateDataObject(Some(parent as *const _), Some(&relatives), None) {
+                Ok(data) => data,
+                Err(_) => {
+                    for pidl in &absolute {
+                        CoTaskMemFree(Some(*pidl as *const core::ffi::c_void));
+                    }
+                    CoTaskMemFree(Some(parent as *const core::ffi::c_void));
+                    return false;
+                }
+            };
+        let source: IDropSource = FileDropSource.into();
+        // The window thread normally already runs OLE for drop targets; make
+        // sure, because DoDragDrop fails without it.
+        let _ = windows::Win32::System::Ole::OleInitialize(None);
+        let mut effect = DROPEFFECT_NONE;
+        let _ = DoDragDrop(
+            &data,
+            &source,
+            DROPEFFECT_COPY | DROPEFFECT_MOVE,
+            &mut effect,
+        );
+        for pidl in &absolute {
+            CoTaskMemFree(Some(*pidl as *const core::ffi::c_void));
+        }
+        CoTaskMemFree(Some(parent as *const core::ffi::c_void));
+        effect != DROPEFFECT_NONE
+    }
+}
+
+#[cfg(not(windows))]
+pub fn start_file_drag(_hwnd: isize, _paths: &[String]) -> bool {
+    false
+}

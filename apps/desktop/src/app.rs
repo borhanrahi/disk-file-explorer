@@ -623,9 +623,11 @@ pub struct ExplorerApp {
     resume_copy: Option<Vec<(PathBuf, PathBuf)>>,
     /// Folder sizes computed on demand, keyed by path.
     folder_sizes: std::collections::HashMap<String, u64>,
-    /// The folder whose size is being computed right now.
+    /// A folder size is being computed right now, keyed by path.
     folder_size_calculating: Option<String>,
     folder_size_task: Option<Task<()>>,
+    /// Where the left button went down on a file row, for starting a drag.
+    drag_origin: Option<(f32, f32)>,
 }
 
 impl ExplorerApp {
@@ -848,6 +850,7 @@ impl ExplorerApp {
             folder_sizes: std::collections::HashMap::new(),
             folder_size_calculating: None,
             folder_size_task: None,
+            drag_origin: None,
         };
         app.network_task = Some(cx.spawn(async move |this, cx| {
             let hosts = cx

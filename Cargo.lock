@@ -1765,6 +1765,7 @@ dependencies = [
  "unrar-rs",
  "ureq",
  "windows 0.101.0",
+ "windows-core 0.101.0",
  "winreg",
  "zip",
  "zstd",
