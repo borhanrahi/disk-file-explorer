@@ -250,6 +250,41 @@ impl ExplorerApp {
             )
             .child(
                 div()
+                    .id("theme-toggle")
+                    .size(px(30.))
+                    .flex_none()
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_1()
+                    .border_color(rgba(theme::border()))
+                    .bg(rgb(theme::raised()))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(rgb(theme::raised_hover())))
+                    .active(|style| style.opacity(0.8))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        let accent = theme::accent_name();
+                        let mode = if theme::is_dark() { "light" } else { "dark" };
+                        this.set_theme(mode, accent, cx);
+                    }))
+                    .tooltip(ui::tooltip(if theme::is_dark() {
+                        "Light mode"
+                    } else {
+                        "Dark mode"
+                    }))
+                    .child(icons::icon(
+                        if theme::is_dark() {
+                            icons::SUN
+                        } else {
+                            icons::MOON
+                        },
+                        15.,
+                        theme::muted(),
+                    )),
+            )
+            .child(
+                div()
                     .id("palette-open")
                     .h(px(30.))
                     .when(tiny, |button| {

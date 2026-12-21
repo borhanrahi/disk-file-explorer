@@ -63,6 +63,8 @@ icon_set! {
     CORNER_DOWN_LEFT => "corner-down-left.svg",
     CHECK => "check.svg",
     PIN => "pin.svg",
+    SUN => "sun.svg",
+    MOON => "moon.svg",
     RUSTEX => "rustex.svg",
 }
 
