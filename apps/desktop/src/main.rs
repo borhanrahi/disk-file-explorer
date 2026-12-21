@@ -182,6 +182,16 @@ fn run(cx: &mut App) {
             Cow::Borrowed(include_bytes!("../assets/fonts/SourceCodePro.ttf") as &[u8]),
         ])
         .expect("embedded fonts");
+    // A folder handed over by the shell (Explorer menu, a second launch) is
+    // exactly one path argument; anything else is a mode flag.
+    let start = std::env::args()
+        .skip(1)
+        .collect::<Vec<String>>()
+        .as_slice()
+        .first()
+        .filter(|arg| !arg.starts_with('-'))
+        .filter(|arg| std::path::Path::new(arg).exists())
+        .cloned();
     let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
     cx.open_window(
         WindowOptions {
@@ -192,7 +202,10 @@ fn run(cx: &mut App) {
             }),
             ..Default::default()
         },
-        |window, cx| cx.new(|cx| app::ExplorerApp::new(window, cx)),
+        move |window, cx| match start {
+            Some(path) => cx.new(move |cx| app::ExplorerApp::new_window(window, cx, path)),
+            None => cx.new(|cx| app::ExplorerApp::new(window, cx)),
+        },
     )
     .unwrap();
     cx.activate(true);
