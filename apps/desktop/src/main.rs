@@ -17,6 +17,12 @@ use gpui::{
 };
 
 fn main() {
+    if let Some(code) = cli() {
+        std::process::exit(code);
+    }
+    if let Some(code) = restore_point_helper() {
+        std::process::exit(code);
+    }
     if let Some(code) = share_helper() {
         std::process::exit(code);
     }
@@ -41,6 +47,40 @@ fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(run);
+}
+
+/// `--version` and `--help`: the command line without opening a window.
+fn cli() -> Option<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+        println!("RustEx {}", env!("CARGO_PKG_VERSION"));
+        return Some(0);
+    }
+    if args.iter().any(|arg| arg == "--help" || arg == "-h") {
+        println!("RustEx {} - a native file manager and disk toolkit", env!("CARGO_PKG_VERSION"));
+        println!();
+        println!("Usage: rustex [folder]        open the app, optionally in a folder");
+        println!("       rustex --version       print the version");
+        println!("       rustex --help          this text");
+        println!("       rustex --play <file>   open the media engine on a file");
+        println!("       rustex --disk-analyzer <path>   open the disk analyzer");
+        println!("       rustex --junk-cleaner  open the junk cleaner");
+        println!("       rustex --uninstaller   open the uninstaller");
+        println!("       rustex --convert --to <fmt> <file>...   convert files");
+        return Some(0);
+    }
+    None
+}
+
+/// `--restore-point <description>`: make a System Restore checkpoint, elevated.
+fn restore_point_helper() -> Option<i32> {
+    let args: Vec<String> = std::env::args().collect();
+    let index = args.iter().position(|arg| arg == "--restore-point")?;
+    let description = args.get(index + 1).map(String::as_str).unwrap_or("RustEx");
+    Some(match dfe_vfs::cleanup::create_restore_point(description) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    })
 }
 
 /// `--share-helper add <folder> <name>` or `--share-helper remove <name>`:

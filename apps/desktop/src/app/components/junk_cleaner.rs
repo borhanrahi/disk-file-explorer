@@ -492,6 +492,16 @@ impl ExplorerApp {
                                     })),
                             )
                             .child(
+                                ui::pill_button(
+                                    "junk-restore-point",
+                                    "Restore point",
+                                    icons::SHIELD_ALERT,
+                                )
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.create_clean_restore_point(cx);
+                                })),
+                            )
+                            .child(
                                 div()
                                     .id("junk-clean")
                                     .h(px(28.))
@@ -917,6 +927,39 @@ impl ExplorerApp {
         }
         self.deep_armed = false;
         self.clean_selected_junk(cx);
+    }
+
+    /// Ask Windows for a restore point before cleaning: one UAC prompt, then
+    /// the elevated helper makes the checkpoint in the background.
+    pub(crate) fn create_clean_restore_point(&mut self, cx: &mut Context<Self>) {
+        self.notice = Some("Creating a restore point…".to_string());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let created = cx
+                .background_spawn(async {
+                    let Ok(exe) = std::env::current_exe() else {
+                        return false;
+                    };
+                    dfe_vfs::run_elevated(
+                        &exe.to_string_lossy(),
+                        &[
+                            "--restore-point".to_string(),
+                            "RustEx before cleaning".to_string(),
+                        ],
+                    )
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(if created {
+                    "Restore point created".to_string()
+                } else {
+                    "Restore point was not created".to_string()
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 

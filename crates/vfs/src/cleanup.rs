@@ -28,6 +28,37 @@ pub fn dir_size(path: &Path) -> u64 {
     dir_size_walk(path, &mut budget)
 }
 
+/// Create a Windows System Restore checkpoint. Needs administrator rights,
+/// so the app runs this through its elevated `--restore-point` helper.
+pub fn create_restore_point(description: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        let script = format!(
+            "Checkpoint-Computer -Description '{}' -RestorePointType 'MODIFY_SETTINGS'",
+            description.replace('\'', "''")
+        );
+        let output = crate::hidden_command("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+            .map_err(|error| error.to_string())?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let text = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            Err(if text.is_empty() {
+                "The restore point could not be created".to_string()
+            } else {
+                text
+            })
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = description;
+        Err("System restore points are Windows-only".to_string())
+    }
+}
+
 fn dir_size_walk(path: &Path, budget: &mut usize) -> u64 {
     let Ok(read_dir) = std::fs::read_dir(path) else {
         return 0;
