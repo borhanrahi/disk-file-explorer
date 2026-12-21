@@ -47,7 +47,7 @@ impl ExplorerApp {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(icons::icon(icons::FOLDER, 18., theme::ON_ACCENT)),
+                            .child(icons::icon(icons::RUSTEX, 18., theme::ON_ACCENT)),
                     )
                     .when(window_width >= 1080., |brand| {
                         brand.child(

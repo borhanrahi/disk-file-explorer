@@ -63,6 +63,7 @@ icon_set! {
     CORNER_DOWN_LEFT => "corner-down-left.svg",
     CHECK => "check.svg",
     PIN => "pin.svg",
+    RUSTEX => "rustex.svg",
 }
 
 /// An icon sized in logical pixels and tinted with `color`.
