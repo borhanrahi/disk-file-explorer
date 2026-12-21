@@ -1,4 +1,4 @@
-//! dfe-nearby: Nearby Send - send files to Disk File Explorer on the other devices of the same network, AirDrop-like, on every platform it runs on
+//! dfe-nearby: Nearby Send - send files to RustEx on the other devices of the same network, AirDrop-like, on every platform it runs on
 //! (Windows, macOS, and later Linux). Nothing in here is platform-specific: discovery is mDNS / DNS-SD, the transfer is QUIC with
 //! TLS 1.3, files are plain `std` / `tokio` file I/O.
 //!

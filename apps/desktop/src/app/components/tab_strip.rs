@@ -56,7 +56,7 @@ impl ExplorerApp {
                                 .text_size(px(theme::FONT_HEADLINE))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(theme::TEXT))
-                                .child("Kestrel"),
+                                .child("RustEx"),
                         )
                     }),
             );

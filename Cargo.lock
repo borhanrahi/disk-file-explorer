@@ -1838,22 +1838,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "disk-file-explorer"
-version = "0.1.10"
-dependencies = [
- "dfe-core",
- "dfe-nearby",
- "dfe-vfs",
- "gpui-ce",
- "gpui_ce_platform",
- "image",
- "raw-window-handle",
- "trash",
- "ttf-parser",
- "windows 0.101.0",
-]
-
-[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6360,6 +6344,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
 dependencies = [
  "semver",
+]
+
+[[package]]
+name = "rustex"
+version = "0.1.10"
+dependencies = [
+ "dfe-core",
+ "dfe-nearby",
+ "dfe-vfs",
+ "gpui-ce",
+ "gpui_ce_platform",
+ "image",
+ "raw-window-handle",
+ "trash",
+ "ttf-parser",
+ "windows 0.101.0",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@ What actually exists in the tree today, what is half-built, and what still needs
 
 Last verified: 2026-12-20 - GNU toolchain: `cargo test -p dfe-core -p dfe-vfs` (dfe-vfs: 203
 passing, 2 ignored; the ignored live GitHub API test was run separately with `--ignored` and
-passed), `cargo build -p disk-file-explorer` and launch smoke tests on Windows (window opens
+passed), `cargo build -p rustex` and launch smoke tests on Windows (window opens
 and closes clean; the native Explorer menu opens and closes without blocking the app).
 Earlier passes (2026-12-19): `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
 -p dfe-vfs` (39 + 193 passing), and the Windows feature checks - Media Engine `--play`,
@@ -232,7 +232,7 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Send to and drop in - the right-click menu lists the user's SendTo entries (folders get a
   copy, programs launch with the selection), and files dropped from Explorer, the desktop or
   a browser are copied into the open folder (`ExternalPaths`).
-- Explorer menu - Settings toggles HKCU context-menu entries ("Open in Disk File Explorer"
+- Explorer menu - Settings toggles HKCU context-menu entries ("Open in RustEx"
   for folders, drives and folder backgrounds, `crates/vfs/src/shell.rs`). Windows has no
   supported way to make a third-party app the default file manager.
 - Still planned for this row: `IFileOperation` and the shell undo history; Windows has no

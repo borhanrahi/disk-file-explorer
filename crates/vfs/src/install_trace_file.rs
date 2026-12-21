@@ -931,7 +931,7 @@ pub fn trace_file_name(program_name: Option<&str>, date_ms: u64) -> String {
     let (year, month, day, ..) = date_parts(date_ms);
     let day = format!("{year:04}-{month:02}-{day:02}");
     let Some(program_name) = program_name else {
-        return format!("disk-file-explorer-install-traces-{day}{TRACE_FILE_EXTENSION}");
+        return format!("rustex-install-traces-{day}{TRACE_FILE_EXTENSION}");
     };
     let mut safe = String::new();
     let mut pending_space = false;
@@ -955,9 +955,9 @@ pub fn trace_file_name(program_name: Option<&str>, date_ms: u64) -> String {
         .take(80)
         .collect();
     if safe.is_empty() {
-        return format!("disk-file-explorer-install-trace-{day}{TRACE_FILE_EXTENSION}");
+        return format!("rustex-install-trace-{day}{TRACE_FILE_EXTENSION}");
     }
-    format!("disk-file-explorer-install-trace-{safe}{TRACE_FILE_EXTENSION}")
+    format!("rustex-install-trace-{safe}{TRACE_FILE_EXTENSION}")
 }
 
 /// The text of a `.prunetraces` file for one trace (`id`) or all of them.

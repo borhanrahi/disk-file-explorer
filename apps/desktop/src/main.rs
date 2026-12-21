@@ -142,11 +142,11 @@ fn convert_cli() -> Option<i32> {
         }
     }
     let Some(target_ext) = target_ext else {
-        eprintln!("usage: disk-file-explorer --convert --to <fmt> <file>...");
+        eprintln!("usage: rustex --convert --to <fmt> <file>...");
         return Some(2);
     };
     if files.is_empty() {
-        eprintln!("usage: disk-file-explorer --convert --to <fmt> <file>...");
+        eprintln!("usage: rustex --convert --to <fmt> <file>...");
         return Some(2);
     }
     let cancel = std::sync::atomic::AtomicBool::new(false);
@@ -186,7 +186,7 @@ fn run(cx: &mut App) {
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
-                title: Some("Disk File Explorer".into()),
+                title: Some("RustEx".into()),
                 ..Default::default()
             }),
             ..Default::default()

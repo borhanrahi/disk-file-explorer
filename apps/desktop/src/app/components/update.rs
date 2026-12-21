@@ -78,7 +78,7 @@ impl ExplorerApp {
                     }
                     Ok(_) => {
                         if explicit {
-                            this.notice = Some("Disk File Explorer is up to date".to_string());
+                            this.notice = Some("RustEx is up to date".to_string());
                         }
                     }
                     Err(error) => {
@@ -138,8 +138,8 @@ impl ExplorerApp {
         self.update_task = Some(cx.spawn(async move |this, cx| {
             let downloaded = cx
                 .background_spawn(async move {
-                    let dir = std::env::temp_dir().join("disk-file-explorer-update");
-                    let path = dir.join("DiskFileExplorer-Setup.exe");
+                    let dir = std::env::temp_dir().join("rustex-update");
+                    let path = dir.join("RustEx-Setup.exe");
                     dfe_vfs::update::download(&asset.url, &path)?;
                     Ok::<std::path::PathBuf, String>(path)
                 })
@@ -187,10 +187,10 @@ impl ExplorerApp {
         let current = env!("CARGO_PKG_VERSION");
         let body = match &installer {
             Some(asset) if asset.size > 0 => format!(
-                "Disk File Explorer {version} is available - you have {current}. The Windows installer is {} and installs over the running app.",
+                "RustEx {version} is available - you have {current}. The Windows installer is {} and installs over the running app.",
                 format_bytes(asset.size)
             ),
-            _ => format!("Disk File Explorer {version} is available - you have {current}."),
+            _ => format!("RustEx {version} is available - you have {current}."),
         };
         div()
             .id("update-scrim")

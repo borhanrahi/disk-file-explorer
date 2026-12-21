@@ -1,4 +1,4 @@
-//! Finding the other devices: every running Disk File Explorer advertises itself over mDNS / DNS-SD (the way printers and AirPlay do) as
+//! Finding the other devices: every running RustEx advertises itself over mDNS / DNS-SD (the way printers and AirPlay do) as
 //! `<device id>._rustyfiles._udp.local.` and browses for the others. No server, no account. The port is shared with the system's own
 //! responder where there is one (mDNSResponder on macOS, Windows' own on Windows): the library binds 5353 with address reuse.
 

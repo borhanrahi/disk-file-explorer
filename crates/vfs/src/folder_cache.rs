@@ -75,7 +75,7 @@ pub fn discard_all() {
 fn cache_dir() -> Option<PathBuf> {
     Some(
         dirs::data_local_dir()?
-            .join("disk-file-explorer")
+            .join("rustex")
             .join("folder-cache"),
     )
 }

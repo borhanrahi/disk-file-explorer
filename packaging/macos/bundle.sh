@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Build a macOS .app bundle and a .dmg disk image for Disk File Explorer.
+# Build a macOS .app bundle and a .dmg disk image for RustEx.
 # Run from the repo root: bash packaging/macos/bundle.sh <version> [binary] [outdir]
 set -euo pipefail
 
 VERSION="${1:?usage: bundle.sh <version> [binary] [outdir]}"
-BIN="${2:-target/release/disk-file-explorer}"
+BIN="${2:-target/release/rustex}"
 OUT="${3:-dist}"
-APP_NAME="Disk File Explorer"
-APP="disk-file-explorer"
+APP_NAME="RustEx"
+APP="rustex"
 ROOT="$(pwd)"
 
 mkdir -p "$OUT"
@@ -26,5 +26,5 @@ fi
 
 ln -s /Applications "$WORK/dmg-root/Applications"
 hdiutil create -volname "$APP_NAME" -srcfolder "$WORK/dmg-root" -ov -format UDZO \
-    "$ROOT/$OUT/DiskFileExplorer-${VERSION}-macos-arm64.dmg"
-ls -lh "$ROOT/$OUT/DiskFileExplorer-${VERSION}-macos-arm64.dmg"
+    "$ROOT/$OUT/RustEx-${VERSION}-macos-arm64.dmg"
+ls -lh "$ROOT/$OUT/RustEx-${VERSION}-macos-arm64.dmg"

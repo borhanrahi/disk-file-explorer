@@ -124,7 +124,7 @@ impl ExplorerApp {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Disk File Explorer".into()),
+                    title: Some("RustEx".into()),
                     ..Default::default()
                 }),
                 ..Default::default()

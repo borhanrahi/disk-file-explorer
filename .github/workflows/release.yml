@@ -50,13 +50,13 @@ jobs:
           if (-not (Test-Path target/mpvdev/libmpv-2.dll)) { throw "libmpv-2.dll missing after extract" }
 
       - name: Build release
-        run: cargo build --release -p disk-file-explorer
+        run: cargo build --release -p rustex
 
       - name: Stage portable exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item target/release/disk-file-explorer.exe dist/disk-file-explorer-windows-x64.exe
+          Copy-Item target/release/rustex.exe dist/rustex-windows-x64.exe
 
       # Inno Setup makes the setup exe with a real uninstaller
       # (Apps & Features entry and unins000.exe in Program Files).
@@ -69,15 +69,15 @@ jobs:
             choco install innosetup -y --no-progress
           }
           if (-not (Test-Path $iscc)) { throw "Inno Setup not found" }
-          & $iscc "/DAppVersion=$env:APP_VERSION" "packaging\windows\disk-file-explorer.iss"
+          & $iscc "/DAppVersion=$env:APP_VERSION" "packaging\windows\rustex.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
       - uses: actions/upload-artifact@v7
         with:
           name: windows-x64
           path: |
-            dist/disk-file-explorer-windows-x64.exe
-            dist/DiskFileExplorer-Setup-*.exe
+            dist/rustex-windows-x64.exe
+            dist/RustEx-Setup-*.exe
 
   linux:
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
@@ -109,21 +109,21 @@ jobs:
             libasound2-dev libssl-dev libxrandr-dev libxi-dev libxcursor-dev
 
       - name: Build release
-        run: cargo build --release -p disk-file-explorer
+        run: cargo build --release -p rustex
 
       # .deb (Debian/Ubuntu/Mint), .rpm (Fedora/RHEL/openSUSE), .AppImage (any
       # distro) and a .tar.gz portable archive.
       - name: Build Linux packages
-        run: bash packaging/linux/build-packages.sh "$APP_VERSION" target/release/disk-file-explorer dist
+        run: bash packaging/linux/build-packages.sh "$APP_VERSION" target/release/rustex dist
 
       - uses: actions/upload-artifact@v7
         with:
           name: linux-x64
           path: |
-            dist/disk-file-explorer_*_amd64.deb
-            dist/disk-file-explorer-*.rpm
-            dist/disk-file-explorer-linux-x64.tar.gz
-            dist/DiskFileExplorer-*-x86_64.AppImage
+            dist/rustex_*_amd64.deb
+            dist/rustex-*.rpm
+            dist/rustex-linux-x64.tar.gz
+            dist/RustEx-*-x86_64.AppImage
 
   macos:
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
@@ -142,17 +142,17 @@ jobs:
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build release
-        run: cargo build --release -p disk-file-explorer
+        run: cargo build --release -p rustex
 
       # .app bundle inside a .dmg (drag to Applications to install, move to
       # Trash to uninstall).
       - name: Build macOS app and dmg
-        run: bash packaging/macos/bundle.sh "$APP_VERSION" target/release/disk-file-explorer dist
+        run: bash packaging/macos/bundle.sh "$APP_VERSION" target/release/rustex dist
 
       - uses: actions/upload-artifact@v7
         with:
           name: macos-arm64
-          path: dist/DiskFileExplorer-*-macos-arm64.dmg
+          path: dist/RustEx-*-macos-arm64.dmg
 
   publish:
     if: vars.RELEASE_BUILD == 'true'

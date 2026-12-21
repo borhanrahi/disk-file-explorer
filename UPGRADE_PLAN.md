@@ -257,7 +257,7 @@ Adopt it for those, and keep the journal check for the MFT scan.
 
 ---
 
-## 6. Rust upgrade plan for Disk File Explorer
+## 6. Rust upgrade plan for RustEx
 
 Each step is one commit slice, newest first only as a suggestion. Rust guidelines from
 `rust-best-practices`: small cohesive modules (one feature per file, `impl ExplorerApp` blocks),
@@ -931,7 +931,7 @@ Reference docs not yet mined for a slice: `docs/design/desktop.md`, `dock.md`, `
 
 ---
 
-## 12. Rust upgrade plan for Disk File Explorer: file-manager reference slices
+## 12. Rust upgrade plan for RustEx: file-manager reference slices
 
 These extend section 6. Apply the same rules: one feature per module in `crates/vfs` or
 `apps/desktop/src/app/components`, pure logic in `crates/core` with tests, no blocking disk work

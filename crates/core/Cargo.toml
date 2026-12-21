@@ -3,7 +3,7 @@ name = "dfe-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Shared domain types for Disk File Explorer"
+description = "Shared domain types for RustEx"
 
 [dependencies]
 serde.workspace = true

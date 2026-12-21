@@ -41,7 +41,7 @@ mod imp {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("TEMP").map(PathBuf::from))
             .ok_or_else(|| "No user data folder for the media engine".to_string())?;
-        let dir = base.join("disk-file-explorer");
+        let dir = base.join("rustex");
         std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
         let path = dir.join("libmpv-2.dll");
         let current = std::fs::metadata(&path).map(|info| info.len()).ok();

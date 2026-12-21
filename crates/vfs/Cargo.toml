@@ -3,7 +3,7 @@ name = "dfe-vfs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Virtual file system layer for Disk File Explorer"
+description = "Virtual file system layer for RustEx"
 
 [dependencies]
 dfe-core.workspace = true

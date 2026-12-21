@@ -426,7 +426,7 @@ impl ExplorerApp {
                                             13.,
                                             if builtin { theme::ACCENT } else { theme::MUTED },
                                         ))
-                                        .child("Kestrel Media Engine")
+                                        .child("RustEx Media Engine")
                                         .child(div().flex_1())
                                         .when(builtin, |row| {
                                             row.child(icons::icon(icons::CHECK, 12., theme::ACCENT))

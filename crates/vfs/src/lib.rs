@@ -127,7 +127,16 @@ pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Com
 
 /// Where the app keeps its own data (scan index, quarantine, reports).
 pub fn data_dir() -> Option<std::path::PathBuf> {
-    dirs::data_local_dir().map(|dir| dir.join("disk-file-explorer"))
+    let base = dirs::data_local_dir()?;
+    let dir = base.join("rustex");
+    // Carry settings, sessions and caches over from the old app name once.
+    if !dir.exists() {
+        let old = base.join("disk-file-explorer");
+        if old.is_dir() {
+            let _ = std::fs::rename(&old, &dir);
+        }
+    }
+    Some(dir)
 }
 
 /// True when this process can read the raw volume for `path`, i.e. it runs

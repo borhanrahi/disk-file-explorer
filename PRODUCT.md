@@ -1,6 +1,6 @@
 # PRODUCT
 
-**Disk File Explorer** - a native file manager, disk analyzer, media hub and app uninstaller for
+**RustEx** - a native file manager, disk analyzer, media hub and app uninstaller for
 Windows, macOS and Linux, written entirely in Rust (GPUI-CE for the UI, no webview).
 
 ## Who it is for

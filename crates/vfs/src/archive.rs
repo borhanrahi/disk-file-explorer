@@ -572,7 +572,7 @@ pub fn materialize(path: &str) -> Result<PathBuf, String> {
         .filter(|name| !name.is_empty() && !name.contains([':', '*', '?', '"', '<', '>', '|']))
         .unwrap_or_else(|| "file".to_string());
     let dir = std::env::temp_dir()
-        .join("disk-file-explorer")
+        .join("rustex")
         .join("archive-open")
         .join(format!("{key:016x}"));
     let target = dir.join(file_name);

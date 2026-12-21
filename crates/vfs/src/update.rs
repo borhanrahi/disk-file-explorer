@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The GitHub repository releases are published from.
-pub const REPOSITORY: &str = "borhanrahi/disk-file-explorer";
+pub const REPOSITORY: &str = "borhanrahi/rustex";
 
 /// How long to wait between automatic checks: one week.
 pub const CHECK_INTERVAL: u64 = 7 * 24 * 60 * 60;
@@ -38,7 +38,7 @@ impl ReleaseInfo {
     /// The Windows setup exe attached to this release, when it has one.
     pub fn installer(&self) -> Option<&ReleaseAsset> {
         self.assets.iter().find(|asset| {
-            asset.name.starts_with("DiskFileExplorer-Setup-") && asset.name.ends_with(".exe")
+            asset.name.starts_with("RustEx-Setup-") && asset.name.ends_with(".exe")
         })
     }
 }
@@ -117,9 +117,9 @@ fn agent() -> ureq::Agent {
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
         .user_agent(concat!(
-            "DiskFileExplorer/",
+            "RustEx/",
             env!("CARGO_PKG_VERSION"),
-            " (+https://github.com/borhanrahi/disk-file-explorer)"
+            " (+https://github.com/borhanrahi/rustex)"
         ))
         .build()
 }
@@ -173,10 +173,10 @@ mod tests {
     fn release_json_yields_version_and_setup_asset() {
         let json = r#"{
             "tag_name": "v0.2.0",
-            "html_url": "https://github.com/borhanrahi/disk-file-explorer/releases/tag/v0.2.0",
+            "html_url": "https://github.com/borhanrahi/rustex/releases/tag/v0.2.0",
             "assets": [
-                {"name": "disk-file-explorer-windows-x64.exe", "browser_download_url": "https://example.com/portable.exe", "size": 10},
-                {"name": "DiskFileExplorer-Setup-0.2.0.exe", "browser_download_url": "https://example.com/setup.exe", "size": 20}
+                {"name": "rustex-windows-x64.exe", "browser_download_url": "https://example.com/portable.exe", "size": 10},
+                {"name": "RustEx-Setup-0.2.0.exe", "browser_download_url": "https://example.com/setup.exe", "size": 20}
             ]
         }"#;
         let release = parse_release(json).expect("release");
@@ -184,7 +184,7 @@ mod tests {
         assert_eq!(release.tag, "v0.2.0");
         assert_eq!(
             release.installer().map(|asset| asset.name.as_str()),
-            Some("DiskFileExplorer-Setup-0.2.0.exe")
+            Some("RustEx-Setup-0.2.0.exe")
         );
         assert_eq!(release.installer().map(|asset| asset.size), Some(20));
     }

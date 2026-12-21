@@ -1,12 +1,12 @@
 [package]
-name = "disk-file-explorer"
+name = "rustex"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Native GPUI desktop file explorer, disk analyzer and media hub."
 
 [[bin]]
-name = "disk-file-explorer"
+name = "rustex"
 path = "src/main.rs"
 
 [dependencies]

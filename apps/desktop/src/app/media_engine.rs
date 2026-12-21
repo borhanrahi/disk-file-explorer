@@ -597,7 +597,7 @@ mod imp {
             fill_round(hdc, 14, 12, 19, 32, 2, color(104, 118, 242));
             draw_text(
                 hdc,
-                "Kestrel Media Engine",
+                "RustEx Media Engine",
                 RECT {
                     left: 28,
                     top: 0,
@@ -1148,7 +1148,7 @@ mod imp {
                     ..Default::default()
                 };
                 let _ = RegisterClassW(&class);
-                let title = wide("Kestrel Media Controls");
+                let title = wide("RustEx Media Controls");
                 CreateWindowExW(
                     WINDOW_EX_STYLE(
                         WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0,
@@ -1680,7 +1680,7 @@ mod imp {
                 ..Default::default()
             };
             let _ = RegisterClassW(&class);
-            let title = wide("Kestrel Media Engine");
+            let title = wide("RustEx Media Engine");
             // An owned top-level popup, not a child window: GPUI paints its window
             // through a swapchain, which sits over child windows.
             let hwnd = CreateWindowExW(
@@ -2233,7 +2233,7 @@ mod imp {
                 height,
                 SWP_SHOWWINDOW | SWP_NOACTIVATE,
             );
-            let title = wide("Kestrel Media Engine - Picture in picture (double-click to return)");
+            let title = wide("RustEx Media Engine - Picture in picture (double-click to return)");
             let mut rect = RECT::default();
             let _ = windows::Win32::UI::WindowsAndMessaging::GetClientRect(handle, &mut rect);
             let _ = SendMessageW(

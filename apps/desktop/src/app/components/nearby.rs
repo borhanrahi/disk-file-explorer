@@ -696,7 +696,7 @@ impl ExplorerApp {
         page = page.child(nearby_card(
             icons::EXTERNAL_LINK,
             "Explorer menu",
-            "Add \"Open in Disk File Explorer\" to the right-click menu of folders, drives and folder backgrounds. Windows does not let another app replace Explorer as the system file manager.",
+            "Add \"Open in RustEx\" to the right-click menu of folders, drives and folder backgrounds. Windows does not let another app replace Explorer as the system file manager.",
             ui::pill_button(
                 "explorer-menu-toggle",
                 if explorer_menu { "On" } else { "Off" },

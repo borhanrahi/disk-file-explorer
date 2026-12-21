@@ -401,7 +401,7 @@ fn enforce_size_cap_at(root: &Path, max_bytes: u64) -> usize {
 pub fn quarantine_root() -> Option<PathBuf> {
     Some(
         dirs::data_local_dir()?
-            .join("disk-file-explorer")
+            .join("rustex")
             .join("quarantine"),
     )
 }

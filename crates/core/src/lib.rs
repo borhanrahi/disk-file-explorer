@@ -1,4 +1,4 @@
-//! Shared domain types for Disk File Explorer.
+//! Shared domain types for RustEx.
 //!
 //! Everything here is UI-agnostic and serializable so the GPUI shell, the
 //! virtual file systems and (later) the disk scanner can all speak the same

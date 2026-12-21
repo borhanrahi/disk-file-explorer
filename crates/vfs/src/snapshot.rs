@@ -154,7 +154,7 @@ fn snapshot_file(root: &str) -> Option<PathBuf> {
         .collect();
     name.truncate(48);
     let dir = dirs::data_local_dir()?
-        .join("disk-file-explorer")
+        .join("rustex")
         .join("snapshots");
     Some(dir.join(format!("{name}-{hash:016x}.snap")))
 }

@@ -1,20 +1,20 @@
-; Inno Setup script for Disk File Explorer.
+; Inno Setup script for RustEx.
 ; Builds a setup exe that installs to Program Files and creates an uninstaller
-; (Apps & Features entry plus Uninstall Disk File Explorer in the Start Menu).
+; (Apps & Features entry plus Uninstall RustEx in the Start Menu).
 ; Compile from the repo root with:
-;   ISCC.exe /DAppVersion=0.1.10 packaging\windows\disk-file-explorer.iss
+;   ISCC.exe /DAppVersion=0.1.10 packaging\windows\rustex.iss
 
 #ifndef AppVersion
   #define AppVersion "0.1.10"
 #endif
 
-#define AppName "Disk File Explorer"
-#define AppExe "disk-file-explorer.exe"
+#define AppName "RustEx"
+#define AppExe "rustex.exe"
 #define StageDir "..\..\dist"
-#define PortableName "disk-file-explorer-windows-x64.exe"
+#define PortableName "rustex-windows-x64.exe"
 
 [Setup]
-AppId=DiskFileExplorer
+AppId=RustEx
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -27,7 +27,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#StageDir}
-OutputBaseFilename=DiskFileExplorer-Setup-{#AppVersion}
+OutputBaseFilename=RustEx-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -55,4 +55,4 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 
 [UninstallDelete]
 ; Remove the unpacked libmpv DLL cache and any leftover files the app wrote.
-Type: filesandordirs; Name: "{localappdata}\disk-file-explorer"
+Type: filesandordirs; Name: "{localappdata}\rustex"

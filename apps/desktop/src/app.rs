@@ -2068,7 +2068,7 @@ impl ExplorerApp {
                 index += 1;
             }
             let staging = std::env::temp_dir()
-                .join("disk-file-explorer")
+                .join("rustex")
                 .join("upload");
             let _ = std::fs::create_dir_all(&staging);
             let local = staging.join(&name);

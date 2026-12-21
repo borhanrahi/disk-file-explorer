@@ -160,7 +160,7 @@ fn cache_file(path: &str) -> Option<PathBuf> {
     name.truncate(48);
     Some(
         dirs::data_local_dir()?
-            .join("disk-file-explorer")
+            .join("rustex")
             .join("scan-cache")
             .join(format!("{name}-{hash:016x}.scan")),
     )

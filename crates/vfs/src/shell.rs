@@ -1,4 +1,4 @@
-//! Opt-in shell integration: the "Open in Disk File Explorer" entries in the
+//! Opt-in shell integration: the "Open in RustEx" entries in the
 //! folder, drive and background right-click menus.
 //!
 //! Everything lives under HKCU, so no administrator rights are needed and
@@ -7,7 +7,7 @@
 //! way to make the app the one you can reach from anywhere.
 
 /// The registry key name of our entries.
-const KEY: &str = "DiskFileExplorer";
+const KEY: &str = "RustEx";
 
 /// The shell roots we register under, in the order the placeholders below
 /// match: item, background, drive.
@@ -47,7 +47,7 @@ pub fn set_explorer_menu(enabled: bool) -> Result<(), String> {
         let (key, _) = root
             .create_subkey(&base)
             .map_err(|error| error.to_string())?;
-        key.set_value("", &"Open in Disk File Explorer".to_string())
+        key.set_value("", &"Open in RustEx".to_string())
             .map_err(|error| error.to_string())?;
         key.set_value("Icon", &exe)
             .map_err(|error| error.to_string())?;

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.svg" width="92" alt="Disk File Explorer" />
+  <img src="assets/icon.svg" width="92" alt="RustEx" />
 </p>
 
-<h1 align="center">Disk File Explorer</h1>
+<h1 align="center">RustEx</h1>
 
 <p align="center">
   A fast, native file manager for Windows, macOS and Linux with a WizTree-class disk analyzer,<br />
@@ -44,7 +44,7 @@ previews/playback for basically anything you throw at it.
 | **Themes and workspace** (planned)    | Theme folders + icon themes, toolbar layout editor, keymap editor, speed test, folder tree and bookmarks bar, quick commands/aliases/address commands, open-with rules, background/tray resident mode and fast start (the weekly GitHub update check ships)                                                                                                                                                                                                  | ⏳ planned       |
 | **Uninstaller second pass** (planned) | Browser extensions, other-account apps, real icons, install dates, running detection, install monitoring and trace export/import, scheduled-task leftovers, digital signatures, hidden programs, uninstall history, Windows optional features/updates                                                                                                                                                                                                      | ⏳ planned       |
 | **Extras and localization** (planned) | Junk-files pattern scan, cookies to preserve, delete locked files on reboot, delete-now/shred modes, scheduled clean, tray quick clean, start with Windows, low-disk warning, CLI, Windows tools, size units, Hunter, backup manager/restore point, startup polish, system health score, localization (the opt-in Explorer menu ships)                                                                                                                         | ⏳ planned       |
-| **Windows shell integration**         | Shipped: the native Explorer context menu behind "Show more options…" (also `Shift F10`), dragging files out to Explorer/desktop/other apps, dropping files in from them, opt-in "Open in Disk File Explorer" menu entries, own right-click menu and tabbed Properties sheet. Planned: `IFileOperation`, shell undo history                                                                                                                                         | 🚧 in progress  |
+| **Windows shell integration**         | Shipped: the native Explorer context menu behind "Show more options…" (also `Shift F10`), dragging files out to Explorer/desktop/other apps, dropping files in from them, opt-in "Open in RustEx" menu entries, own right-click menu and tabbed Properties sheet. Planned: `IFileOperation`, shell undo history                                                                                                                                         | 🚧 in progress  |
 | **Nearby Send**                       | Send files and folders to the same app on other computers in the local network, AirDrop-style: mDNS discovery, encrypted QUIC (TLS 1.3), pairing with a six-digit code, resumable verified transfers, cross-platform (Windows, macOS, Linux)                                                                                                                                                                                                               | ✅ shipped       |
 | **Optional ecosystem** (later)        | Window switcher, screen snip + OCR, Dock/Start/taskbar/desktop shell experiments with guard, jump lists, HyperIsland/widgets, add-ons store/download manager, control centre toggles                                                                                                                                                                                                                                                                       | 🔬 research     |
 
@@ -87,13 +87,13 @@ Prereqs: Rust (stable) and the platform toolchain GPUI needs - on Windows a link
 Wayland/X11 development packages.
 
 ```sh
-cargo run -p disk-file-explorer
+cargo run -p rustex
 ```
 
 Release build:
 
 ```sh
-cargo build --release -p disk-file-explorer
+cargo build --release -p rustex
 ```
 
 ## Keyboard

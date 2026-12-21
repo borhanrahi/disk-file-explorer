@@ -25,7 +25,7 @@ use crate::{theme, ui};
 const POLL_MS: u64 = 1500;
 const EXPORT_FOLDER: &str = "install-traces-exports";
 
-const INTRO: &str = "Choose an installer. Disk File Explorer records what is on this PC, runs the installer, then records again. Uninstalling that program later removes exactly what its installer added. Anything else changing on the PC meanwhile can end up in the record, so keep it quiet.";
+const INTRO: &str = "Choose an installer. RustEx records what is on this PC, runs the installer, then records again. Uninstalling that program later removes exactly what its installer added. Anything else changing on the PC meanwhile can end up in the record, so keep it quiet.";
 const HINT: &str = "Export saves these records to a .prunetraces file. Import brings them back, on this PC or on another one with the same programs.";
 
 impl ExplorerApp {
@@ -363,17 +363,17 @@ impl ExplorerApp {
         let (title, hint, icon) = match pick {
             InstallMonitorPick::Installer => (
                 "Choose an installer",
-                "Browse with Disk File Explorer. Double-click a folder to open it, or a .exe / .msi file to use it.",
+                "Browse with RustEx. Double-click a folder to open it, or a .exe / .msi file to use it.",
                 icons::DOWNLOAD,
             ),
             InstallMonitorPick::Traces => (
                 "Choose a .prunetraces file",
-                "Browse with Disk File Explorer. Double-click a folder to open it, or a .prunetraces file to import it.",
+                "Browse with RustEx. Double-click a folder to open it, or a .prunetraces file to import it.",
                 icons::INFO,
             ),
             InstallMonitorPick::ExportFolder => (
                 "Choose an export folder",
-                "Open the folder where the .prunetraces file should be saved in Disk File Explorer, then click Export here.",
+                "Open the folder where the .prunetraces file should be saved in RustEx, then click Export here.",
                 icons::FOLDER_OPEN,
             ),
         };
@@ -743,7 +743,7 @@ impl ExplorerApp {
                         .text_size(px(theme::FONT_UI))
                         .text_color(rgb(theme::TEXT_SOFT))
                         .line_height(relative(1.45))
-                        .child("The installer is running. Install the program as you normally would; Disk File Explorer is waiting for it."),
+                        .child("The installer is running. Install the program as you normally would; RustEx is waiting for it."),
                 );
             }
             MonitorState::Exited => {
@@ -1223,13 +1223,13 @@ fn import_error_text(code: &str, message: &str) -> String {
             "That file isn't an install trace file: it isn't readable JSON.".to_string()
         }
         "notTraceFile" => {
-            "That file isn't an install trace file exported by Disk File Explorer.".to_string()
+            "That file isn't an install trace file exported by RustEx.".to_string()
         }
         "newerVersion" => {
-            "That file was exported by a newer version of Disk File Explorer. Update the app to import it.".to_string()
+            "That file was exported by a newer version of RustEx. Update the app to import it.".to_string()
         }
         "tooMany" => {
-            "That file holds more than 1000 install traces, more than Disk File Explorer imports at once.".to_string()
+            "That file holds more than 1000 install traces, more than RustEx imports at once.".to_string()
         }
         _ => format!("Couldn't import the file: {message}"),
     }

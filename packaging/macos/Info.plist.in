@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Disk File Explorer</string>
+    <string>RustEx</string>
     <key>CFBundleExecutable</key>
-    <string>disk-file-explorer</string>
+    <string>rustex</string>
     <key>CFBundleIdentifier</key>
-    <string>com.diskfileexplorer.app</string>
+    <string>com.rustex.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Disk File Explorer</string>
+    <string>RustEx</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

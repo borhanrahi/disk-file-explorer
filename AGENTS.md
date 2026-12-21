@@ -33,7 +33,7 @@ crates - keep it that way.
 4. Run `cargo check --workspace` after each extraction and fix imports until there are
    zero warnings.
 5. Commit each component separately with a plain, human message.
-6. For structural changes, finish with `cargo build -p disk-file-explorer` and a launch
+6. For structural changes, finish with `cargo build -p rustex` and a launch
    smoke test.
 
 ## Toolchain on this machine
@@ -54,7 +54,7 @@ If `link.exe` is ever missing, the rustup GNU toolchain at
 After a task is finished:
 
 1. Run `cargo check --workspace` and the matching tests.
-2. Build the app: `cargo build -p disk-file-explorer`.
+2. Build the app: `cargo build -p rustex`.
    A full `cargo clean` + rebuild is **not** required per task - the artifacts are
    6-9 GiB. Clean manually once or twice a day, or when disk space is needed.
 3. Launch the exe once as a smoke test, in the background: start it with `&`

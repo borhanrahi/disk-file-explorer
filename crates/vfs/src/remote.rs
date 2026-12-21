@@ -107,7 +107,7 @@ pub fn remote_cache_file(url: &str) -> PathBuf {
         .map(|ch| if ch.is_control() || "/\\:*?\"<>|".contains(ch) { '_' } else { ch })
         .collect::<String>();
     std::env::temp_dir()
-        .join("disk-file-explorer")
+        .join("rustex")
         .join("remote")
         .join(format!("{}-{name}", short_hash(url)))
 }

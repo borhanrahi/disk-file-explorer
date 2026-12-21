@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Disk File Explorer
+Name=RustEx
 Comment=Native file explorer, disk analyzer and media hub
-Exec=disk-file-explorer %F
-Icon=disk-file-explorer
+Exec=rustex %F
+Icon=rustex
 Terminal=false
 Categories=System;FileManager;Utility;
 MimeType=inode/directory;

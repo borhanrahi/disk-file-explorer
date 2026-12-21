@@ -135,7 +135,7 @@ pub fn claim_single_instance(replace: bool) -> bool {
     use windows::Win32::System::Threading::CreateMutexW;
     use windows::core::HSTRING;
 
-    let name = HSTRING::from("Local\\DiskFileExplorer.SingleInstance");
+    let name = HSTRING::from("Local\\RustEx.SingleInstance");
     let attempts = if replace { 20 } else { 1 };
     for attempt in 0..attempts {
         match unsafe { CreateMutexW(None, true, &name) } {
@@ -193,7 +193,7 @@ pub fn focus_existing_window() -> bool {
     };
     use windows::core::HSTRING;
 
-    let title = HSTRING::from("Disk File Explorer");
+    let title = HSTRING::from("RustEx");
     let Ok(window) = (unsafe { FindWindowW(None, &title) }) else {
         return false;
     };

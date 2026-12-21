@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Build Linux packages for Disk File Explorer: .deb (Debian/Ubuntu/Mint),
+# Build Linux packages for RustEx: .deb (Debian/Ubuntu/Mint),
 # .rpm (Fedora/RHEL/openSUSE), .AppImage (any distro) and a .tar.gz.
 # Run from the repo root: bash packaging/linux/build-packages.sh <version> [binary] [outdir]
 set -euo pipefail
 
 VERSION="${1:?usage: build-packages.sh <version> [binary] [outdir]}"
-BIN="${2:-target/release/disk-file-explorer}"
+BIN="${2:-target/release/rustex}"
 OUT="${3:-dist}"
 ARCH="x86_64"
-APP="disk-file-explorer"
+APP="rustex"
 DESKTOP="packaging/linux/${APP}.desktop"
 ICON="assets/icon.svg"
 ROOT="$(pwd)"
@@ -32,7 +32,7 @@ Priority: optional
 Architecture: amd64
 Installed-Size: $(du -sk "$DEB/usr" | cut -f1)
 Depends: libc6, libxkbcommon0, libwayland-client0, libxcb1, libfontconfig1, libfreetype6, libvulkan1
-Maintainer: Disk File Explorer <noreply@users.noreply.github.com>
+Maintainer: RustEx <noreply@users.noreply.github.com>
 Description: Native file explorer, disk analyzer and media hub
  A desktop file explorer with disk analyzer, storage tools and a media player.
 EOF
@@ -89,7 +89,7 @@ curl -fsSL -o "$APPIMAGE_TOOL" \
     "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
 chmod +x "$APPIMAGE_TOOL"
 ARCH=x86_64 "$APPIMAGE_TOOL" --appimage-extract-and-run "$APPDIR" \
-    "$OUT/DiskFileExplorer-${VERSION}-${ARCH}.AppImage"
+    "$OUT/RustEx-${VERSION}-${ARCH}.AppImage"
 
 rmdir "$OUT/.pkg" 2>/dev/null || true
 ls -lh "$OUT"/${APP}_*.deb "$OUT"/*.rpm "$OUT"/*.tar.gz "$OUT"/*.AppImage
