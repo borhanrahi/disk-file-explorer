@@ -343,6 +343,10 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   elevated, with the recursive walk as fallback. It merges `$ATTRIBUTE_LIST` extension records,
   takes allocated sizes from runlists and cross-checks the volume against `$Bitmap`.
   Measured: `C:\` (SSD, 1.54M files) in ~1.3-3 s; `F:\` (HDD, 2M files) in 33 s vs WizTree's 39 s.
+- The folder walk (the fallback when `$MFT` is not readable) no longer builds a path and name
+  string for every file: rows are materialized only for the children that survive the cap, and
+  the largest/oldest lists clone a path only when an entry qualifies. Measured on
+  `C:\Users\` (1.63M files): 19.95 s -> 16.47 s in the optimized test build.
 - The scan index (`crates/vfs/src/cache.rs`) keeps the last tree and serves any matching
   file; the journal no longer gates reuse, because reading it needs administrator rights.
   Folder scans are answered from the drive index as subtrees, and walk results are kept for

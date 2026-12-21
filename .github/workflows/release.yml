@@ -17,6 +17,9 @@ on:
 
 permissions:
   contents: write
+  # For the build provenance attestations Rustyard (and anyone else) checks.
+  id-token: write
+  attestations: write
 
 jobs:
   version:
@@ -114,6 +117,11 @@ jobs:
             dist/rustex-windows-x64.exe
             dist/RustEx-Setup-*.exe
 
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
   linux:
     needs: version
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
@@ -162,6 +170,11 @@ jobs:
             dist/rustex-linux-x64.tar.gz
             dist/RustEx-*-x86_64.AppImage
 
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
   macos:
     needs: version
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
@@ -192,6 +205,11 @@ jobs:
         with:
           name: macos-arm64
           path: dist/RustEx-*-macos-arm64.dmg
+
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
 
   publish:
     # A manual run publishes too: the build jobs above already run for

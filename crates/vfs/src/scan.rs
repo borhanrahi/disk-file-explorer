@@ -404,12 +404,14 @@ impl Scanner {
 
         let mut children = Vec::new();
         let mut child_dirs = Vec::new();
+        // Files are only kept as rows for the biggest few of a folder, so
+        // they are collected cheaply and materialized after the cap.
+        let mut file_candidates: Vec<(u64, u64, std::ffi::OsString)> = Vec::new();
         for entry in read_dir {
             let Ok(entry) = entry else {
                 self.errors += 1;
                 continue;
             };
-            let child_path = entry.path();
             // One metadata call per entry: it gives the type and, on Windows,
             // the reparse attribute, so links are skipped without a second stat.
             let Ok(metadata) = entry.metadata() else {
@@ -420,13 +422,12 @@ impl Scanner {
                 continue;
             }
             let child_modified = modified_seconds(&metadata);
+            let file_name = entry.file_name();
             if metadata.is_dir() {
-                child_dirs.push((child_path, child_modified));
+                child_dirs.push((path.join(&file_name), child_modified));
             } else {
                 let size = metadata.len();
                 let modified = child_modified;
-                let file_name = entry.file_name().to_string_lossy().to_string();
-                let file_path = child_path.to_string_lossy().to_string();
                 self.files += 1;
                 if let Some(progress) = &self.progress {
                     progress.files.fetch_add(1, Ordering::Relaxed);
@@ -434,26 +435,50 @@ impl Scanner {
                 }
                 node.size = node.size.saturating_add(size);
                 node.files += 1;
-                self.record_extension(&child_path, size);
-                self.record_largest(size, file_name.clone(), file_path.clone(), modified);
-                self.record_oldest(modified, file_name.clone(), file_path.clone(), size);
-                push_child(
-                    &mut children,
-                    &mut node.omitted,
-                    ScanNode {
-                        name: file_name,
-                        path: file_path,
+                self.record_extension(&file_name, size);
+                // A path is only built for the few entries that survive.
+                if self.wants_largest(size) {
+                    self.push_largest(
                         size,
-                        allocated: 0,
-                        files: 1,
-                        dirs: 0,
+                        file_name.to_string_lossy().to_string(),
+                        path.join(&file_name).to_string_lossy().to_string(),
                         modified,
-                        is_dir: false,
-                        children: Vec::new(),
-                        omitted: 0,
-                    },
-                );
+                    );
+                }
+                if self.wants_oldest(modified) {
+                    self.push_oldest(
+                        modified,
+                        file_name.to_string_lossy().to_string(),
+                        path.join(&file_name).to_string_lossy().to_string(),
+                        size,
+                    );
+                }
+                file_candidates.push((size, modified, file_name));
             }
+        }
+
+        if file_candidates.len() > MAX_CHILDREN {
+            file_candidates.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+            node.omitted += file_candidates.len() - MAX_CHILDREN;
+            file_candidates.truncate(MAX_CHILDREN);
+        }
+        for (size, modified, name) in file_candidates {
+            push_child(
+                &mut children,
+                &mut node.omitted,
+                ScanNode {
+                    path: path.join(&name).to_string_lossy().to_string(),
+                    name: name.to_string_lossy().to_string(),
+                    size,
+                    allocated: 0,
+                    files: 1,
+                    dirs: 0,
+                    modified,
+                    is_dir: false,
+                    children: Vec::new(),
+                    omitted: 0,
+                },
+            );
         }
 
         if child_dirs.len() > 1 {
@@ -535,46 +560,67 @@ impl Scanner {
         }
     }
 
-    fn record_extension(&mut self, path: &Path, size: u64) {
-        let extension = path
+    fn record_extension(&mut self, name: &std::ffi::OsStr, size: u64) {
+        // Lowercase into a stack buffer so the common case allocates nothing.
+        let extension = Path::new(name)
             .extension()
-            .map(|extension| extension.to_string_lossy().to_ascii_lowercase())
-            .unwrap_or_else(|| "(none)".to_string());
-        let entry = self.extensions.entry(extension).or_insert((0, 0));
-        entry.0 = entry.0.saturating_add(size);
-        entry.1 += 1;
+            .map(|extension| extension.to_string_lossy());
+        let mut buffer = [0u8; 32];
+        let key: &str = match extension.as_deref() {
+            Some(raw) if raw.len() <= buffer.len() && raw.is_ascii() => {
+                for (slot, byte) in buffer.iter_mut().zip(raw.bytes()) {
+                    *slot = byte.to_ascii_lowercase();
+                }
+                std::str::from_utf8(&buffer[..raw.len()]).unwrap_or("(none)")
+            }
+            Some(raw) => {
+                let entry = self.extensions.entry(raw.to_ascii_lowercase()).or_insert((0, 0));
+                entry.0 = entry.0.saturating_add(size);
+                entry.1 += 1;
+                return;
+            }
+            None => "(none)",
+        };
+        match self.extensions.get_mut(key) {
+            Some(entry) => {
+                entry.0 = entry.0.saturating_add(size);
+                entry.1 += 1;
+            }
+            None => {
+                self.extensions.insert(key.to_string(), (size, 1));
+            }
+        }
     }
 
-    /// Keep a bounded min-heap so memory stays flat on huge trees.
-    fn record_largest(&mut self, size: u64, name: String, path: String, modified: u64) {
-        let qualifies = self.largest.len() < MAX_LARGEST_FILES
+    /// True when a file of this size would enter the largest list.
+    fn wants_largest(&self, size: u64) -> bool {
+        self.largest.len() < MAX_LARGEST_FILES
             || self
                 .largest
                 .peek()
-                .is_some_and(|smallest| smallest.0.0 < size);
-        if qualifies {
-            self.largest.push(Reverse((size, name, path, modified)));
-            if self.largest.len() > MAX_LARGEST_FILES {
-                self.largest.pop();
-            }
+                .is_some_and(|smallest| smallest.0.0 < size)
+    }
+
+    /// Keep a bounded min-heap so memory stays flat on huge trees.
+    fn push_largest(&mut self, size: u64, name: String, path: String, modified: u64) {
+        self.largest.push(Reverse((size, name, path, modified)));
+        if self.largest.len() > MAX_LARGEST_FILES {
+            self.largest.pop();
         }
     }
 
+    /// True when a file modified at `modified` would enter the oldest list.
+    fn wants_oldest(&self, modified: u64) -> bool {
+        modified != 0
+            && (self.oldest.len() < MAX_LARGEST_FILES
+                || self.oldest.peek().is_some_and(|newest| newest.0 > modified))
+    }
+
     /// Max-heap by age: the newest entry is evicted when the list is full.
-    fn record_oldest(&mut self, modified: u64, name: String, path: String, size: u64) {
-        if modified == 0 {
-            return;
-        }
-        let qualifies = self.oldest.len() < MAX_LARGEST_FILES
-            || self
-                .oldest
-                .peek()
-                .is_some_and(|newest| newest.0 > modified);
-        if qualifies {
-            self.oldest.push((modified, name, path, size));
-            if self.oldest.len() > MAX_LARGEST_FILES {
-                self.oldest.pop();
-            }
+    fn push_oldest(&mut self, modified: u64, name: String, path: String, size: u64) {
+        self.oldest.push((modified, name, path, size));
+        if self.oldest.len() > MAX_LARGEST_FILES {
+            self.oldest.pop();
         }
     }
 
