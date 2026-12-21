@@ -19,6 +19,22 @@ Whisper-soft lavender neutrals carry the hierarchy; heavy borders do not.
 - Category pastels: folder amber `#FCE7A2`, periwinkle `#E1E6FC`, rose `#FCE2E6`,
   mint `#D5F4DA`, each with a dark on-color for text and glyphs.
 
+## Dark mode and accents
+
+Settings > Appearance switches the whole palette at runtime (`theme::apply`), and the
+choice is kept in `settings.json`. The dark palette keeps the lavender identity on deep
+neutral surfaces:
+
+- Backdrop `#111118`, window/sidebar `#16161E`, cards and popovers `#1C1C25`/`#22222C`.
+- Text `#F3F2F8` primary, `#DEDDE8` secondary, `#A8A7B5` muted, `#747382` faint.
+- Borders and hovers are white at low alpha (8-22%) instead of ink at low alpha.
+- Category pastels become dark tints (`#3A2F14` amber, `#252A44` periwinkle, `#3B1F26`
+  rose, `#17301F` mint) with the light on-color, so folder cards stay readable.
+
+Six accents ship - Periwinkle (default), Azure, Violet, Teal, Rose and Amber - each with a
+light-mode and a dark-mode pair; selection washes, focus rings and buttons derive from
+the active accent automatically.
+
 ## Type
 
 | Token | px | Use |

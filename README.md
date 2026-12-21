@@ -75,7 +75,7 @@ Versions are automatic: every release build takes the next patch version after t
 | **Search** | Name index per drive (`$MFT` or parallel walk, persisted) and quick search across apps, files, folders, bookmarks, Windows settings and arithmetic; recency and learned-pick ranking | ✅ shipping (v1) |
 | **Organizer and Convert** | Rules-based organizer (conditions on name/extension/kind/size/age; move, folder or rename templates, Recycle Bin; preview + undo) and Convert for pictures, tables, documents, archives and media | ✅ shipping (v1) |
 | **Nearby Send** | Send files and folders to the same app on other computers: mDNS discovery, encrypted QUIC (TLS 1.3), six-digit pairing, resumable verified transfers | ✅ shipped |
-| **Themes and workspace** (planned) | Theme folders + icon themes, toolbar layout editor, keymap editor, speed test, folder tree and bookmarks bar, quick commands/aliases, open-with rules, background/tray resident mode and fast start (the weekly GitHub update check ships) | ⏳ planned |
+| **Themes and workspace** | Light/dark theme switch with six accent colours in Settings (shipped); still planned: theme folders + icon themes, toolbar layout editor, keymap editor, speed test, folder tree and bookmarks bar, quick commands/aliases, open-with rules, background/tray resident mode and fast start (the weekly GitHub update check ships) | 🚧 in progress |
 | **Uninstaller second pass** (planned) | Browser extensions, other-account apps, install dates, running detection, install monitoring and trace export/import, scheduled-task leftovers, hidden programs, uninstall history, Windows optional features | ⏳ planned |
 | **Extras and localization** (planned) | Junk-files pattern scan, cookies to preserve, delete locked files on reboot, shred modes, scheduled clean, tray quick clean, start with Windows, CLI, Windows tools, backup/restore point, system health score, localization | ⏳ planned |
 | **Optional ecosystem** (later) | Window switcher, screen snip + OCR, Dock/Start/taskbar shell experiments, jump lists, widgets, add-ons store, control centre toggles | 🔬 research |
@@ -87,7 +87,7 @@ file manager; see [UPGRADE\_PLAN.md](UPGRADE_PLAN.md) sections 9-14.
 
 - **UI:** [GPUI-CE](https://gpui-ce.github.io) - GPU-accelerated, hybrid immediate/retained mode UI in pure Rust
 - **Core:** Rust 2024, the `windows` crate for native Windows APIs, `rayon` for parallel scans and transfers
-- **Design:** Kestrel v3 - light lavender workspace, one periwinkle accent, pastel category colours (see [DESIGN.md](DESIGN.md))
+- **Design:** Kestrel v3 - light lavender or dark workspace, one switchable accent colour (six choices), pastel category colours (see [DESIGN.md](DESIGN.md))
 - **Branding:** the RustEx mark and wordmark live in [assets/logo](assets/logo) (see [BRAND.md](assets/logo/BRAND.md))
 
 ## Project layout

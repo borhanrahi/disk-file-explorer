@@ -1208,7 +1208,9 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 - Gate: lazy listing off the UI thread; tree state persists; command parsing tests; no arbitrary
   execution from completions.
 
-### Step 32 - Theming, icon themes, toolbar layout, keymap editor, speed test ⏳ (Medium)
+### Step 32 - Theming, icon themes, toolbar layout, keymap editor, speed test 🚧 partially shipped (Medium)
+- Done: runtime `Palette` in `theme.rs` with a light Kestrel palette, a dark palette and six accent colours, switched from Settings > Appearance and persisted in `settings.json`.
+- Remaining below.
 - Theme folders: `theme.toml` light/dark palette keys + folder/file icon overrides, Freedesktop
   icon pack resolution; verified theme-market download; optional Explorer-like look and
   HyperGlass blurred backdrop.

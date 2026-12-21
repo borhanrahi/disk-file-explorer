@@ -28,6 +28,7 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Instant search | `components/address_bar.rs`, `filter` in `app.rs` |
 | Command palette | `components/palette.rs`, `components/palette_items.rs` |
 | Details inspector (overlay) | `components/details.rs` |
+| Theme switch (light/dark, six accents, kept in settings) | `theme.rs` (`Palette`, `apply`), Settings > Appearance in `components/nearby.rs` |
 | Tabbed Properties sheet (General…Hashes, share permissions, Alt+Enter) | `components/properties.rs`, `crates/vfs/src/properties.rs` |
 | Configurable Details columns, sort and grouping | `state.rs` (`Column`, `SortKey`, `GroupBy`), `components/file_list.rs`, `components/view_menu.rs`, `components/sort_menu.rs` |
 | Weekly GitHub update check + in-app installer handoff | `crates/vfs/src/update.rs`, `components/update.rs` |
@@ -507,7 +508,8 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 - **Folder tree, bookmarks bar, quick commands, aliases, address commands, open-with rules** -
   lazy folder-only sidebar tree, bookmarks with Netscape HTML import/export, quick commands/
   aliases/quick jump/history, address bar commands, per-extension Open-with rules - Step 31.
-- **Theming and customization** - theme folders (`theme.toml` + icon overrides), Freedesktop
+- **Theming and customization** - light/dark palettes with six accent colours ship; still
+  open: theme folders (`theme.toml` + icon overrides), Freedesktop
   icon themes/theme market, toolbar layout editor, keymap editor, speed test/benchmark,
   HyperGlass backdrop - Step 32.
 - **Background resident mode and fast start** - keep running after the last window closes
