@@ -223,7 +223,7 @@ enum NavAction {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum FileClipboardMode {
+pub(crate) enum FileClipboardMode {
     Copy,
     Cut,
 }
@@ -232,6 +232,29 @@ enum FileClipboardMode {
 struct FileClipboard {
     paths: Vec<String>,
     mode: FileClipboardMode,
+}
+
+/// What to do with one target that already exists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConflictChoice {
+    Replace,
+    Skip,
+    KeepBoth,
+}
+
+/// The "these already exist" prompt shown before a paste writes anything.
+pub(crate) struct ConflictPrompt {
+    pub destination: String,
+    pub mode: FileClipboardMode,
+    /// Everything being pasted; only `items` have a decision.
+    pub sources: Vec<String>,
+    pub items: Vec<ConflictItem>,
+}
+
+pub(crate) struct ConflictItem {
+    pub source: String,
+    pub name: String,
+    pub choice: ConflictChoice,
 }
 
 struct TransferState {
@@ -592,6 +615,8 @@ pub struct ExplorerApp {
     update_task: Option<Task<()>>,
     /// The open tabbed Properties sheet, if any.
     properties: Option<components::properties::PropertiesState>,
+    /// The paste conflict prompt, while the user is deciding.
+    conflict: Option<ConflictPrompt>,
     /// Folder sizes computed on demand, keyed by path.
     folder_sizes: std::collections::HashMap<String, u64>,
     /// The folder whose size is being computed right now.
@@ -814,6 +839,7 @@ impl ExplorerApp {
             update: components::update::UpdateState::default(),
             update_task: None,
             properties: None,
+            conflict: None,
             folder_sizes: std::collections::HashMap::new(),
             folder_size_calculating: None,
             folder_size_task: None,
@@ -2356,6 +2382,48 @@ impl ExplorerApp {
 
         let mode = clipboard.mode;
         let sources = clipboard.paths.clone();
+        // An existing target needs a decision before anything is written.
+        let conflicts: Vec<(String, String)> = sources
+            .iter()
+            .filter_map(|source| {
+                let path = Path::new(source);
+                let name = path.file_name()?.to_str()?.to_string();
+                target_dir
+                    .join(&name)
+                    .exists()
+                    .then(|| (source.clone(), name))
+            })
+            .collect();
+        if !conflicts.is_empty() {
+            self.conflict = Some(ConflictPrompt {
+                destination: target_dir.to_string_lossy().to_string(),
+                mode,
+                sources,
+                items: conflicts
+                    .into_iter()
+                    .map(|(source, name)| ConflictItem {
+                        source,
+                        name,
+                        choice: ConflictChoice::Replace,
+                    })
+                    .collect(),
+            });
+            cx.notify();
+            return;
+        }
+        self.start_file_transfer(target_dir, mode, sources, HashMap::new(), cx);
+    }
+
+    /// Copy or move `sources` into `target_dir`. `decisions` names what to do
+    /// with a source whose target already exists.
+    pub(crate) fn start_file_transfer(
+        &mut self,
+        target_dir: PathBuf,
+        mode: FileClipboardMode,
+        sources: Vec<String>,
+        decisions: HashMap<String, ConflictChoice>,
+        cx: &mut Context<Self>,
+    ) {
         let progress = TransferProgress::default();
         let ticker_progress = progress.clone();
         self.transfer = Some(TransferState {
@@ -2376,6 +2444,7 @@ impl ExplorerApp {
                 .background_spawn(async move {
                     let mut done = 0u32;
                     let mut failed = 0u32;
+                    let mut skipped = 0u32;
                     let mut cancelled = false;
                     for source in &sources {
                         if progress.cancelled.load(Ordering::Relaxed) {
@@ -2388,7 +2457,20 @@ impl ExplorerApp {
                             failed += 1;
                             continue;
                         };
-                        let target = unique_target(&target_dir, name, source_path.is_dir());
+                        let target = match decisions.get(source) {
+                            Some(ConflictChoice::Skip) => {
+                                skipped += 1;
+                                continue;
+                            }
+                            Some(ConflictChoice::Replace) => target_dir.join(name),
+                            Some(ConflictChoice::KeepBoth) | None => {
+                                unique_target(&target_dir, name, source_path.is_dir())
+                            }
+                        };
+                        if target.exists() && remove_path(&target).is_err() {
+                            failed += 1;
+                            continue;
+                        }
                         let outcome = match mode {
                             FileClipboardMode::Copy => copy_tree(source_path, &target, &progress),
                             FileClipboardMode::Cut => move_tree(source_path, &target, &progress),
@@ -2404,19 +2486,21 @@ impl ExplorerApp {
                         }
                     }
                     progress.finished.store(true, Ordering::Relaxed);
-                    (done, failed, cancelled)
+                    (done, failed, skipped, cancelled)
                 })
                 .await;
-            let (done, failed, cancelled) = result;
+            let (done, failed, skipped, cancelled) = result;
             this.update(cx, |this, cx| {
                 this.transfer_task = None;
                 this.transfer = None;
                 this.notice = Some(if cancelled {
                     "Transfer cancelled".to_string()
-                } else if failed == 0 {
+                } else if failed == 0 && skipped == 0 {
                     format!("Pasted {done} item(s)")
+                } else if failed == 0 {
+                    format!("Pasted {done}, skipped {skipped}")
                 } else {
-                    format!("Pasted {done}, {failed} failed")
+                    format!("Pasted {done}, {failed} failed, {skipped} skipped")
                 });
                 if mode == FileClipboardMode::Cut && failed == 0 && !cancelled {
                     this.file_clipboard = None;
@@ -3013,6 +3097,9 @@ impl Render for ExplorerApp {
             })
             .when(self.properties.is_some(), |root| {
                 root.child(deferred(self.properties_modal(cx)))
+            })
+            .when(self.conflict.is_some(), |root| {
+                root.child(deferred(self.conflict_modal(cx)))
             })
     }
 }
