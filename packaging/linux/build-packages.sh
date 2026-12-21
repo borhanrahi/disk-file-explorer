@@ -31,7 +31,7 @@ cat > "$APPDATA" <<EOF
   <name>RustEx</name>
   <summary>Native file manager and disk toolkit</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>AGPL-3.0-only</project_license>
+  <project_license>MIT</project_license>
   <description>
     <p>A fast native file manager with a disk analyzer, junk cleaner, uninstaller, archive browsing and a media player in the same window.</p>
   </description>
@@ -80,7 +80,7 @@ Name: $APP
 Version: $VERSION
 Release: 1
 Summary: Native file explorer, disk analyzer and media hub
-License: AGPL-3.0-only
+License: MIT
 BuildArch: x86_64
 AutoReqProv: no
 %description

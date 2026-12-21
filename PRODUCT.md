@@ -19,7 +19,7 @@ precise details: one accent, honest icons, calm surfaces.
 
 - Platforms: Windows, macOS, Linux. No web app.
 - Stack: Rust 2024, GPUI-CE (`gpui-ce`), `windows` crate for native Windows APIs.
-- License: AGPL-3.0.
+- License: MIT.
 - Current scope: explorer shell (tabs, navigation, list/grid, search, command palette, details).
 - Roadmap: archive VFS, MFT disk analyzer, media player/quick look, deep uninstaller, shell menus.
 

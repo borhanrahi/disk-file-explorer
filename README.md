@@ -167,6 +167,12 @@ cargo test --workspace
 13. **Extras and localization** - junk-files pattern scan, cookies to preserve, delete on reboot, shred modes, scheduled clean, tray quick clean, start with Windows, CLI, Windows tools, size units, backups/restore point, startup polish, system health score, i18n.
 14. **Optional ecosystem** - window switcher, screen snip + OCR, shell experiments, jump lists, widgets, add-ons store.
 
+## Contributing
+
+Issues and pull requests are welcome. The component rules live in [AGENTS.md](AGENTS.md), and
+`cargo test --workspace` must stay green before a change lands. The app is MIT licensed, so
+forks and reuse are fine too.
+
 ## License
 
-[AGPL-3.0](LICENSE) © 2026 Borhan Uddin.
+[MIT](LICENSE) © 2026 Borhan Uddin.
