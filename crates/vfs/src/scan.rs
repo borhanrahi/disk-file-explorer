@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
+use serde::Serialize;
 
 /// What a running scan has seen so far. Shared with the UI, which polls it.
 #[derive(Debug, Default)]
@@ -41,7 +42,8 @@ impl ScanProgress {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScanNode {
     pub name: String,
     pub path: String,
@@ -60,7 +62,8 @@ pub struct ScanNode {
     pub omitted: usize,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExtensionStat {
     /// Lowercase extension without the dot, `(none)` for extensionless files.
     pub extension: String,
@@ -68,7 +71,8 @@ pub struct ExtensionStat {
     pub files: u64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileStat {
     pub name: String,
     pub path: String,
@@ -79,13 +83,15 @@ pub struct FileStat {
 
 /// Where the NTFS change journal stood when a scan was taken. If the journal
 /// still reports the same values, nothing on the volume changed since.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct JournalMark {
     pub id: u64,
     pub next_usn: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScanResult {
     pub root: ScanNode,
     pub files: u64,
@@ -102,6 +108,7 @@ pub struct ScanResult {
     /// Set when the tree came from the NTFS `$MFT` instead of a directory walk.
     pub source_mft: bool,
     /// How long it took to produce this tree: a scan, or the cache read.
+    #[serde(serialize_with = "seconds")]
     pub elapsed: Duration,
     /// Seconds since the stored index was written, when it came from one.
     pub index_age: Option<u64>,
@@ -115,6 +122,21 @@ pub struct ScanResult {
     pub journal: Option<JournalMark>,
     /// True when this result came from the stored index instead of a fresh scan.
     pub cached: bool,
+}
+
+impl ScanResult {
+    /// The whole result as JSON, for reports and other tools.
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_string())
+    }
+}
+
+/// Serialize a duration as fractional seconds.
+fn seconds<S>(value: &Duration, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    serializer.serialize_f64(value.as_secs_f64())
 }
 
 const MAX_CHILDREN: usize = 128;
@@ -661,6 +683,21 @@ mod tests {
         assert_eq!(a_txt.size, 5);
         assert_eq!(result.root.files, 2);
 
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_scan_exports_as_json() {
+        let root = std::env::temp_dir().join(format!("dfe-scan-json-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.txt"), b"12345").unwrap();
+
+        let result = scan_tree(root.to_str().unwrap(), None);
+        let json = result.to_json();
+
+        assert!(json.contains("\"total\": 5"));
+        assert!(json.contains("\"name\": \"a.txt\""));
+        assert!(json.contains("\"elapsed\":"));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

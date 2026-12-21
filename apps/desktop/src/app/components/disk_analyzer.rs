@@ -596,6 +596,37 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    fn export_json(&mut self, cx: &mut Context<Self>) {
+        let current = self.current_path();
+        let Some(scan) = self
+            .scan
+            .as_ref()
+            .filter(|scan| same_path(&scan.root.path, &current))
+        else {
+            return;
+        };
+        let json = scan.to_json();
+        let Some(dir) = dfe_vfs::data_dir().map(|dir| dir.join("reports")) else {
+            self.notice = Some("No data directory to export into".to_string());
+            cx.notify();
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_secs())
+            .unwrap_or(0);
+        let path = dir.join(format!(
+            "{}-{stamp}.json",
+            scan.root.name.replace([':', '\\', '/'], "_")
+        ));
+        match std::fs::write(&path, json) {
+            Ok(()) => self.notice = Some(format!("Exported to {}", path.to_string_lossy())),
+            Err(error) => self.notice = Some(format!("Export failed: {error}")),
+        }
+        cx.notify();
+    }
+
     fn save_snapshot(&mut self, cx: &mut Context<Self>) {
         let current = self.current_path();
         let Some(scan) = self
@@ -721,6 +752,12 @@ impl ExplorerApp {
                         ui::pill_button("analyzer-export", "Export CSV", icons::DOWNLOAD).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| this.export_csv(cx)),
                         ),
+                    )
+                    .child(
+                        ui::pill_button("analyzer-export-json", "Export JSON", icons::DOWNLOAD)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.export_json(cx);
+                            })),
                     )
                     .child(
                         ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK).on_click(
