@@ -55,7 +55,7 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Per-tab page state | `state.rs` (`Tab::page`), `app.rs::sync_page_from_active_tab` and `navigate_keep_page`: every tab keeps its own page, switching, closing or pinning a tab re-syncs the page, refreshes the tab title, closes the disk-usage modal and cancels a scan that no longer belongs to the page, then runs the page's hooks (analyzer/storage scan, dashboard junk + health, uninstaller apps) |
 | Dual pane + pane compare | `state.rs` (`Pane`), `components/panes.rs` (`explorer_workspace`, `compare_modal`), `state.rs::compare_listings` |
 | Details / List / Grid / Columns / Photos views | `state.rs` (`ViewMode`), `components/file_list.rs`, `components/column` tracks in `state.rs::build_columns` |
-| Grouping (name, type, modified, size) | `state.rs` (`GroupBy`, `grouped_rows`), `file_list.rs` group rows |
+| Grouping (name, type, modified, created, accessed, size, extension) | `state.rs` (`GroupBy`, `grouped_rows`), `file_list.rs` group rows |
 | Per-folder layout memory | `settings.rs` (`FolderLayout`), `app.rs::apply_folder_layout` / `remember_layout` |
 | Right-side preview pane | `components/side_preview.rs`, shared renderer in `quick_look.rs::preview_body_for` |
 | Colour tags | `settings.rs` (`tags`), `components/tags.rs` swatches, dots in `file_list.rs`, details row |
@@ -445,12 +445,12 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   unticked-by-default "possible" leftovers, user exclusions - Step 5.
 - **Quarantine routing and limits** - route Junk Cleaner and duplicate delete through Quarantine,
   retention and size caps - Steps 6, 12.
-- **Disk Map completion** - alternate data streams/index allocation, sparse/compressed flags,
-  analyzer exclusions honored and reported, byte-budget tree folding, live progress tree, JSON
-  export - Step 7.
+- **Disk Map completion** - browsable alternate data streams per file, live progress tree,
+  USN journal delta application - Step 7.
 - **Incremental scan index** - apply USN journal deltas to the stored tree instead of rescanning;
   report which files were added or removed between scans (the reference's USN name-index path is
-  Step 23; analyzer-side delta application is not scheduled yet).- **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
+  Step 23; analyzer-side delta application is not scheduled yet).
+- **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
   helper, persisted provisional sizes - Step 11.
 - **Prune second-pass extras** - junk-files pattern scan, cookies to preserve, delete locked
   files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, start

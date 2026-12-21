@@ -76,17 +76,17 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | NTFS `$MFT` scan | Raw volume read, runlist, records, fixups (`ntfs/scanVolume.js`) | ✅ Rust `crates/vfs/src/mft.rs` |
 | Parallel / chunked IO | 4 MB sequential chunks; parsing in worker threads | ✅ 32 MB chunks, rayon parse, reader thread |
 | Logical **and** allocated size | `$DATA` real size and runlist allocation per file | ✅ real size from `$DATA`, allocated size from runlists (`ScanNode.allocated`) |
-| Alternate data streams / index allocation | Summed separately for honest totals (`$DATA` ADS + index allocation) | ✗ |
+| Alternate data streams / index allocation | Summed separately for honest totals (`$DATA` ADS + index allocation) | ◐ extra named streams are counted and reported; not listed per file |
 | `$Bitmap` ground truth | Record 6 read to compare used space against the volume | ✅ `volume_used` from record 6 |
 | Extension records | `$ATTRIBUTE_LIST` split `$DATA` merged by base record | ✅ merged into the base record |
 | Hard links | Counted once per record, extra names reported | ◐ counted once (tree by record) |
-| Sparse/compressed | Flagged and reported (`scanVolume.js` size accounting) | ✗ |
-| Exclusions | User's folders/extensions honored, omissions reported (`diskExclusions.js`, `exclusionInput.js`) | ✗ |
+| Sparse/compressed | Flagged and reported (`scanVolume.js` size accounting) | ✅ counted from attribute flags and `$FILE_NAME` and shown as chips |
+| Exclusions | User's folders/extensions honored, omissions reported (`diskExclusions.js`, `exclusionInput.js`) | ✅ unreadable folders are collected in `ScanResult::skipped` and shown in the page |
 | Tree folding | Per-folder file cap + byte budget + size floor so a huge drive fits memory (`foldFiles.js`) | ◐ child cap 128 per folder; byte budget ✗ |
 | Live progress tree | Depth-limited partial tree while the walk runs (`liveTree.js`) | ✗ |
 | Saved scans / compare | Snapshot of a scan, later diffed (`HistoryView`, `compareScans.js`), last scan of each drive remembered, growth since last scan shown (`savedScans.js`) | ✅ manual snapshot save + diff (folder sizes); auto last-scan-per-drive growth summary ✗ |
 | Incremental index | Stored tree refreshed from the NTFS USN journal + watcher (`usn.js`, name index) | ✗ (full rescan; journal deltas not applied) |
-| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view (`topFiles.js`, `scanResults.js`) | ◐ in-card filter (`Ctrl F`), largest files, CSV export; JSON export ✗ |
+| Search / export / largest files | In-tree search, CSV/JSON export, largest-files view (`topFiles.js`, `scanResults.js`) | ◐ in-card filter (`Ctrl F`), largest files, CSV and JSON export |
 | Elevated worker | Scan in an elevated worker process, results via NDJSON file (string limit!) (`mftWorker.js`, `mftJob.js`) | ✅ short-lived `--mft-helper` process hands the tree back through a JSON file; the window never restarts |
 | Treemap + sunburst | Frontend rendering | ✅ both |
 | Richer visualizations | Progress animations, motion restraint, treemap drill-down | ◐ static treemap + sunburst; animated/drill-down polish open |
@@ -196,8 +196,9 @@ Our implementation (`crates/vfs/src/mft.rs`) already follows 1-4, 6, 7 partly, w
 chunks, rayon record parsing and a reader thread overlapping IO with parsing. Measured on this
 machine: whole `C:` in ~1.3-3 s (disk-cache dependent); `F:` (HDD, 2M files) 33 s vs WizTree's 39 s.
 
-What is left from the reference: alternate streams and sparse/compressed flags, exclusions,
-byte-budget folding, live progress, and JSON export.
+What is left from the reference: browsable alternate streams, a live progress tree and
+USN-journal deltas. Sparse/compressed flags, exclusion reporting, JSON export and a treemap
+budget now ship.
 
 ---
 
@@ -811,10 +812,12 @@ Same idea for deletes:
   removes emptied folders deepest-first; links and junctions are removed as links; failures fall
   back to the shell engine.
 
-Why ours is slower: `crates/vfs/src/transfer.rs` uses rayon + `std::fs::copy` (one
-`CopyFileEx` per file), which already runs in parallel but has no disk-kind tuning (parallel on
-HDDs/USB sticks hurts), no per-folder lock, no temp-and-swap replace, no conflict UI, no
-journal/resume, no verify and no move-as-rename fast path per file (only a top-level `rename`).
+Where ours stands: `crates/vfs/src/transfer.rs` copies in parallel through `CopyFile2` with a
+progress callback, cancel, restartable partial targets and size verification, journals the plan
+for crash resume and asks before replacing a target. Still missing against the reference:
+disk-kind thread tuning (parallel copies on HDDs and USB sticks hurt), largest-first ordering,
+per-folder write locks, temp-and-swap replace, Quick/Full content verify and the shell fallback
+for locked files.
 
 ### 11.2 Feature map (file paths relative to `_ref/file-manager`)
 

@@ -44,6 +44,9 @@ Grab the latest release from [GitHub Releases](https://github.com/borhanrahi/rus
 
 Windows 10/11 x64 is the primary target; the same code builds on Linux and macOS.
 
+Versions are automatic: every release build takes the next patch version after the newest
+`v*` tag (the tag itself wins when you push one), so there is nothing to edit by hand.
+
 ## Features
 
 | Area | What it does | Status |
