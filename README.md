@@ -22,6 +22,14 @@
   <img src="assets/screenshots/dashboard.png" width="820" alt="The RustEx dashboard with the system health score" />
 </p>
 
+<p align="center"><sub>Light mode - same pages, switchable any time from the top bar or Settings</sub></p>
+
+<p align="center">
+  <img src="assets/screenshots/explorer-light.png" width="270" alt="RustEx in light mode" />
+  <img src="assets/screenshots/disk-analyzer-light.png" width="270" alt="Disk Analyzer in light mode" />
+  <img src="assets/screenshots/dashboard-light.png" width="270" alt="Dashboard in light mode" />
+</p>
+
 ***
 
 ## What is RustEx?
