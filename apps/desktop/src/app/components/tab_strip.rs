@@ -39,16 +39,7 @@ impl ExplorerApp {
                     .items_center()
                     .gap_2()
                     .flex_none()
-                    .child(
-                        div()
-                            .size(px(34.))
-                            .rounded_full()
-                            .bg(rgb(theme::ACCENT))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(icons::icon(icons::RUSTEX, 18., theme::ON_ACCENT)),
-                    )
+                    .child(icons::icon(icons::RUSTEX, 30., theme::ACCENT))
                     .when(window_width >= 1080., |brand| {
                         brand.child(
                             div()
