@@ -29,6 +29,8 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Command palette | `components/palette.rs`, `components/palette_items.rs` |
 | Details inspector (overlay) | `components/details.rs` |
 | Theme switch (light/dark, six accents, kept in settings) | `theme.rs` (`Palette`, `apply`), Settings > Appearance in `components/nearby.rs` |
+| Start with Windows, Windows tools launcher | `crates/vfs/src/shell.rs` (per-user Run key), Settings cards in `components/nearby.rs` |
+| System health score | `components/dashboard.rs` (`system_health`: free space, drive wear, junk) |
 | Tabbed Properties sheet (General…Hashes, share permissions, Alt+Enter) | `components/properties.rs`, `crates/vfs/src/properties.rs` |
 | Configurable Details columns, sort and grouping | `state.rs` (`Column`, `SortKey`, `GroupBy`), `components/file_list.rs`, `components/view_menu.rs`, `components/sort_menu.rs` |
 | Weekly GitHub update check + in-app installer handoff | `crates/vfs/src/update.rs`, `components/update.rs` |
@@ -454,11 +456,13 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 - **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
   helper, persisted provisional sizes - Step 11.
 - **Prune second-pass extras** - junk-files pattern scan, cookies to preserve, delete locked
-  files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, start
-  with Windows, low-disk warning, update check, CLI, Windows tools, size units, Hunter, backup
-  manager/restore point, opt-in Explorer context menu, startup icons/status/"Remove disabled",
-  system health score, digital signatures, hidden programs, uninstall history/summary, Windows
+  files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, CLI,
+  size units, Hunter, backup
+  manager/restore point, startup icons/status/"Remove disabled",
+  digital signatures, hidden programs, uninstall history/summary, Windows
   optional features/updates, i18n (40 languages) - section 8.12, Step 36.
+  Shipped already: start with Windows, low-disk warning, update check, Windows tools
+  launcher, opt-in Explorer context menu, system health score.
 
 ### File-manager reference gaps (sections 11, 12, 14)
 - **Fast listing pipeline** - the Win32 `FindFirstFileExW` listing and streamed batches
