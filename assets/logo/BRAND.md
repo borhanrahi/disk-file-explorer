@@ -48,7 +48,6 @@ backgrounds) or White (dark backgrounds); the Ember mono variant is for accents 
 | `rustex-wordmark.svg` | Outlined wordmark (Mulish Bold, SIL OFL) |
 | `rustex.ico` | Multi-size Windows icon (16-256) |
 | `variants/` | Black, white, mono, square, favicon and web/PWA icon set |
-| `concepts.png` | The three concept directions that were reviewed |
 
 The exe icon is embedded from `apps/desktop/icon.ico` through `apps/desktop/app.rc`
 (build.rs, `embed-resource`), and the installer uses `rustex.ico` (`SetupIconFile`).

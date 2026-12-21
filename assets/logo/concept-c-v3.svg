@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>RustEx - Block R</title>
-  <!-- C - Block R: a constructed R cut out of a rounded tile. -->
-  <path fill="#111111" fill-rule="evenodd" d="M80 28 H176 A52 52 0 0 1 228 80 V176 A52 52 0 0 1 176 228 H80 A52 52 0 0 1 28 176 V80 A52 52 0 0 1 80 28 Z M76 56 H108 V200 H76 Z M108 56 H150 A48 48 0 0 1 150 152 H108 V120 H146 A16 16 0 0 0 146 88 H108 Z M120 152 H150 L196 198 H166 Z"/>
-</svg>

@@ -10,7 +10,7 @@ OUT="${3:-dist}"
 ARCH="x86_64"
 APP="rustex"
 DESKTOP="packaging/linux/${APP}.desktop"
-ICON="assets/icon.svg"
+ICON="assets/logo/rustex-app-icon.svg"
 ROOT="$(pwd)"
 
 mkdir -p "$OUT" "$OUT/.pkg"
