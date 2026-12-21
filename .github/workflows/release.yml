@@ -155,7 +155,9 @@ jobs:
           path: dist/RustEx-*-macos-arm64.dmg
 
   publish:
-    if: vars.RELEASE_BUILD == 'true'
+    # A manual run publishes too: the build jobs above already run for
+    # workflow_dispatch, so the release should not silently stop here.
+    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch'
     needs: [windows, linux, macos]
     runs-on: ubuntu-latest
     steps:

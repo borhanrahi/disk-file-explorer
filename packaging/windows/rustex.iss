@@ -2,10 +2,10 @@
 ; Builds a setup exe that installs to Program Files and creates an uninstaller
 ; (Apps & Features entry plus Uninstall RustEx in the Start Menu).
 ; Compile from the repo root with:
-;   ISCC.exe /DAppVersion=0.1.10 packaging\windows\rustex.iss
+;   ISCC.exe /DAppVersion=0.1.11 packaging\windows\rustex.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.1.10"
+  #define AppVersion "0.1.11"
 #endif
 
 #define AppName "RustEx"

@@ -17,13 +17,40 @@ mkdir -p "$OUT" "$OUT/.pkg"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# AppStream metadata, installed next to the desktop file so software centres
+# can show the app instead of warning about missing metadata.
+APPDATA="$TMP/$APP.appdata.xml"
+cat > "$APPDATA" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>$APP</id>
+  <name>RustEx</name>
+  <summary>Native file manager and disk toolkit</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <description>
+    <p>A fast native file manager with a disk analyzer, junk cleaner, uninstaller, archive browsing and a media player in the same window.</p>
+  </description>
+  <launchable type="desktop-id">$APP.desktop</launchable>
+  <url type="homepage">https://github.com/borhanrahi/rustex</url>
+  <url type="bugtracker">https://github.com/borhanrahi/rustex/issues</url>
+  <developer_name>Borhan Uddin</developer_name>
+  <icon type="stock">$APP</icon>
+  <releases>
+    <release version="$VERSION" date="$(date +%F)"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>
+EOF
+
 # --- .deb --------------------------------------------------------------------
 DEB="$TMP/deb"
 mkdir -p "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" \
-    "$DEB/usr/share/icons/hicolor/scalable/apps"
+    "$DEB/usr/share/icons/hicolor/scalable/apps" "$DEB/usr/share/metainfo"
 install -m755 "$BIN" "$DEB/usr/bin/$APP"
 install -m644 "$DESKTOP" "$DEB/usr/share/applications/$APP.desktop"
 install -m644 "$ICON" "$DEB/usr/share/icons/hicolor/scalable/apps/$APP.svg"
+install -m644 "$APPDATA" "$DEB/usr/share/metainfo/$APP.appdata.xml"
 cat > "$DEB/DEBIAN/control" <<EOF
 Package: $APP
 Version: $VERSION
@@ -57,10 +84,12 @@ A desktop file explorer with disk analyzer, storage tools and a media player.
 install -Dm755 "$ROOT/$BIN" %{buildroot}/usr/bin/$APP
 install -Dm644 "$ROOT/$DESKTOP" %{buildroot}/usr/share/applications/$APP.desktop
 install -Dm644 "$ROOT/$ICON" %{buildroot}/usr/share/icons/hicolor/scalable/apps/$APP.svg
+install -Dm644 "$APPDATA" %{buildroot}/usr/share/metainfo/$APP.appdata.xml
 %files
 /usr/bin/$APP
 /usr/share/applications/$APP.desktop
 /usr/share/icons/hicolor/scalable/apps/$APP.svg
+/usr/share/metainfo/$APP.appdata.xml
 EOF
     rpmbuild --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/$APP.spec"
     cp "$RPMTOP"/RPMS/x86_64/*.rpm "$OUT/"
@@ -77,12 +106,14 @@ tar -C "$STAGE" -czf "$OUT/${APP}-linux-x64.tar.gz" "$APP"
 # --- .AppImage ---------------------------------------------------------------
 TOOL_DIR="$TMP/tool"
 mkdir -p "$TOOL_DIR" "$TMP/AppDir/usr/bin" "$TMP/AppDir/usr/share/applications" \
-    "$TMP/AppDir/usr/share/icons/hicolor/scalable/apps"
+    "$TMP/AppDir/usr/share/icons/hicolor/scalable/apps" "$TMP/AppDir/usr/share/metainfo"
 APPDIR="$TMP/AppDir"
 install -m755 "$BIN" "$APPDIR/usr/bin/$APP"
 install -m644 "$DESKTOP" "$APPDIR/$APP.desktop"
 install -m644 "$ICON" "$APPDIR/$APP.svg"
-install -m644 "$ICON" "$APPDIR/.DirIcon"
+install -m644 "$APPDATA" "$APPDIR/usr/share/metainfo/$APP.appdata.xml"
+# .DirIcon must be a link to a real icon, not a renamed SVG copy.
+ln -sf "$APP.svg" "$APPDIR/.DirIcon"
 ln -sf "usr/bin/$APP" "$APPDIR/AppRun"
 APPIMAGE_TOOL="$TOOL_DIR/appimagetool-x86_64.AppImage"
 curl -fsSL -o "$APPIMAGE_TOOL" \
