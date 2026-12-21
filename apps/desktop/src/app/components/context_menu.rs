@@ -16,14 +16,19 @@ use crate::icons;
 use crate::{theme, ui};
 
 impl ExplorerApp {
-    fn run_context_action(&mut self, action: ContextAction, cx: &mut Context<Self>) {
+    fn run_context_action(
+        &mut self,
+        action: ContextAction,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
         let target = self
             .context_menu
             .as_ref()
             .and_then(|menu| menu.target.clone());
         self.context_menu = None;
         if let Some(target) = target {
-            self.run_target_action(action, target, cx);
+            self.run_target_action(action, target, window, cx);
             cx.notify();
             return;
         }
@@ -64,6 +69,14 @@ impl ExplorerApp {
                 }
             }
             ContextAction::Properties => self.open_selected_properties(cx),
+            ContextAction::ShellMenu => {
+                let paths: Vec<String> = if self.pane().selection.is_empty() {
+                    vec![self.current_path()]
+                } else {
+                    self.pane().selection.clone()
+                };
+                self.open_shell_menu(paths, window, cx);
+            }
             ContextAction::QuickLook => self.open_quick_look(cx),
             ContextAction::Rename => self.begin_rename(cx),
             ContextAction::Copy => self.copy_selection(false, cx),
@@ -127,7 +140,13 @@ impl ExplorerApp {
 
     /// Actions for a menu opened on a row outside the current listing (the
     /// analyzer or storage pages). Nothing navigates unless the action says so.
-    fn run_target_action(&mut self, action: ContextAction, target: String, cx: &mut Context<Self>) {
+    fn run_target_action(
+        &mut self,
+        action: ContextAction,
+        target: String,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
         let parent = std::path::Path::new(&target)
             .parent()
             .map(|parent| parent.to_string_lossy().to_string())
@@ -169,6 +188,7 @@ impl ExplorerApp {
                 self.set_page(AppPage::Explorer, cx);
                 self.open_selected_properties(cx);
             }
+            ContextAction::ShellMenu => self.open_shell_menu(vec![target], window, cx),
             ContextAction::QuickLook => {
                 self.navigate(parent, cx);
                 self.pane_mut().selection = vec![target];
@@ -253,6 +273,28 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// Show the real Explorer menu for `paths`; it blocks until it closes.
+    fn open_shell_menu(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(hwnd) = crate::app::components::media::window_hwnd(window) else {
+            return;
+        };
+        let (x, y) = self
+            .context_menu
+            .as_ref()
+            .map(|menu| (menu.x as i32, menu.y as i32))
+            .unwrap_or((0, 0));
+        self.context_menu = None;
+        cx.notify();
+        dfe_vfs::shell::show_shell_context_menu(hwnd, x, y, &paths);
+        // The shell verb may have moved or deleted anything.
+        self.refresh(cx);
+    }
+
     fn context_item(
         &mut self,
         label: &'static str,
@@ -274,8 +316,8 @@ impl ExplorerApp {
             .text_color(rgb(theme::TEXT_SOFT))
             .hover(|style| style.bg(rgba(theme::HOVER)))
             .active(|style| style.opacity(0.8))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.run_context_action(action, cx);
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.run_context_action(action, window, cx);
             }))
             .child(icons::icon(icon, 14., theme::MUTED))
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -415,8 +457,8 @@ impl ExplorerApp {
             .text_color(rgb(theme::TEXT_SOFT))
             .hover(|style| style.bg(rgba(theme::HOVER)))
             .active(|style| style.opacity(0.8))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.run_context_action(action, cx);
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.run_context_action(action, window, cx);
             }))
             .child(icons::icon(icons::ARCHIVE, 14., theme::MUTED))
             .child(div().flex_1().min_w_0().truncate().child(label))
@@ -825,6 +867,14 @@ impl ExplorerApp {
                     icons::FOLDER_SEARCH,
                     ContextAction::Reveal,
                     None,
+                    cx,
+                ))
+                .child(menu_divider())
+                .child(self.context_item(
+                    "Show more options\u{2026}",
+                    icons::COMMAND,
+                    ContextAction::ShellMenu,
+                    Some("Shift F10"),
                     cx,
                 ));
         } else if self.recycle_view() {

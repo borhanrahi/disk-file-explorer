@@ -6,7 +6,7 @@ use crate::app::{AppChip, AppPage, ExplorerApp};
 use crate::app::media_engine;
 
 impl ExplorerApp {
-    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
@@ -615,6 +615,17 @@ impl ExplorerApp {
             "backspace" => self.up(cx),
             "space" => self.open_quick_look(cx),
             "enter" if modifiers.alt => self.open_selected_properties(cx),
+            "f10" if modifiers.shift => {
+                let paths: Vec<String> = if self.pane().selection.is_empty() {
+                    vec![self.current_path()]
+                } else {
+                    self.pane().selection.clone()
+                };
+                if let Some(hwnd) = crate::app::components::media::window_hwnd(window) {
+                    dfe_vfs::shell::show_shell_context_menu(hwnd, -1, -1, &paths);
+                    self.refresh(cx);
+                }
+            }
             "enter" => self.open_selected(cx),
             "escape" => {
                 self.clear_selection();

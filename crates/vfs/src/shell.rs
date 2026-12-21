@@ -72,3 +72,122 @@ pub fn explorer_menu_registered() -> bool {
 pub fn set_explorer_menu(_enabled: bool) -> Result<(), String> {
     Err("Explorer integration is Windows-only".to_string())
 }
+
+/// Show the real Explorer context menu for `paths` at the screen point
+/// (`x`, `y`). Blocks until the menu closes. Returns true when a shell
+/// command was invoked.
+#[cfg(windows)]
+pub fn show_shell_context_menu(hwnd: isize, x: i32, y: i32, paths: &[String]) -> bool {
+    use std::ptr::null_mut;
+
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{
+        BHID_SFObject, CMF_NORMAL, CMINVOKECOMMANDINFO, CMINVOKECOMMANDINFOEX, Common,
+        IContextMenu, IShellFolder, IShellItem, SHCreateItemFromIDList, SHParseDisplayName,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreatePopupMenu, DestroyMenu, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+        TrackPopupMenu,
+    };
+    use windows::core::{PCSTR, PCWSTR};
+
+    // From the shell docs; the windows crate does not carry this one.
+    const CMIC_MASK_UNICODE: u32 = 0x0000_4000;
+
+    if paths.is_empty() {
+        return false;
+    }
+    let hwnd = HWND(hwnd as *mut _);
+
+    unsafe {
+        // The menu wants screen coordinates; the caller has window ones (or
+        // (-1, -1) to mean "wherever the pointer is").
+        let mut point = windows::Win32::Foundation::POINT { x, y };
+        if x < 0 || y < 0 {
+            let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut point);
+        } else {
+            let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut point);
+        }
+        // Keep every absolute PIDL alive until the shell object is created.
+        let mut absolute: Vec<*mut Common::ITEMIDLIST> = Vec::new();
+        for path in paths {
+            let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut pidl = null_mut();
+            if SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None).is_ok() {
+                absolute.push(pidl);
+            }
+        }
+        if absolute.is_empty() {
+            return false;
+        }
+        let cleanup = || {
+            for pidl in &absolute {
+                CoTaskMemFree(Some(*pidl as *const core::ffi::c_void));
+            }
+        };
+        let item: IShellItem = match SHCreateItemFromIDList(absolute[0]) {
+            Ok(item) => item,
+            Err(_) => {
+                cleanup();
+                return false;
+            }
+        };
+        let (parent, folder) = match item
+            .GetParent()
+            .and_then(|parent| parent.BindToHandler(None, &BHID_SFObject).map(|folder| (parent, folder)))
+        {
+            Ok((parent, folder)) => (parent, folder),
+            Err(_) => {
+                cleanup();
+                return false;
+            }
+        };
+        let _ = parent;
+        let folder: IShellFolder = folder;
+        let relatives: Vec<*const Common::ITEMIDLIST> = absolute
+            .iter()
+            .map(|pidl| windows::Win32::UI::Shell::ILFindLastID(*pidl) as *const _)
+            .collect();
+        let context: IContextMenu = match folder.GetUIObjectOf(hwnd, &relatives, None) {
+            Ok(context) => context,
+            Err(_) => {
+                cleanup();
+                return false;
+            }
+        };
+        let Ok(menu) = CreatePopupMenu() else {
+            cleanup();
+            return false;
+        };
+        let mut ran = false;
+        if context.QueryContextMenu(menu, 0, 1, 0x7fff, CMF_NORMAL).is_ok() {
+            let command =
+                TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, None, hwnd, None);
+            if command.0 != 0 {
+                // QueryContextMenu numbers the items from idCmdFirst (1).
+                let offset = command.0 - 1;
+                let info = CMINVOKECOMMANDINFOEX {
+                    cbSize: std::mem::size_of::<CMINVOKECOMMANDINFOEX>() as u32,
+                    fMask: CMIC_MASK_UNICODE,
+                    hwnd,
+                    lpVerb: PCSTR(offset as *const u8),
+                    lpVerbW: PCWSTR(offset as *const u16),
+                    nShow: SW_SHOWNORMAL.0,
+                    ..Default::default()
+                };
+                ran = context
+                    .InvokeCommand(&info as *const _ as *const CMINVOKECOMMANDINFO)
+                    .is_ok();
+            }
+        }
+        let _ = DestroyMenu(menu);
+        cleanup();
+        ran
+    }
+}
+
+#[cfg(not(windows))]
+pub fn show_shell_context_menu(_hwnd: isize, _x: i32, _y: i32, _paths: &[String]) -> bool {
+    false
+}

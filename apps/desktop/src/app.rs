@@ -306,6 +306,8 @@ enum ContextAction {
     ContainingFolder,
     OpenWith,
     Properties,
+    /// The real Explorer menu, drawn by Windows itself.
+    ShellMenu,
     QuickLook,
     Rename,
     Copy,

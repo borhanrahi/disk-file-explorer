@@ -970,7 +970,8 @@ tooltips on icon controls.
 ### Step 14 - Copy engine v2 (`crates/vfs/src/transfer.rs` + new `fastcopy.rs`) 🚧 partially shipped
 - Done: parallel `CopyFile2` per file with progress callback, cancel, `COPY_FILE_RESTARTABLE`
   partial targets and size verification; rename-on-same-volume moves; fast Recycle Bin
-  (`$R`/`$I`). Remaining below.
+  (`$R`/`$I`); crash-safe copy journal with Resume/Discard on the next launch; the paste
+  conflict prompt (Replace / Skip / Keep both). Remaining below.
 - Disk-kind detection (NVMe/SATA SSD, HDD, USB stick, network) and `threads_for_kind` exactly as
   above; minimum across source and destination volumes; query each volume once.
 - `CopyFile2` per file (through the `windows` crate) with progress callback for byte progress,
@@ -1038,8 +1039,9 @@ tooltips on icon controls.
 
 ### Step 21 - Shell integration 🚧 partially shipped
 - Done: in-app context menu with Send to from the SendTo folder, drop-in from Explorer
-  (`ExternalPaths`), opt-in HKCU Explorer menu entries, tabbed Properties sheet. Remaining
-  below.
+  (`ExternalPaths`), opt-in HKCU Explorer menu entries, tabbed Properties sheet, and the
+  native Explorer menu behind "Show more options…" / `Shift F10` (`IContextMenu`,
+  `TrackPopupMenu`, `InvokeCommand`). Remaining below.
 - Native `IContextMenu` on an STA thread, shown through a lazy "Show more options" submenu so the
   app's own menu opens instantly; Send to on its own thread.
 - Drag out with `CF_HDROP`/`IDataObject` and drag image; drop targets on tabs, sidebar pins and

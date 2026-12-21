@@ -2,10 +2,10 @@
 
 What actually exists in the tree today, what is half-built, and what still needs code.
 
-Last verified: 2026-12-20 - GNU toolchain: `cargo test -p dfe-core -p dfe-vfs` (dfe-vfs: 201
+Last verified: 2026-12-20 - GNU toolchain: `cargo test -p dfe-core -p dfe-vfs` (dfe-vfs: 203
 passing, 2 ignored; the ignored live GitHub API test was run separately with `--ignored` and
 passed), `cargo build -p disk-file-explorer` and launch smoke tests on Windows (window opens
-and closes clean).
+and closes clean; the native Explorer menu opens and closes without blocking the app).
 Earlier passes (2026-12-19): `cargo check --workspace` (zero warnings), `cargo test -p dfe-core
 -p dfe-vfs` (39 + 193 passing), and the Windows feature checks - Media Engine `--play`,
 quick search (Alt+Space and `Ctrl+Shift+F`), Disk Analyzer tabs, Organizer preview/undo,
@@ -220,8 +220,11 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   the last batch and `Ctrl+Y` redoes it; the Organizer shares the same journal.
 - Copy engine - `crates/vfs/src/transfer.rs` copies in parallel through `CopyFile2` with
   `COPY_FILE_RESTARTABLE` (an interrupted file keeps its partial target, so the next attempt
-  resumes) and verifies every finished file by size. Per-disk thread tuning, a synced job
-  journal, the conflict list UI and full-content verify remain.
+  resumes) and verifies every finished file by size. A copy journal (plan JSON + append-only
+  done log in the app data folder) is written before the first byte, so a crash offers Resume
+  or Discard on the next launch. Pasting onto existing names asks first
+  (`components/conflict.rs`: Replace / Skip / Keep both, per item or for all). Per-disk
+  thread tuning and full-content verify remain.
 - Recycle Bin - `crates/vfs/src/recycle.rs` reads each drive's `$Recycle.Bin` `$R`/`$I`
   records directly (no shell round-trip), restores to the original path and purges.
 - Folder sizes on demand - Details inspector and Properties > General offer Calculate for a
@@ -232,8 +235,8 @@ elevated process takes the mutex, focuses the old window, and the old window qui
 - Explorer menu - Settings toggles HKCU context-menu entries ("Open in Disk File Explorer"
   for folders, drives and folder backgrounds, `crates/vfs/src/shell.rs`). Windows has no
   supported way to make a third-party app the default file manager.
-- Still planned for this row: native Explorer `IContextMenu`, dragging out to other apps,
-  `IFileOperation`, and the conflict/journal UI around copies.
+- Still planned for this row: dragging out to other apps and `IFileOperation`; Windows has no
+  supported way to make a third-party app the default file manager.
 
 ### Organizer and Convert
 
@@ -477,9 +480,9 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   sizes, recursive squarified treemap, MFT path when elevated, duplicate tab - Step 20.
 - **Shell integration and default file manager** - shipped: in-app right-click menu, Send to
   from the user's SendTo folder, drop from Explorer/desktop/browsers into the window, opt-in
-  HKCU Explorer menu entries, and the tabbed Properties sheet. Remaining: native
-  `IContextMenu` on an STA thread behind a lazy "Show more options" submenu, `CF_HDROP` drag
-  out with drag image, `IDropTarget`, `IFileOperation`, default-manager handover (`Win+E`,
+  HKCU Explorer menu entries, the tabbed Properties sheet and the native Explorer menu
+  (`Show more options…` / `Shift F10`, `IContextMenu` + `TrackPopupMenu`). Remaining: `CF_HDROP`
+  drag out with drag image, `IDropTarget`, `IFileOperation`, default-manager handover (`Win+E`,
   This PC, `/select,`, `shell:`) with restore on uninstall - Steps 21, 35.
 - **Media engine and extended preview viewers (remaining)** - DirectLook-style helper process for
   heavy previews/media; info card, text/image zoom and compare viewers; LRU + on-disk thumbnail
