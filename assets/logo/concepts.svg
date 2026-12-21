@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="840" viewBox="0 0 1600 840"><defs><filter id="grey"><feColorMatrix type="saturate" values="0"/></filter></defs><rect width="1600" height="840" fill="#f7f7f4"/><text x="60" y="78" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="40" font-weight="700" fill="#161616">RustEx - logo concepts</text><text x="60" y="116" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" fill="#6b6b6b">Concepts for review — pick a direction (or tell me what you like in each).</text><rect x="60" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="90" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Route R</title>
+  <!-- A - Route R: one route, one node where it ends. -->
+  <g fill="none" stroke="#111111" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 192 V58 H132 A36 36 0 0 1 132 130 H86"/>
+    <path d="M108 130 L166 188"/>
+  </g>
+  <circle cx="166" cy="188" r="15" fill="#111111"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="90" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Route R</title>
+  <!-- A - Route R: one route, one node where it ends. -->
+  <g fill="none" stroke="#111111" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 192 V58 H132 A36 36 0 0 1 132 130 H86"/>
+    <path d="M108 130 L166 188"/>
+  </g>
+  <circle cx="166" cy="188" r="15" fill="#111111"/>
+</svg>
+</g><text x="122" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="180" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Route R</title>
+  <!-- A - Route R: one route, one node where it ends. -->
+  <g fill="none" stroke="#111111" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 192 V58 H132 A36 36 0 0 1 132 130 H86"/>
+    <path d="M108 130 L166 188"/>
+  </g>
+  <circle cx="166" cy="188" r="15" fill="#111111"/>
+</svg>
+</g><text x="196" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="238" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Route R</title>
+  <!-- A - Route R: one route, one node where it ends. -->
+  <g fill="none" stroke="#111111" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M86 192 V58 H132 A36 36 0 0 1 132 130 H86"/>
+    <path d="M108 130 L166 188"/>
+  </g>
+  <circle cx="166" cy="188" r="15" fill="#111111"/>
+</svg>
+</g><text x="246" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="90.0" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">A · Route R</text><text x="90.0" y="670" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">The R as one path, ending on a node:</text><text x="90.0" y="696" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">navigating a tree.</text><rect x="562.667" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#e4e4e0" stroke-width="1"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="592.667" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Folder forward</title>
+  <!-- B - Folder forward: a solid folder with a forward arrow knocked out. -->
+  <path fill="#111111" fill-rule="evenodd" d="M44 176 V80 A12 12 0 0 1 56 68 H104 L124 88 H200 A12 12 0 0 1 212 100 V176 A12 12 0 0 1 200 188 H56 A12 12 0 0 1 44 176 Z M96 134 H148 V112 L184 148 L148 184 V156 H96 Z"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="592.667" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Folder forward</title>
+  <!-- B - Folder forward: a solid folder with a forward arrow knocked out. -->
+  <path fill="#111111" fill-rule="evenodd" d="M44 176 V80 A12 12 0 0 1 56 68 H104 L124 88 H200 A12 12 0 0 1 212 100 V176 A12 12 0 0 1 200 188 H56 A12 12 0 0 1 44 176 Z M96 134 H148 V112 L184 148 L148 184 V156 H96 Z"/>
+</svg>
+</g><text x="624.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="682.667" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Folder forward</title>
+  <!-- B - Folder forward: a solid folder with a forward arrow knocked out. -->
+  <path fill="#111111" fill-rule="evenodd" d="M44 176 V80 A12 12 0 0 1 56 68 H104 L124 88 H200 A12 12 0 0 1 212 100 V176 A12 12 0 0 1 200 188 H56 A12 12 0 0 1 44 176 Z M96 134 H148 V112 L184 148 L148 184 V156 H96 Z"/>
+</svg>
+</g><text x="698.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="740.667" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Folder forward</title>
+  <!-- B - Folder forward: a solid folder with a forward arrow knocked out. -->
+  <path fill="#111111" fill-rule="evenodd" d="M44 176 V80 A12 12 0 0 1 56 68 H104 L124 88 H200 A12 12 0 0 1 212 100 V176 A12 12 0 0 1 200 188 H56 A12 12 0 0 1 44 176 Z M96 134 H148 V112 L184 148 L148 184 V156 H96 Z"/>
+</svg>
+</g><text x="748.667" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="592.6666666666667" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">B · Folder Forward</text><text x="592.6666666666667" y="670" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">A folder with a forward arrow knocked out:</text><text x="592.6666666666667" y="696" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">files, moving.</text><rect x="1065.33" y="150" width="474.667" height="630" rx="18" fill="#fff" stroke="#161616" stroke-width="2"/><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1095.33" y="190" width="414.667" height="300" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Block R</title>
+  <!-- C - Block R: a constructed R cut out of a rounded tile. -->
+  <path fill="#111111" fill-rule="evenodd" d="M80 28 H176 A52 52 0 0 1 228 80 V176 A52 52 0 0 1 176 228 H80 A52 52 0 0 1 28 176 V80 A52 52 0 0 1 80 28 Z M76 56 H108 V200 H76 Z M108 56 H150 A48 48 0 0 1 150 152 H108 V120 H146 A16 16 0 0 0 146 88 H108 Z M120 152 H150 L196 198 H166 Z"/>
+</svg>
+</g><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1095.33" y="516" width="64" height="64" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Block R</title>
+  <!-- C - Block R: a constructed R cut out of a rounded tile. -->
+  <path fill="#111111" fill-rule="evenodd" d="M80 28 H176 A52 52 0 0 1 228 80 V176 A52 52 0 0 1 176 228 H80 A52 52 0 0 1 28 176 V80 A52 52 0 0 1 80 28 Z M76 56 H108 V200 H76 Z M108 56 H150 A48 48 0 0 1 150 152 H108 V120 H146 A16 16 0 0 0 146 88 H108 Z M120 152 H150 L196 198 H166 Z"/>
+</svg>
+</g><text x="1127.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">64px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1185.33" y="548" width="32" height="32" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Block R</title>
+  <!-- C - Block R: a constructed R cut out of a rounded tile. -->
+  <path fill="#111111" fill-rule="evenodd" d="M80 28 H176 A52 52 0 0 1 228 80 V176 A52 52 0 0 1 176 228 H80 A52 52 0 0 1 28 176 V80 A52 52 0 0 1 80 28 Z M76 56 H108 V200 H76 Z M108 56 H150 A48 48 0 0 1 150 152 H108 V120 H146 A16 16 0 0 0 146 88 H108 Z M120 152 H150 L196 198 H166 Z"/>
+</svg>
+</g><text x="1201.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">32px</text><g filter="url(#grey)"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" x="1243.33" y="564" width="16" height="16" preserveAspectRatio="xMidYMid meet">
+  <title>RustEx - Block R</title>
+  <!-- C - Block R: a constructed R cut out of a rounded tile. -->
+  <path fill="#111111" fill-rule="evenodd" d="M80 28 H176 A52 52 0 0 1 228 80 V176 A52 52 0 0 1 176 228 H80 A52 52 0 0 1 28 176 V80 A52 52 0 0 1 80 28 Z M76 56 H108 V200 H76 Z M108 56 H150 A48 48 0 0 1 150 152 H108 V120 H146 A16 16 0 0 0 146 88 H108 Z M120 152 H150 L196 198 H166 Z"/>
+</svg>
+</g><text x="1251.33" y="600" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#8a8a8a" text-anchor="middle">16px</text><text x="1095.3333333333335" y="636" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="26" font-weight="700" fill="#161616">C · Block R</text><text x="1095.3333333333335" y="664" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#161616" letter-spacing="1.5">RECOMMENDED</text><text x="1095.3333333333335" y="698" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">A heavy constructed R in a tile: a bold app</text><text x="1095.3333333333335" y="724" font-family="system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" font-size="19" fill="#555">icon.</text></svg>

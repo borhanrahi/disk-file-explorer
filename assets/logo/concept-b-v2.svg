@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>RustEx - Folder forward</title>
+  <!-- B - Folder forward: a solid folder with a forward arrow knocked out. -->
+  <path fill="#111111" fill-rule="evenodd" d="M44 176 V80 A12 12 0 0 1 56 68 H104 L124 88 H200 A12 12 0 0 1 212 100 V176 A12 12 0 0 1 200 188 H56 A12 12 0 0 1 44 176 Z M96 134 H148 V112 L184 148 L148 184 V156 H96 Z"/>
+</svg>

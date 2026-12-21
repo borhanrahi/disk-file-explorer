@@ -9,6 +9,14 @@ use std::path::{Path, PathBuf};
 fn main() {
     println!("cargo:rerun-if-env-changed=MPV_DIR");
     println!("cargo:rerun-if-changed=build.rs");
+    // The exe icon: Windows picks it up for the window, taskbar and shortcuts.
+    println!("cargo:rerun-if-changed=app.rc");
+    println!("cargo:rerun-if-changed=icon.ico");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        embed_resource::compile("app.rc", embed_resource::NONE)
+            .manifest_optional()
+            .expect("embedding the app icon");
+    }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let staged = out.join("libmpv-2.dll");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

@@ -34,6 +34,9 @@ Desktop.ini
 # Packaging output
 /dist/
 
+# Logo working renders (regenerate from the SVGs)
+/assets/logo/renders/
+
 # Logs
 *.log
 .freepi

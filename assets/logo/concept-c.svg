@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- C - Block R: a heavy constructed R in a rounded tile. -->
+  <rect x="28" y="28" width="200" height="200" rx="52" fill="#111111"/>
+  <g fill="#ffffff">
+    <path d="M78 64 H116 V192 H78 Z"/>
+    <path fill-rule="evenodd" d="M116 64 H148 A42 42 0 0 1 148 148 H116 V120 H146 A14 14 0 0 0 146 92 H116 Z"/>
+    <path d="M136 148 L188 192 H150 L122 166 Z"/>
+  </g>
+</svg>

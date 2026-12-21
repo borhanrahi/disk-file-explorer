@@ -31,6 +31,7 @@ OutputBaseFilename=RustEx-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\..\assets\logo\rustex.ico
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
 Uninstallable=yes

@@ -1,0 +1,2 @@
+// The application icon Windows shows for the exe, its shortcuts and the window.
+1 ICON "icon.ico"

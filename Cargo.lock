@@ -6353,6 +6353,7 @@ dependencies = [
  "dfe-core",
  "dfe-nearby",
  "dfe-vfs",
+ "embed-resource",
  "gpui-ce",
  "gpui_ce_platform",
  "image",
