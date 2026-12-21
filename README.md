@@ -1,3 +1,5 @@
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rustex/)
+
 <p align="center">
   <img src="assets/logo/rustex-app-icon.svg" width="104" alt="RustEx logo" />
 </p>
