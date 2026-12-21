@@ -462,7 +462,8 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
   digital signatures, hidden programs, uninstall history/summary, Windows
   optional features/updates, i18n (40 languages) - section 8.12, Step 36.
   Shipped already: start with Windows, low-disk warning, update check, Windows tools
-  launcher, opt-in Explorer context menu, system health score.
+  launcher, opt-in Explorer context menu, system health score, CLI basics
+  (`--version` / `--help`) and the restore-point action.
 
 ### File-manager reference gaps (sections 11, 12, 14)
 - **Fast listing pipeline** - the Win32 `FindFirstFileExW` listing and streamed batches

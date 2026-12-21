@@ -1254,7 +1254,8 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 
 ### Step 36 - Prune second-pass extras ⏳ (Medium)
 - Shipped already: start with Windows (Run key), Windows tools launcher, system health score,
-  low-disk warning, update check, opt-in Explorer context menu.
+  low-disk warning, update check, opt-in Explorer context menu, CLI basics
+  (`--version` / `--help`) and the restore point action.
 - From §8.12, prioritize practical parity:
   - Digital signature verification + Unsigned/Mismatch badge/filter + signer in the uninstall
     dialog.
