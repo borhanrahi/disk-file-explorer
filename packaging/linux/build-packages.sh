@@ -11,6 +11,7 @@ ARCH="x86_64"
 APP="rustex"
 DESKTOP="packaging/linux/${APP}.desktop"
 ICON="assets/logo/rustex-app-icon.svg"
+PNG_ICON="assets/logo/variants/icon-256.png"
 ROOT="$(pwd)"
 
 mkdir -p "$OUT" "$OUT/.pkg"
@@ -18,12 +19,15 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # AppStream metadata, installed next to the desktop file so software centres
-# can show the app instead of warning about missing metadata.
-APPDATA="$TMP/$APP.appdata.xml"
+# can show the app instead of warning about missing metadata. The file name
+# must match the component id, and the id is reverse DNS.
+APPDATA_ID="com.github.borhanrahi.RustEx"
+APPDATA_NAME="$APPDATA_ID.metainfo.xml"
+APPDATA="$TMP/$APPDATA_NAME"
 cat > "$APPDATA" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>$APP</id>
+  <id>$APPDATA_ID</id>
   <name>RustEx</name>
   <summary>Native file manager and disk toolkit</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -34,12 +38,13 @@ cat > "$APPDATA" <<EOF
   <launchable type="desktop-id">$APP.desktop</launchable>
   <url type="homepage">https://github.com/borhanrahi/rustex</url>
   <url type="bugtracker">https://github.com/borhanrahi/rustex/issues</url>
-  <developer_name>Borhan Uddin</developer_name>
-  <icon type="stock">$APP</icon>
+  <developer id="com.github.borhanrahi">
+    <name>Borhan Uddin</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
   <releases>
     <release version="$VERSION" date="$(date +%F)"/>
   </releases>
-  <content_rating type="oars-1.1"/>
 </component>
 EOF
 
@@ -50,7 +55,7 @@ mkdir -p "$DEB/DEBIAN" "$DEB/usr/bin" "$DEB/usr/share/applications" \
 install -m755 "$BIN" "$DEB/usr/bin/$APP"
 install -m644 "$DESKTOP" "$DEB/usr/share/applications/$APP.desktop"
 install -m644 "$ICON" "$DEB/usr/share/icons/hicolor/scalable/apps/$APP.svg"
-install -m644 "$APPDATA" "$DEB/usr/share/metainfo/$APP.appdata.xml"
+install -m644 "$APPDATA" "$DEB/usr/share/metainfo/$APPDATA_NAME"
 cat > "$DEB/DEBIAN/control" <<EOF
 Package: $APP
 Version: $VERSION
@@ -84,12 +89,12 @@ A desktop file explorer with disk analyzer, storage tools and a media player.
 install -Dm755 "$ROOT/$BIN" %{buildroot}/usr/bin/$APP
 install -Dm644 "$ROOT/$DESKTOP" %{buildroot}/usr/share/applications/$APP.desktop
 install -Dm644 "$ROOT/$ICON" %{buildroot}/usr/share/icons/hicolor/scalable/apps/$APP.svg
-install -Dm644 "$APPDATA" %{buildroot}/usr/share/metainfo/$APP.appdata.xml
+install -Dm644 "$APPDATA" %{buildroot}/usr/share/metainfo/$APPDATA_NAME
 %files
 /usr/bin/$APP
 /usr/share/applications/$APP.desktop
 /usr/share/icons/hicolor/scalable/apps/$APP.svg
-/usr/share/metainfo/$APP.appdata.xml
+/usr/share/metainfo/$APPDATA_NAME
 EOF
     rpmbuild --define "_topdir $RPMTOP" -bb "$RPMTOP/SPECS/$APP.spec"
     cp "$RPMTOP"/RPMS/x86_64/*.rpm "$OUT/"
@@ -111,9 +116,10 @@ APPDIR="$TMP/AppDir"
 install -m755 "$BIN" "$APPDIR/usr/bin/$APP"
 install -m644 "$DESKTOP" "$APPDIR/$APP.desktop"
 install -m644 "$ICON" "$APPDIR/$APP.svg"
-install -m644 "$APPDATA" "$APPDIR/usr/share/metainfo/$APP.appdata.xml"
-# .DirIcon must be a link to a real icon, not a renamed SVG copy.
-ln -sf "$APP.svg" "$APPDIR/.DirIcon"
+install -m644 "$APPDATA" "$APPDIR/usr/share/metainfo/$APPDATA_NAME"
+# .DirIcon must be a real raster icon, not a renamed SVG copy.
+install -m644 "$PNG_ICON" "$APPDIR/.DirIcon"
+install -m644 "$PNG_ICON" "$APPDIR/$APP.png"
 ln -sf "usr/bin/$APP" "$APPDIR/AppRun"
 APPIMAGE_TOOL="$TOOL_DIR/appimagetool-x86_64.AppImage"
 curl -fsSL -o "$APPIMAGE_TOOL" \
