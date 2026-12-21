@@ -186,9 +186,10 @@ cargo test --workspace
 
 ## Contributing
 
-Issues and pull requests are welcome. The component rules live in [AGENTS.md](AGENTS.md), and
-`cargo test --workspace` must stay green before a change lands. The app is MIT licensed, so
-forks and reuse are fine too.
+Issues and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md). `main` is
+protected: pull requests are never auto-merged, and only the maintainer merges them after
+review and tests. The component rules live in [AGENTS.md](AGENTS.md), and the app is MIT
+licensed, so forks and reuse are fine too.
 
 ## License
 
