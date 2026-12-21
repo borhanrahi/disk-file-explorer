@@ -216,4 +216,140 @@ impl ExplorerApp {
                     ),
             )
     }
+
+    /// Resume the journal a crash left behind, or throw it away.
+    pub(crate) fn handle_resume_copy(&mut self, keep: bool, cx: &mut Context<Self>) {
+        if !keep {
+            dfe_vfs::transfer::CopyJournal::discard();
+            self.resume_copy = None;
+            cx.notify();
+            return;
+        }
+        self.resume_copy = None;
+        self.notice = Some("Resuming the unfinished copy…".to_string());
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let outcome = cx
+                .background_spawn(async {
+                    dfe_vfs::transfer::resume_pending(&dfe_vfs::TransferProgress::default())
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                this.notice = Some(match outcome {
+                    Some(outcome) => format!(
+                        "Resumed {} file(s), {}",
+                        outcome.files,
+                        crate::state::format_bytes(outcome.bytes)
+                    ),
+                    None => "Nothing left to resume".to_string(),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub(crate) fn resume_copy_modal(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let Some(entries) = self.resume_copy.as_ref() else {
+            return div().id("resume-empty");
+        };
+        let count = entries.len();
+        let first = entries
+            .first()
+            .map(|(_, target)| target.to_string_lossy().to_string())
+            .unwrap_or_default();
+        div()
+            .id("resume-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::SCRIM))
+            .child(
+                div()
+                    .id("resume-panel")
+                    .w(px(480.))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::BORDER_STRONG))
+                    .bg(rgb(theme::POPOVER))
+                    .shadow_lg()
+                    .p_5()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .size(px(32.))
+                                    .rounded(px(theme::RADIUS_SM))
+                                    .bg(rgb(theme::FOLDER_PERIWINKLE))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(icons::icon(
+                                        icons::ROTATE_CW,
+                                        16.,
+                                        theme::ON_FOLDER_PERIWINKLE,
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_HEADLINE))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(theme::TEXT))
+                                    .child("An unfinished copy was found"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::MUTED))
+                            .child(format!(
+                                "{count} file(s) still to copy. Resuming continues where it stopped."
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_META))
+                            .font_family(theme::MONO_FONT)
+                            .text_color(rgb(theme::FAINT))
+                            .truncate()
+                            .child(first),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .pt_2()
+                            .child(div().flex_1())
+                            .child(
+                                ui::pill_button("resume-discard", "Discard", icons::TRASH_2)
+                                    .on_click(cx.listener(
+                                        |this, _: &ClickEvent, _, cx| {
+                                            this.handle_resume_copy(false, cx);
+                                        },
+                                    )),
+                            )
+                            .child(
+                                ui::pill_button("resume-continue", "Resume", icons::ROTATE_CW)
+                                    .on_click(cx.listener(
+                                        |this, _: &ClickEvent, _, cx| {
+                                            this.handle_resume_copy(true, cx);
+                                        },
+                                    )),
+                            ),
+                    ),
+            )
+    }
 }

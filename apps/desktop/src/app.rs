@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use dfe_vfs::{
-    DuplicateGroup, ScanResult, TransferProgress, cached_installed_apps, copy_tree,
+    DuplicateGroup, ScanResult, TransferProgress, cached_installed_apps, copy_tree_journaled,
     installed_apps, move_tree, remove_path, save_installed_apps, snapshot::Snapshot,
 };
 
@@ -617,6 +617,8 @@ pub struct ExplorerApp {
     properties: Option<components::properties::PropertiesState>,
     /// The paste conflict prompt, while the user is deciding.
     conflict: Option<ConflictPrompt>,
+    /// A crashed copy's journal, waiting for Resume or Discard.
+    resume_copy: Option<Vec<(PathBuf, PathBuf)>>,
     /// Folder sizes computed on demand, keyed by path.
     folder_sizes: std::collections::HashMap<String, u64>,
     /// The folder whose size is being computed right now.
@@ -840,6 +842,7 @@ impl ExplorerApp {
             update_task: None,
             properties: None,
             conflict: None,
+            resume_copy: None,
             folder_sizes: std::collections::HashMap::new(),
             folder_size_calculating: None,
             folder_size_task: None,
@@ -865,6 +868,8 @@ impl ExplorerApp {
         app.start_nearby_if_enabled(cx);
         // At most one quiet GitHub check a week; the timestamp lives in settings.
         app.start_update_check(cx);
+        // A copy interrupted by a crash or power loss offers to continue.
+        app.resume_copy = dfe_vfs::transfer::CopyJournal::pending();
         // Alt+Space anywhere in Windows opens quick search. The listener is
         // process-wide; each window polls the flag it sets.
         static HOTKEY: std::sync::Once = std::sync::Once::new();
@@ -2472,7 +2477,9 @@ impl ExplorerApp {
                             continue;
                         }
                         let outcome = match mode {
-                            FileClipboardMode::Copy => copy_tree(source_path, &target, &progress),
+                            FileClipboardMode::Copy => {
+                                copy_tree_journaled(source_path, &target, &progress)
+                            }
                             FileClipboardMode::Cut => move_tree(source_path, &target, &progress),
                         };
                         match outcome {
@@ -3100,6 +3107,9 @@ impl Render for ExplorerApp {
             })
             .when(self.conflict.is_some(), |root| {
                 root.child(deferred(self.conflict_modal(cx)))
+            })
+            .when(self.resume_copy.is_some(), |root| {
+                root.child(deferred(self.resume_copy_modal(cx)))
             })
     }
 }

@@ -8,10 +8,159 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use rayon::prelude::*;
+
+/// The plan and progress of a copy in flight, on disk.
+///
+/// The plan (source -> target pairs) is written once before the first byte,
+/// and every finished target is appended to a sidecar log. Both files are
+/// removed when the transfer ends, so a leftover pair means a crash happened
+/// and the copy can be resumed.
+pub struct CopyJournal {
+    plan: PathBuf,
+    done: PathBuf,
+    append: Mutex<()>,
+}
+
+impl CopyJournal {
+    fn paths() -> Option<(PathBuf, PathBuf)> {
+        let dir = crate::data_dir()?;
+        Some((
+            dir.join("copy-journal.json"),
+            dir.join("copy-journal.done"),
+        ))
+    }
+
+    fn from_paths(plan: PathBuf, done: PathBuf) -> Self {
+        CopyJournal {
+            plan,
+            done,
+            append: Mutex::new(()),
+        }
+    }
+
+    fn start_at(
+        plan: PathBuf,
+        done: PathBuf,
+        entries: &[(PathBuf, PathBuf)],
+    ) -> Option<CopyJournal> {
+        if let Some(parent) = plan.parent() {
+            std::fs::create_dir_all(parent).ok()?;
+        }
+        let rows: Vec<(&str, &str)> = entries
+            .iter()
+            .map(|(source, target)| {
+                (
+                    source.to_str().unwrap_or_default(),
+                    target.to_str().unwrap_or_default(),
+                )
+            })
+            .collect();
+        let text = serde_json::to_string(&rows).ok()?;
+        std::fs::write(&plan, text).ok()?;
+        std::fs::write(&done, "").ok()?;
+        Some(CopyJournal::from_paths(plan, done))
+    }
+
+    /// Write the plan for a new transfer.
+    pub fn start(entries: &[(PathBuf, PathBuf)]) -> Option<CopyJournal> {
+        let (plan, done) = Self::paths()?;
+        Self::start_at(plan, done, entries)
+    }
+
+    fn mark_done(&self, target: &Path) {
+        use std::io::Write;
+
+        let _guard = self.append.lock().ok();
+        if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(&self.done) {
+            let _ = writeln!(file, "{}", target.to_string_lossy());
+        }
+    }
+
+    /// Remove both files: the transfer finished or was discarded.
+    pub fn finish(&self) {
+        let _ = std::fs::remove_file(&self.plan);
+        let _ = std::fs::remove_file(&self.done);
+    }
+
+    fn pending_at(plan: &Path, done: &Path) -> Option<Vec<(PathBuf, PathBuf)>> {
+        let text = std::fs::read_to_string(plan).ok()?;
+        let rows: Vec<(String, String)> = serde_json::from_str(&text).ok()?;
+        let done_text = std::fs::read_to_string(done).unwrap_or_default();
+        let finished: std::collections::HashSet<&str> =
+            done_text.lines().map(str::trim).collect();
+        let pending: Vec<(PathBuf, PathBuf)> = rows
+            .into_iter()
+            .map(|(source, target)| (PathBuf::from(source), PathBuf::from(target)))
+            .filter(|(_, target)| {
+                let text = target.to_string_lossy();
+                !finished.contains(text.as_ref())
+            })
+            .collect();
+        (!pending.is_empty()).then_some(pending)
+    }
+
+    /// Source -> target pairs still missing from a crashed transfer.
+    pub fn pending() -> Option<Vec<(PathBuf, PathBuf)>> {
+        let (plan, done) = Self::paths()?;
+        Self::pending_at(&plan, &done)
+    }
+
+    /// Open the journal left on disk, for resuming.
+    pub fn open() -> Option<CopyJournal> {
+        let (plan, done) = Self::paths()?;
+        plan.is_file().then(|| CopyJournal::from_paths(plan, done))
+    }
+
+    /// Throw the leftover journal away.
+    pub fn discard() {
+        if let Some((plan, done)) = Self::paths() {
+            let _ = std::fs::remove_file(plan);
+            let _ = std::fs::remove_file(done);
+        }
+    }
+
+    /// Copy the entries again, resuming each partial file through the
+    /// kernel's restartable copy, and mark them done as they finish.
+    fn resume(&self, entries: &[(PathBuf, PathBuf)], progress: &TransferProgress) -> TransferOutcome {
+        let mut outcome = TransferOutcome::default();
+        for (source, target) in entries {
+            if progress.cancelled.load(Ordering::Relaxed) {
+                outcome.cancelled = true;
+                break;
+            }
+            if let Some(parent) = target.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match copy_file(source, target, progress) {
+                Ok(bytes) => {
+                    outcome.files += 1;
+                    outcome.bytes += bytes;
+                    self.mark_done(target);
+                }
+                Err(error) if error.kind() == ErrorKind::Interrupted => {
+                    outcome.cancelled = true;
+                    break;
+                }
+                Err(_) => outcome.skipped += 1,
+            }
+        }
+        if !outcome.cancelled {
+            self.finish();
+        }
+        outcome
+    }
+}
+
+/// Resume the journal a crash left behind, if any.
+pub fn resume_pending(progress: &TransferProgress) -> Option<TransferOutcome> {
+    let entries = CopyJournal::pending()?;
+    let journal = CopyJournal::open()?;
+    Some(journal.resume(&entries, progress))
+}
 
 /// Shared progress for one paste operation (which may cover several sources).
 #[derive(Clone, Default)]
@@ -63,11 +212,41 @@ pub fn copy_tree(
     to: &Path,
     progress: &TransferProgress,
 ) -> std::io::Result<TransferOutcome> {
+    copy_tree_planned(from, to, progress, false)
+}
+
+/// Like [`copy_tree`], but records the plan and every finished file on disk,
+/// so a crash in the middle can be resumed later with [`resume_pending`].
+pub fn copy_tree_journaled(
+    from: &Path,
+    to: &Path,
+    progress: &TransferProgress,
+) -> std::io::Result<TransferOutcome> {
+    copy_tree_planned(from, to, progress, true)
+}
+
+fn copy_tree_planned(
+    from: &Path,
+    to: &Path,
+    progress: &TransferProgress,
+    journaled: bool,
+) -> std::io::Result<TransferOutcome> {
     let mut plan = Plan::default();
     walk(from, to, &mut plan)?;
     progress
         .total
         .fetch_add(plan.bytes(), Ordering::Relaxed);
+
+    let journal = if journaled {
+        let entries: Vec<(PathBuf, PathBuf)> = plan
+            .files
+            .iter()
+            .map(|(source, target, _)| (source.clone(), target.clone()))
+            .collect();
+        CopyJournal::start(&entries)
+    } else {
+        None
+    };
 
     for dir in &plan.dirs {
         std::fs::create_dir_all(dir)?;
@@ -83,12 +262,15 @@ pub fn copy_tree(
             std::fs::create_dir_all(parent)?;
         }
         copy_file(source, target, progress)?;
+        if let Some(journal) = &journal {
+            journal.mark_done(target);
+        }
         copied.fetch_add(*size, Ordering::Relaxed);
         files.fetch_add(1, Ordering::Relaxed);
         Ok(())
     });
 
-    match result {
+    let outcome = match result {
         Ok(()) => Ok(TransferOutcome {
             files: files.load(Ordering::Relaxed),
             bytes: copied.load(Ordering::Relaxed),
@@ -102,7 +284,13 @@ pub fn copy_tree(
             cancelled: true,
         }),
         Err(error) => Err(error),
+    };
+    if let (Some(journal), Ok(_)) = (&journal, &outcome) {
+        // A finished or deliberately cancelled copy needs no resume; only a
+        // crash (which never returns here) leaves the journal behind.
+        journal.finish();
     }
+    outcome
 }
 
 /// Move `from` to `to`, falling back to copy + delete across volumes.
@@ -330,6 +518,56 @@ mod tests {
         assert_eq!(outcome.files, 1);
         assert!(!source.exists());
         assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_journal_keeps_only_unfinished_files() {
+        let root = scratch("journal");
+        std::fs::create_dir_all(&root).unwrap();
+        let plan = root.join("plan.json");
+        let done = root.join("done.log");
+        let first = (root.join("src-a"), root.join("dst-a"));
+        let second = (root.join("src-b"), root.join("dst-b"));
+        let journal = CopyJournal::start_at(
+            plan.clone(),
+            done.clone(),
+            &[first.clone(), second.clone()],
+        )
+        .unwrap();
+        journal.mark_done(&first.1);
+        assert_eq!(CopyJournal::pending_at(&plan, &done), Some(vec![second]));
+        journal.finish();
+        assert!(CopyJournal::pending_at(&plan, &done).is_none());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn resuming_a_journal_copies_the_rest() {
+        let root = scratch("resume");
+        let source = root.join("source");
+        let target = root.join("target");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("a.txt"), b"one").unwrap();
+        std::fs::write(source.join("b.txt"), b"two").unwrap();
+        let plan = root.join("plan.json");
+        let done = root.join("done.log");
+        let entries = vec![
+            (source.join("a.txt"), target.join("a.txt")),
+            (source.join("b.txt"), target.join("b.txt")),
+        ];
+        let journal = CopyJournal::start_at(plan.clone(), done.clone(), &entries).unwrap();
+        // Pretend the first file already made it before the crash.
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("a.txt"), b"one").unwrap();
+        journal.mark_done(&target.join("a.txt"));
+        let pending = CopyJournal::pending_at(&plan, &done).unwrap();
+        assert_eq!(pending.len(), 1);
+        let progress = TransferProgress::default();
+        let outcome = journal.resume(&pending, &progress);
+        assert_eq!(outcome.files, 1);
+        assert_eq!(std::fs::read(target.join("b.txt")).unwrap(), b"two");
+        assert!(CopyJournal::pending_at(&plan, &done).is_none());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
