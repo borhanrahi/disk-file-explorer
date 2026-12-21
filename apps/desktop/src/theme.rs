@@ -225,10 +225,10 @@ struct Choice {
     accent: usize,
 }
 
-static CURRENT: Mutex<Palette> = Mutex::new(LIGHT);
+static CURRENT: Mutex<Palette> = Mutex::new(DARK);
 static CHOICE: Mutex<Choice> = Mutex::new(Choice {
-    dark: false,
-    accent: 0,
+    dark: true,
+    accent: 5,
 });
 
 /// The active palette, copied out (it is a handful of integers).
@@ -240,12 +240,16 @@ pub fn palette() -> Palette {
 }
 
 /// Switch the whole app to a mode ("light" / "dark") and an accent name.
+/// An empty mode means dark and an empty accent means Amber: the defaults
+/// a fresh install starts with.
 pub fn apply(mode: &str, accent: &str) {
-    let dark = mode.eq_ignore_ascii_case("dark");
+    // Only "light" opts out of the dark default.
+    let dark = !mode.eq_ignore_ascii_case("light");
+    let accent = if accent.trim().is_empty() { "Amber" } else { accent };
     let index = ACCENTS
         .iter()
         .position(|item| item.name.eq_ignore_ascii_case(accent))
-        .unwrap_or(0);
+        .unwrap_or(5);
     let accent = ACCENTS[index];
     let base = if dark { DARK } else { LIGHT };
     let (primary, soft, on) = if dark {
@@ -410,6 +414,11 @@ mod tests {
         assert_eq!(dark.accent, 0x5fd6d0);
         assert_eq!(dark.text, DARK.text);
         assert_eq!(accent_name(), "Teal");
+
+        // Empty settings mean the default look: dark with the Amber accent.
+        apply("", "");
+        assert!(is_dark());
+        assert_eq!(accent_name(), "Amber");
 
         // Back to the default for every other test in the process.
         apply("light", "Periwinkle");

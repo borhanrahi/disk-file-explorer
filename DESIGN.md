@@ -21,9 +21,9 @@ Whisper-soft lavender neutrals carry the hierarchy; heavy borders do not.
 
 ## Dark mode and accents
 
-Settings > Appearance switches the whole palette at runtime (`theme::apply`), and the
-choice is kept in `settings.json`. The dark palette keeps the lavender identity on deep
-neutral surfaces:
+The app opens dark with the Amber accent; Settings > Appearance switches the whole palette
+at runtime (`theme::apply`), and the choice is kept in `settings.json`. The dark palette
+keeps the lavender identity on deep neutral surfaces:
 
 - Backdrop `#111118`, window/sidebar `#16161E`, cards and popovers `#1C1C25`/`#22222C`.
 - Text `#F3F2F8` primary, `#DEDDE8` secondary, `#A8A7B5` muted, `#747382` faint.

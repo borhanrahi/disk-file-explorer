@@ -15,7 +15,11 @@
 
 <p align="center">
   <img src="assets/screenshots/disk-analyzer.png" width="404" alt="Disk Analyzer on a project folder" />
-  <img src="assets/screenshots/dashboard.png" width="404" alt="The RustEx dashboard" />
+  <img src="assets/screenshots/junk-cleaner.png" width="404" alt="Junk Cleaner scanning" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/dashboard.png" width="820" alt="The RustEx dashboard with the system health score" />
 </p>
 
 ***
@@ -91,7 +95,7 @@ file manager; see [UPGRADE\_PLAN.md](UPGRADE_PLAN.md) sections 9-14.
 
 - **UI:** [GPUI-CE](https://gpui-ce.github.io) - GPU-accelerated, hybrid immediate/retained mode UI in pure Rust
 - **Core:** Rust 2024, the `windows` crate for native Windows APIs, `rayon` for parallel scans and transfers
-- **Design:** Kestrel v3 - light lavender or dark workspace, one switchable accent colour (six choices), pastel category colours (see [DESIGN.md](DESIGN.md))
+- **Design:** Kestrel v3 - dark workspace with the Amber accent by default, a light lavender palette and six accent colours in Settings (see [DESIGN.md](DESIGN.md))
 - **Branding:** the RustEx mark and wordmark live in [assets/logo](assets/logo) (see [BRAND.md](assets/logo/BRAND.md))
 
 ## Project layout
