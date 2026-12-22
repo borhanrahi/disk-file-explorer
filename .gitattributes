@@ -5,6 +5,7 @@
 *.md    text eol=lf
 *.toml  text eol=lf
 *.svg   text eol=lf
+*.ftl   text eol=lf
 
 *.png   binary
 *.ico   binary
@@ -13,3 +14,7 @@
 # Keep the GitHub language bar focused on real source code.
 *.md linguist-documentation
 apps/desktop/assets/icons/*.svg linguist-vendored
+assets/logo/*.svg linguist-documentation
+assets/logo/variants/*.svg linguist-documentation
+# Locales are data, not code.
+apps/desktop/locales/*.ftl linguist-documentation
