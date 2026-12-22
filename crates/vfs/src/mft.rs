@@ -102,6 +102,56 @@ pub fn scan_mft(path: &str, progress: Option<std::sync::Arc<ScanProgress>>) -> O
     Some(result)
 }
 
+/// Scan any folder from the drive's `$MFT` when the volume is readable: the
+/// table is read once for the drive and the folder is taken as a subtree.
+/// The whole drive index is stored, so every later folder opens instantly.
+/// Returns `None` when the drive cannot be read or the folder was trimmed out
+/// of the tree, and the caller falls back to the walk.
+pub fn scan_mft_subtree(
+    path: &str,
+    progress: Option<std::sync::Arc<ScanProgress>>,
+) -> Option<ScanResult> {
+    let drive = volume_of(path)?;
+    if std::fs::File::open(format!("\\\\.\\{drive}")).is_err() {
+        return None;
+    }
+    // The drive root is the cache key everything else is stored under.
+    let root = format!("{drive}\\");
+    let scan = scan_mft(&root, progress)?;
+    // Keep the drive index: the next folder is answered from it directly.
+    crate::cache::save(&scan);
+    if same_path(&scan.root.path, path) {
+        return Some(scan);
+    }
+    let node = find_node(&scan.root, path)?;
+    Some(crate::scan::subtree_result(node.clone()))
+}
+
+/// The drive of any path, not just of a drive root: `D:\Work` gives `D:`.
+fn volume_of(path: &str) -> Option<String> {
+    let bytes = path.as_bytes();
+    if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+        Some(path[..2].to_ascii_uppercase())
+    } else {
+        None
+    }
+}
+
+fn same_path(left: &str, right: &str) -> bool {
+    left.trim_end_matches(['\\', '/'])
+        .eq_ignore_ascii_case(right.trim_end_matches(['\\', '/']))
+}
+
+/// Depth-first lookup of one folder in the tree.
+fn find_node<'a>(node: &'a ScanNode, path: &str) -> Option<&'a ScanNode> {
+    if same_path(&node.path, path) {
+        return Some(node);
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_node(child, path))
+}
+
 /// One named record from the MFT, flat, for the quick-search name index.
 #[derive(Clone, Debug)]
 pub struct MftNameEntry {
@@ -1155,5 +1205,37 @@ mod tests {
         assert_eq!(drive_root("d:"), Some("D:".to_string()));
         assert_eq!(drive_root("C:\\Users\\x"), None);
         assert_eq!(drive_root("relative"), None);
+    }
+
+    #[test]
+    fn folders_are_found_in_a_drive_tree() {
+        assert_eq!(volume_of("D:\\Work\\x"), Some("D:".to_string()));
+        assert_eq!(volume_of("c:"), Some("C:".to_string()));
+        assert_eq!(volume_of("relative"), None);
+        let root = ScanNode {
+            name: "C:".to_string(),
+            path: "C:\\".to_string(),
+            size: 10,
+            allocated: 0,
+            files: 1,
+            dirs: 1,
+            modified: 0,
+            is_dir: true,
+            children: vec![ScanNode {
+                name: "Users".to_string(),
+                path: "C:\\Users".to_string(),
+                size: 10,
+                allocated: 0,
+                files: 1,
+                dirs: 0,
+                modified: 0,
+                is_dir: true,
+                children: Vec::new(),
+                omitted: 0,
+            }],
+            omitted: 0,
+        };
+        assert!(find_node(&root, "c:\\users\\").is_some());
+        assert!(find_node(&root, "C:\\Windows").is_none());
     }
 }
