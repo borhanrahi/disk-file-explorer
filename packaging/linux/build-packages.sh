@@ -19,10 +19,10 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # AppStream metadata, installed next to the desktop file so software centres
-# can show the app instead of warning about missing metadata. appimagetool
-# looks for <desktop-file-name>.appdata.xml, so the id matches the desktop id.
-APPDATA_ID="rustex"
-APPDATA_NAME="$APPDATA_ID.appdata.xml"
+# can show the app instead of warning about missing metadata. appstreamcli
+# wants a reverse-DNS id and a file named after it.
+APPDATA_ID="com.github.borhanrahi.RustEx"
+APPDATA_NAME="$APPDATA_ID.metainfo.xml"
 APPDATA="$TMP/$APPDATA_NAME"
 cat > "$APPDATA" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -115,6 +115,8 @@ mkdir -p "$TOOL_DIR" "$TMP/AppDir/usr/bin" "$TMP/AppDir/usr/share/applications" 
 APPDIR="$TMP/AppDir"
 install -m755 "$BIN" "$APPDIR/usr/bin/$APP"
 install -m644 "$DESKTOP" "$APPDIR/$APP.desktop"
+# AppStream looks for the launchable desktop file under usr/share/applications.
+install -m644 "$DESKTOP" "$APPDIR/usr/share/applications/$APP.desktop"
 install -m644 "$ICON" "$APPDIR/$APP.svg"
 install -m644 "$APPDATA" "$APPDIR/usr/share/metainfo/$APPDATA_NAME"
 # .DirIcon must be a real raster icon, not a renamed SVG copy.
