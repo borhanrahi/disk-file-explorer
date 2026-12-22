@@ -28,7 +28,7 @@ impl ExplorerApp {
             .gap_0p5()
             .child(self.nav_pill(
                 6,
-                "Dashboard",
+                crate::i18n::t("Dashboard"),
                 icons::APP_WINDOW,
                 dashboard_active,
                 None,
@@ -37,7 +37,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 0,
-                "Explorer",
+                crate::i18n::t("Explorer"),
                 icons::FOLDER,
                 explorer_active,
                 None,
@@ -46,7 +46,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 1,
-                "Disk Analyzer",
+                crate::i18n::t("Disk Analyzer"),
                 icons::HARD_DRIVE,
                 disk_active,
                 Some("$MFT".to_string()),
@@ -55,7 +55,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 2,
-                "Storage",
+                crate::i18n::t("Storage"),
                 icons::DATABASE,
                 storage_active,
                 None,
@@ -64,7 +64,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 3,
-                "Junk Cleaner",
+                crate::i18n::t("Junk Cleaner"),
                 icons::TRASH_2,
                 junk_active,
                 None,
@@ -73,7 +73,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 4,
-                "Media Engine",
+                crate::i18n::t("Media Engine"),
                 icons::VIDEO,
                 media_active,
                 None,
@@ -82,7 +82,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 5,
-                "Uninstaller",
+                crate::i18n::t("Uninstaller"),
                 icons::PACKAGE,
                 uninstaller_active,
                 Some(app_count.to_string()).filter(|count| count != "0"),
@@ -91,7 +91,7 @@ impl ExplorerApp {
             ))
             .child(self.nav_pill(
                 7,
-                "Settings",
+                crate::i18n::t("Settings"),
                 icons::APP_WINDOW,
                 settings_active,
                 None,
@@ -202,12 +202,12 @@ impl ExplorerApp {
                         .active(|style| style.opacity(0.8))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)))
                         .child(icons::icon(icons::PLUS, 14., theme::on_accent()))
-                        .child("New folder"),
+                        .child(crate::i18n::t("New folder")),
                 ),
             );
         }
         scroll = scroll.child(div().pt_3().child(self.sidebar_nav(cx)));
-        scroll = scroll.child(ui::section_label("QUICK ACCESS"));
+        scroll = scroll.child(ui::section_label(crate::i18n::t("QUICK ACCESS")));
         for (index, location) in self.locations.clone().into_iter().enumerate() {
             let path = location.path.clone();
             let active = same_path(&current, &path);
@@ -228,7 +228,7 @@ impl ExplorerApp {
             .pb_2()
             .flex()
             .flex_col()
-            .child(ui::section_label("DRIVES"));
+            .child(ui::section_label(crate::i18n::t("DRIVES")));
         for (index, drive) in self.drives.clone().into_iter().enumerate() {
             let mount = drive.mount_point.clone();
             let menu_mount = mount.clone();
@@ -376,7 +376,7 @@ impl ExplorerApp {
             .pb_2()
             .flex()
             .flex_col()
-            .child(ui::section_label("REMOTE"));
+            .child(ui::section_label(crate::i18n::t("REMOTE")));
         for (index, remote) in self.settings.remotes.clone().into_iter().enumerate() {
             let target = remote.url.clone();
             let active = current.starts_with(&remote.url);
@@ -422,7 +422,7 @@ impl ExplorerApp {
                 .pb_2()
                 .flex()
                 .flex_col()
-                .child(ui::section_label("NETWORK"));
+                .child(ui::section_label(crate::i18n::t("NETWORK")));
             for (index, host) in self.network_hosts.clone().into_iter().enumerate() {
                 let target = format!(r"\\{}", host.name);
                 let active = same_path(&current, &target);

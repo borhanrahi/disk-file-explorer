@@ -777,6 +777,27 @@ impl ExplorerApp {
                 .child(accent_row),
         ));
 
+        let language = crate::i18n::id();
+        page = page.child(nearby_card(
+            icons::TYPE,
+            "Language",
+            "Interface language. Text without a translation stays in English.",
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .children(crate::i18n::LANGUAGES.into_iter().map(|(id, label)| {
+                    ui::pill_button(format!("language-{id}"), label, icons::CHECK)
+                        .when(language == id, |pill| pill.bg(rgba(theme::accent_wash())))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.settings.language = id.to_string();
+                            dfe_vfs::settings::save(&this.settings);
+                            crate::i18n::apply(id);
+                            cx.notify();
+                        }))
+                })),
+        ));
+
         let explorer_menu = dfe_vfs::shell::explorer_menu_registered();
         page = page.child(nearby_card(
             icons::EXTERNAL_LINK,

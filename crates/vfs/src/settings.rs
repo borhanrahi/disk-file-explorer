@@ -196,6 +196,8 @@ pub struct Settings {
     pub theme_mode: String,
     /// Accent name from `theme::ACCENTS` (empty means Periwinkle).
     pub accent: String,
+    /// Interface language id (empty means English).
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -223,6 +225,7 @@ impl Default for Settings {
             low_disk_warning: DEFAULT_LOW_DISK_PERCENT,
             theme_mode: String::new(),
             accent: String::new(),
+            language: String::new(),
         }
     }
 }

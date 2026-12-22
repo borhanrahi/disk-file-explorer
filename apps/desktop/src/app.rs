@@ -150,7 +150,7 @@ impl AppPage {
 
     /// The tab label for this page: the sidebar item's name, not a folder.
     pub(crate) fn title(self) -> &'static str {
-        match self {
+        crate::i18n::t(match self {
             AppPage::Explorer => "Explorer",
             AppPage::Dashboard => "Dashboard",
             AppPage::DiskAnalyzer => "Disk Analyzer",
@@ -159,7 +159,7 @@ impl AppPage {
             AppPage::JunkCleaner => "Junk Cleaner",
             AppPage::Uninstaller => "Uninstaller",
             AppPage::Settings => "Settings",
-        }
+        })
     }
 }
 
@@ -662,6 +662,7 @@ impl ExplorerApp {
         window.focus(&focus, cx);
         let settings = dfe_vfs::settings::load();
         theme::apply(&settings.theme_mode, &settings.accent);
+        crate::i18n::apply(&settings.language);
         let (drives, mut locations, _start, tab) = initial_state();
         let mut panes: Vec<Pane> = Vec::new();
         if let Some(path) = start {

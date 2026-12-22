@@ -1235,7 +1235,9 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
 - Gate: closing last window keeps the process only when enabled; second launch focuses/hands
   the folder fast; clean quit; update flow opt-in.
 
-### Step 34 - Localization (i18n) ⏳ (Low)
+### Step 34 - Localization (i18n) 🚧 partially shipped (Low)
+- Done: `i18n.rs` message catalog (English source text as the key, one table per language) with English and বাংলা, a Language card in Settings saved to `settings.json`, and the navigation chrome translated (page titles, sidebar, section labels, tab strip). Bengali renders through the system font fallback.
+- Remaining below.
 - Rust message catalog + locale JSON files, system language detection or explicit setting,
   plural handling, RTL text rendering; English source first, community locales added
   progressively; compile-time/static check for missing keys.

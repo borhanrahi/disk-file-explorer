@@ -95,7 +95,7 @@ Versions are automatic: every release build takes the next patch version after t
 | **Nearby Send** | Send files and folders to the same app on other computers: mDNS discovery, encrypted QUIC (TLS 1.3), six-digit pairing, resumable verified transfers | ✅ shipped |
 | **Themes and workspace** | Light/dark theme switch with six accent colours in Settings (shipped); still planned: theme folders + icon themes, toolbar layout editor, keymap editor, speed test, folder tree and bookmarks bar, quick commands/aliases, open-with rules, background/tray resident mode and fast start (the weekly GitHub update check ships) | 🚧 in progress |
 | **Uninstaller second pass** (planned) | Browser extensions, other-account apps, install dates, running detection, install monitoring and trace export/import, scheduled-task leftovers, hidden programs, uninstall history, Windows optional features | ⏳ planned |
-| **Extras and localization** | Start with Windows, the Windows tools launcher, the Dashboard system health score, a small CLI (`--version` / `--help`) and the Junk Cleaner restore-point action ship; still planned: junk-files pattern scan, cookies to preserve, delete locked files on reboot, shred modes, scheduled clean, tray quick clean, localization | 🚧 in progress |
+| **Extras and localization** | Start with Windows, the Windows tools launcher, the Dashboard system health score, a small CLI (`--version` / `--help`), the Junk Cleaner restore-point action and a language switch (English / বাংলা, first slice: chrome and navigation) ship; still planned: junk-files pattern scan, cookies to preserve, delete locked files on reboot, shred modes, scheduled clean, tray quick clean, full localization | 🚧 in progress |
 | **Optional ecosystem** (later) | Window switcher, screen snip + OCR, Dock/Start/taskbar shell experiments, jump lists, widgets, add-ons store, control centre toggles | 🔬 research |
 
 The design notes and slice plan behind the speed work come from an MIT-licensed reference
@@ -191,7 +191,7 @@ cargo test --workspace
 10. **Media engine & quick look** - embedded playback, waveform scrubber, PiP, preview helper, extended viewers, thumbnail cache.
 11. **Themes, workspace and background** - theme folders/icon themes, toolbar layout and keymap editors, speed test, folder tree, bookmarks bar, quick commands, open-with rules, background/tray resident mode, fast start; the weekly update check ships.
 12. **Uninstaller depth** - browser extensions, other-account apps, install dates, running detection, install monitoring/traces, scheduled-task leftovers, hidden programs, uninstall history, Windows optional features/updates.
-13. **Extras and localization** - start with Windows, Windows tools launcher, system health score, CLI basics and the restore-point action ship; remaining: junk-files pattern scan, cookies to preserve, delete on reboot, shred modes, scheduled clean, tray quick clean, size units, backup manager, startup polish, i18n.
+13. **Extras and localization** - start with Windows, Windows tools launcher, system health score, CLI basics, the restore-point action and a language catalog with English + বাংলা (chrome first) ship; remaining: junk-files pattern scan, cookies to preserve, delete on reboot, shred modes, scheduled clean, tray quick clean, size units, backup manager, startup polish, translating the rest of the UI.
 14. **Optional ecosystem** - window switcher, screen snip + OCR, shell experiments, jump lists, widgets, add-ons store.
 
 ## Contributing
