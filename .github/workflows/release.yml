@@ -212,9 +212,9 @@ jobs:
           subject-path: dist/*
 
   publish:
-    # A manual run publishes too: the build jobs above already run for
-    # workflow_dispatch, so the release should not silently stop here.
-    if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    # A flaky platform runner (or a cancelled job) must not throw away the
+    # builds that did finish: publish whatever the other jobs produced.
+    if: always() && needs.version.result == 'success' && (vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
     needs: [version, windows, linux, macos]
     runs-on: ubuntu-latest
     steps:
@@ -224,9 +224,28 @@ jobs:
         run: echo "APP_VERSION=${{ needs.version.outputs.version }}" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v8
+        continue-on-error: true
         with:
           path: dist
           merge-multiple: true
+
+      - name: Check what was built
+        run: |
+          if [ -z "$(ls -A dist 2>/dev/null)" ]; then
+            echo "No build artifacts arrived; nothing to publish."
+            exit 1
+          fi
+          ls -lh dist
+
+      - name: Note missing platforms
+        run: |
+          missing=""
+          ls dist/RustEx-Setup-*.exe >/dev/null 2>&1 || missing="$missing windows"
+          ls dist/RustEx-*macos*.dmg >/dev/null 2>&1 || missing="$missing macos"
+          ls dist/RustEx-*x86_64.AppImage >/dev/null 2>&1 || missing="$missing linux"
+          if [ -n "$missing" ]; then
+            echo "::warning::Missing artifacts for:$missing - re-run those jobs, then publish again (it replaces the files)."
+          fi
 
       # Users and antivirus vendors can check what they downloaded against
       # these, especially while the builds are not code-signed.
