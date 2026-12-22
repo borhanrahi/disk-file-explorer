@@ -848,7 +848,7 @@ impl ExplorerApp {
             .child(
                 nearby_card(
                     icons::EXTERNAL_LINK,
-                    "Nearby Send",
+                    crate::i18n::t("settings-nearby"),
                     "Off by default. When it is on, the app listens on a network port while it runs and finds other devices on the same local network. Files go directly from device to device over an encrypted connection, with no server and no account. Windows Firewall may ask once: allow private networks.",
                     ui::pill_button(
                         "nearby-toggle",
@@ -865,7 +865,7 @@ impl ExplorerApp {
         let preview_bottom = self.settings.preview_bottom;
         page = page.child(nearby_card(
             icons::PANEL_RIGHT,
-            "Preview pane",
+            crate::i18n::t("settings-preview"),
             "Dock the live preview beside the file list or under it. Audio, video, CSV, e-mail, hex, archive contents and Word documents all preview here.",
             div()
                 .flex()
@@ -894,7 +894,7 @@ impl ExplorerApp {
 
         page = page.child(nearby_card(
             icons::DOWNLOAD,
-            "Updates",
+            crate::i18n::t("settings-updates"),
             "Checks GitHub once a week for a newer release and offers to install it. Nothing is downloaded until you say so.",
             ui::pill_button("check-updates", "Check for updates", icons::ROTATE_CW)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates_now(cx))),
@@ -947,7 +947,7 @@ impl ExplorerApp {
         }
         page = page.child(nearby_card(
             icons::EYE,
-            "Appearance",
+            crate::i18n::t("settings-appearance"),
             "The light Kestrel workspace or its dark twin, plus the accent colour used for buttons, selection and highlights. Changes apply at once.",
             div()
                 .flex()
@@ -990,7 +990,7 @@ impl ExplorerApp {
         let explorer_menu = dfe_vfs::shell::explorer_menu_registered();
         page = page.child(nearby_card(
             icons::EXTERNAL_LINK,
-            "Explorer menu",
+            crate::i18n::t("settings-explorer-menu"),
             "Add \"Open in RustEx\" to the right-click menu of folders, drives and folder backgrounds. Windows does not let another app replace Explorer as the system file manager.",
             ui::pill_button(
                 "explorer-menu-toggle",
@@ -1016,7 +1016,7 @@ impl ExplorerApp {
         let starts_with_windows = dfe_vfs::shell::starts_with_windows();
         page = page.child(nearby_card(
             icons::MONITOR,
-            "Start with Windows",
+            crate::i18n::t("settings-startup"),
             "Starts RustEx when you sign in, through the per-user Run key (no administrator rights needed).",
             ui::pill_button(
                 "start-with-windows",
@@ -1063,7 +1063,7 @@ impl ExplorerApp {
         }
         page = page.child(nearby_card_stacked(
             icons::APP_WINDOW,
-            "Windows tools",
+            crate::i18n::t("settings-windows-tools"),
             "The built-in maintenance tools, opened in place.",
             tools_row,
         ));

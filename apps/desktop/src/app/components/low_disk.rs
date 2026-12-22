@@ -70,7 +70,7 @@ impl ExplorerApp {
         let choices = [(0u8, "Off"), (5, "5%"), (10, "10%"), (15, "15%")];
         nearby_card(
             icons::HARD_DRIVE,
-            "Low disk warning",
+            crate::i18n::t("settings-low-disk"),
             "Show a tray notification when a fixed drive is running low. Volumes under 8 GB are ignored, and a drive with 100 GB or more free is never flagged. Checks every five minutes, at most one notification per drive a day, and none while this window is in front.",
             div()
                 .flex()
