@@ -120,7 +120,8 @@ fn scan_helper() -> Option<i32> {
     let index = args.iter().position(|arg| arg == "--mft-helper")?;
     let target = args.get(index + 1)?;
     let out = args.get(index + 2)?;
-    let result = dfe_vfs::scan_fresh(target, None);
+    let result = dfe_vfs::scan_mft_subtree(target, None)
+        .unwrap_or_else(|| dfe_vfs::scan_fresh(target, None));
     let text = dfe_vfs::cache::encode_public(&result);
     Some(match std::fs::write(out, text) {
         Ok(()) => 0,

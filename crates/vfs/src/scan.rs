@@ -173,9 +173,7 @@ pub fn scan_with_progress(path: &str, progress: Option<Arc<ScanProgress>>) -> Sc
 pub fn scan_fresh(path: &str, progress: Option<Arc<ScanProgress>>) -> ScanResult {
     #[cfg(windows)]
     {
-        // The MFT answers any folder when the volume is readable; the walk is
-        // the fallback for non-NTFS volumes and unprivileged processes.
-        if let Some(result) = crate::mft::scan_mft_subtree(path, progress.clone()) {
+        if let Some(result) = crate::mft::scan_mft(path, progress.clone()) {
             crate::cache::save(&result);
             return result;
         }

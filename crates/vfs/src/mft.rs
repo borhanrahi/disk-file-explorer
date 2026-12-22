@@ -118,8 +118,6 @@ pub fn scan_mft_subtree(
     // The drive root is the cache key everything else is stored under.
     let root = format!("{drive}\\");
     let scan = scan_mft(&root, progress)?;
-    // Keep the drive index: the next folder is answered from it directly.
-    crate::cache::save(&scan);
     if same_path(&scan.root.path, path) {
         return Some(scan);
     }

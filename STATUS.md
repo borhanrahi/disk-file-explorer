@@ -344,10 +344,11 @@ elevated process takes the mutex, focuses the old window, and the old window qui
   elevated, with the recursive walk as fallback. It merges `$ATTRIBUTE_LIST` extension records,
   takes allocated sizes from runlists and cross-checks the volume against `$Bitmap`.
   Measured: `C:\` (SSD, 1.54M files) in ~1.3-3 s; `F:\` (HDD, 2M files) in 33 s vs WizTree's 39 s.
-- `$MFT` now answers any folder, not just a drive root: `scan_mft_subtree` reads the drive
-  once, stores the drive index in the cache and returns the folder as a subtree, so the next
-  folder opens from the index. Only a process that can open the volume (administrator) takes
-  this path; everyone else keeps the walk.
+- `$MFT` answers any folder through the administrator read: `scan_mft_subtree` reads the
+  drive once and returns the folder as a subtree (`--mft-helper` uses it), so a huge folder
+  costs seconds instead of a full walk. Normal browsing keeps the walk or the stored index -
+  writing a whole drive index on every folder open was measured as far slower, so it is not
+  done on the browsing path.
 - The folder walk (the fallback when `$MFT` is not readable) no longer builds a path and name
   string for every file: rows are materialized only for the children that survive the cap, and
   the largest/oldest lists clone a path only when an entry qualifies. Measured on
