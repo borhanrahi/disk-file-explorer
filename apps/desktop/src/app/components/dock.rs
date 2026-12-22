@@ -73,6 +73,13 @@ impl ExplorerApp {
                                 "{folders} folders · {files} files · {}",
                                 format_bytes(size)
                             )),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::MONO_FONT)
+                            .text_size(px(theme::FONT_TINY))
+                            .text_color(rgb(theme::faint()))
+                            .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
                     ),
                 )
             })
