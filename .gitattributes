@@ -18,3 +18,7 @@ assets/logo/*.svg linguist-documentation
 assets/logo/variants/*.svg linguist-documentation
 # Locales are data, not code.
 apps/desktop/locales/*.ftl linguist-documentation
+# Packaging scripts, the installer script and the brand tooling are not app code.
+packaging/** linguist-documentation
+assets/logo/** linguist-documentation
+.github/** linguist-documentation
