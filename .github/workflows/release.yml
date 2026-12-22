@@ -178,7 +178,9 @@ jobs:
   macos:
     needs: version
     if: vars.RELEASE_BUILD == 'true' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-    runs-on: macos-latest
+    # Pinned on purpose: macos-latest maps to the newest ARM64 pool, which
+    # queues for a long time. macos-15 is ARM64 too, just a less busy pool.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
 
