@@ -1272,3 +1272,84 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
     opt-in Explorer context menu + startup icons/status/"Remove disabled" + system health score.
 - Gate: opt-in where the reference is opt-in (delete mode, overwrite, scheduled task, shell
   menu, update check), guard/validation tests, Quarantine undo where applicable.
+
+### Step 37 - Shell companion candidates ⏳ (Later)
+
+Ideas found by reading a comparable Windows shell suite (Rust, MIT/Apache, 2026-12-22) and
+mapped onto RustEx. None is scheduled; each is standalone and lands as its own slice.
+
+#### 37.1 Debloat Windows (recommended first)
+- What: a page (or a Junk Cleaner tab) listing preinstalled Windows apps and telemetry/privacy
+  switches, with a recommended selection, a preview of every change and undo.
+- How the other project does it: a plugin that removes AppX packages and disables telemetry
+  tasks, recording each changed Windows value so uninstall puts it back.
+- Ours: `crates/vfs/src/debloat.rs` (AppX list from the existing Store inventory; registry and
+  scheduled-task switches with their exact prior values), `components/debloat.rs`, a protected
+  list, and a restore-point offer before applying.
+- Gate: every change reversible; protected components refused; the dry-run preview matches the
+  applied state.
+
+#### 37.2 Signed update manifest
+- What: the updater verifies a signature over the release metadata (version, asset hashes)
+  before downloading and running an installer.
+- How the other project does it: an update public key lives in the repo; a scheduled updater
+  checks a signed manifest.
+- Ours: `crates/vfs/src/update.rs` gains a verify step - an Ed25519/minisign signature over the
+  `SHA256SUMS.txt` we already publish - with the public key committed as `update-key.pub` and the
+  workflow signing with a secret key. A bad or missing signature means "no auto-install": offer
+  the release page instead.
+- Gate: a tampered manifest or asset is refused; unsigned releases never auto-install.
+
+#### 37.3 Scripted mods and widgets (Rhai)
+- What: user scripts that add dock widgets or quick commands (clipboard history, pomodoro,
+  resource monitor, snippets).
+- How the other project does it: mods are `.rhai` files listed by an index, plugins are
+  separate binaries with manifests.
+- Ours: `crates/script/` embedding Rhai with a small host API (`widget`, `command`, `settings`,
+  `clipboard`, `notify`), sandboxed (no filesystem or network unless granted), loaded from
+  `data_dir/mods`, listed in Settings with enable/disable; the dock renders widget output.
+- Gate: no filesystem/network by default; a failing script shows an error widget instead of
+  crashing; per-call timeouts.
+
+#### 37.4 Restore point before install
+- Ours: an Inno Setup `[Run]` entry calling `rustex.exe --restore-point "RustEx <version> install"`
+  with `runas` and `waituntilterminated`, skipped when System Protection is off.
+- Gate: never blocks or fails the install.
+
+#### 37.5 Saved looks
+- What: named theme presets (mode + accent + future tokens) that can be saved, renamed,
+  deleted and applied.
+- Ours: `settings.looks: BTreeMap<String, Look>`; the Appearance card gets "Save look" and a
+  chip per look.
+- Gate: looks survive restarts; unknown keys are ignored.
+
+#### 37.6 Wallpaper and photo tools
+- What: set the desktop wallpaper from a picture, plus a simple gallery.
+- Ours: `SystemParametersInfoW(SPI_SETDESKWALLPAPER)` in `crates/vfs/src/shell.rs`, a Media
+  Engine "Set as wallpaper" action and a Photos grid. Remember the previous wallpaper.
+- Gate: only an explicit action changes it.
+
+#### 37.7 Run dialog
+- What: a `Win+R`-style prompt with history and path completion.
+- Ours: an overlay in the palette style; history in settings; completion from the current
+  listing and `PATH`.
+- Gate: never elevates; unknown commands just show an error.
+
+#### 37.8 Plugin architecture
+- What: optional extension binaries loaded by the app through a manifest, with version checks
+  and dependency order.
+- How the other project does it: every shell piece is a plugin embedded in one installer,
+  installed in dependency order, each recording the Windows values it changes.
+- Ours: `crates/plugin/` manifest model, discovery in `data_dir/plugins`, a stable IPC (JSON
+  over stdio or a named pipe) and a Settings page. This is an architectural change - only worth
+  it if third-party extensions become a goal.
+- Gate: a broken plugin is isolated; nothing loads silently.
+
+#### 37.9 Shell mode (topbar / taskbar) (experimental)
+- What: a full taskbar/topbar replacement mode.
+- How the other project does it: hides Explorer's taskbar, can replace the shell, with a guard
+  that restores it.
+- Ours: the tray host already exists (`apps/desktop/src/tray.rs`); a topbar would be an
+  always-on-top window with a guard that restores Explorer on exit or crash, behind a setting
+  and a "restore now" hotkey.
+- Gate: killing the process restores the Windows shell; never enabled by default.
