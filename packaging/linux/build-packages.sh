@@ -19,10 +19,10 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # AppStream metadata, installed next to the desktop file so software centres
-# can show the app instead of warning about missing metadata. The file name
-# must match the component id, and the id is reverse DNS.
-APPDATA_ID="com.github.borhanrahi.RustEx"
-APPDATA_NAME="$APPDATA_ID.metainfo.xml"
+# can show the app instead of warning about missing metadata. appimagetool
+# looks for <desktop-file-name>.appdata.xml, so the id matches the desktop id.
+APPDATA_ID="rustex"
+APPDATA_NAME="$APPDATA_ID.appdata.xml"
 APPDATA="$TMP/$APPDATA_NAME"
 cat > "$APPDATA" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
