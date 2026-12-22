@@ -152,7 +152,7 @@ Legend for "Ours": ✅ done, ◐ partial, ✗ missing.
 | Hunter (window → program) | Draggable crosshair identifies the program owning a window via `WindowFromPoint`/`GetWindowThreadProcessId`, no polling/hooks (`hunter.js`, `hunterMatch.js`) | ✗ |
 | Uninstall history / lifetime total | Local history log and summary; dashboard lifetime freed total (`uninstallHistory.js`, `stats.js`) | ✗ |
 | Command line | `prune-cli programs` list and `clean --preset` (`prune-cli`, `cli.js`) | ✗ |
-| i18n (40 languages) | Yes, 40 installer/app languages (`locales/`) | ✗ English only |
+| i18n (40 languages) | Yes, 40 installer/app languages (`locales/`) | ◐ 52 Fluent locales (English default), chrome translated so far; most UI strings still English |
 | Dashboard | Yes: drive bar, biggest apps, leftovers, health, recommended clean (`dashboard`) | ✅ default launch page: drives, junk total, biggest apps, drive health; leftover count/health score/recommended-clean card ✗ |
 
 ---
