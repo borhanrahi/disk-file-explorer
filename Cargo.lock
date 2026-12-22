@@ -6417,6 +6417,7 @@ dependencies = [
  "ttf-parser",
  "unic-langid",
  "windows 0.101.0",
+ "zstd",
 ]
 
 [[package]]

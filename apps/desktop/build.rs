@@ -18,7 +18,7 @@ fn main() {
             .expect("embedding the app icon");
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let staged = out.join("libmpv-2.dll");
+    let staged = out.join("libmpv-2.dll.zst");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -44,9 +44,15 @@ fn main() {
         );
     };
     println!("cargo:rerun-if-changed={}", dll.display());
-    let current = std::fs::metadata(&staged).map(|info| info.len()).ok();
-    let wanted = std::fs::metadata(&dll).map(|info| info.len()).ok();
-    if current != wanted {
-        std::fs::copy(&dll, &staged).expect("could not stage libmpv-2.dll");
+    // Store the DLL compressed: it is most of the exe's size, and the media
+    // engine unpacks it once into the user data folder.
+    let data = std::fs::read(&dll).expect("could not read libmpv-2.dll");
+    println!("cargo:rustc-env=MPV_DLL_LEN={}", data.len());
+    let compressed = zstd::encode_all(std::io::Cursor::new(&data), 12)
+        .expect("could not compress libmpv-2.dll");
+    if std::fs::metadata(&staged).map(|info| info.len()).ok()
+        != Some(compressed.len() as u64)
+    {
+        std::fs::write(&staged, compressed).expect("could not stage libmpv-2.dll");
     }
 }

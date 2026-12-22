@@ -14,7 +14,7 @@ mod imp {
     use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     use windows::core::{PCSTR, PCWSTR};
 
-    const EMBEDDED_DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libmpv-2.dll"));
+    const EMBEDDED_DLL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libmpv-2.dll.zst"));
 
     struct Api {
         create: unsafe extern "system" fn() -> *mut c_void,
@@ -44,12 +44,15 @@ mod imp {
         let dir = base.join("rustex");
         std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
         let path = dir.join("libmpv-2.dll");
+        let wanted: u64 = env!("MPV_DLL_LEN").parse().unwrap_or(0);
         let current = std::fs::metadata(&path).map(|info| info.len()).ok();
-        if current == Some(EMBEDDED_DLL.len() as u64) {
+        if wanted > 0 && current == Some(wanted) {
             return Ok(path);
         }
+        let data = zstd::stream::decode_all(std::io::Cursor::new(EMBEDDED_DLL))
+            .map_err(|error| format!("Could not unpack the media engine: {error}"))?;
         let temp = dir.join("libmpv-2.dll.tmp");
-        std::fs::write(&temp, EMBEDDED_DLL)
+        std::fs::write(&temp, data)
             .map_err(|error| format!("Could not unpack the media engine: {error}"))?;
         let _ = std::fs::remove_file(&path);
         std::fs::rename(&temp, &path)
