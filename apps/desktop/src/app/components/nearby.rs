@@ -787,8 +787,12 @@ impl ExplorerApp {
                 .items_center()
                 .gap_2()
                 .children(crate::i18n::LANGUAGES.into_iter().map(|(id, label)| {
-                    ui::pill_button(format!("language-{id}"), label, icons::CHECK)
-                        .when(language == id, |pill| pill.bg(rgba(theme::accent_wash())))
+                    let active = language == id;
+                    ui::pill_button(format!("language-{id}"), label, icons::TYPE)
+                        .when(active, |pill| {
+                            pill.bg(rgba(theme::accent_wash()))
+                                .child(icons::icon(icons::CHECK, 11., theme::accent()))
+                        })
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.settings.language = id.to_string();
                             dfe_vfs::settings::save(&this.settings);
@@ -872,7 +876,7 @@ impl ExplorerApp {
                     })),
             );
         }
-        page = page.child(nearby_card(
+        page = page.child(nearby_card_stacked(
             icons::APP_WINDOW,
             "Windows tools",
             "The built-in maintenance tools, opened in place.",
@@ -1715,6 +1719,62 @@ pub(crate) fn nearby_card(
                         .text_size(px(theme::FONT_META))
                         .text_color(rgb(theme::muted()))
                         .child(description.to_string()),
+                ),
+        )
+        .child(action)
+}
+
+/// Like [`nearby_card`], but the action gets its own full-width row - for
+/// long action rows such as many buttons, which would squeeze the text.
+pub(crate) fn nearby_card_stacked(
+    icon: &'static [u8],
+    title: &str,
+    description: &str,
+    action: impl gpui::IntoElement,
+) -> Div {
+    div()
+        .rounded(px(theme::RADIUS_LG))
+        .bg(rgb(theme::panel()))
+        .p_3()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap_3()
+                .child(
+                    div()
+                        .size(px(32.))
+                        .flex_none()
+                        .rounded(px(theme::RADIUS_MD))
+                        .bg(rgba(theme::accent_wash()))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(icons::icon(icon, 16., theme::accent())),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_TITLE))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child(title.to_string()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::muted()))
+                                .child(description.to_string()),
+                        ),
                 ),
         )
         .child(action)
