@@ -23,8 +23,20 @@ fn palette() -> [u32; 6] {
         theme::folder_amber(),
         theme::folder_rose(),
         theme::folder_mint(),
-        0xeae3f8,
-        0xffe3d4,
+        theme::folder_lilac(),
+        theme::folder_peach(),
+    ]
+}
+
+/// The readable ink for each palette surface.
+fn palette_ink() -> [u32; 6] {
+    [
+        theme::on_folder_periwinkle(),
+        theme::on_folder_amber(),
+        theme::on_folder_rose(),
+        theme::on_folder_mint(),
+        theme::on_folder_lilac(),
+        theme::on_folder_peach(),
     ]
 }
 
@@ -172,7 +184,7 @@ impl ExplorerApp {
             .gap_4()
             .child(self.analyzer_header(scan, &path, diff, cx))
             .when(needs_admin, |page| page.child(self.elevate_banner(cx)))
-            .child(self.kpi_strip(scan, diff))
+            .child(self.kpi_strip(scan, diff, cx))
             .when(!scan.skipped.is_empty(), |page| {
                 page.child(skipped_card(scan))
             })
@@ -843,7 +855,12 @@ impl ExplorerApp {
     }
 
     /// The four-card summary strip under the header.
-    fn kpi_strip(&mut self, scan: &ScanResult, diff: Option<(&str, i64)>) -> Div {
+    fn kpi_strip(
+        &mut self,
+        scan: &ScanResult,
+        diff: Option<(&str, i64)>,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let path = self.current_path();
         let drive = self.drives.iter().find(|drive| {
             path.to_ascii_lowercase()
@@ -926,13 +943,23 @@ impl ExplorerApp {
                 diff_background,
                 diff_foreground,
             ))
-            .child(kpi_card(
-                "Junk presets",
-                junk_value,
-                junk_detail,
-                theme::folder_mint(),
-                theme::on_folder_mint(),
-            ))
+            .child(
+                div()
+                    .id("kpi-junk")
+                    .rounded(px(theme::RADIUS_LG))
+                    .cursor_pointer()
+                    .hover(|style| style.opacity(0.9))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.open_junk_cleaner(cx);
+                    }))
+                    .child(kpi_card(
+                        "Junk presets",
+                        junk_value,
+                        junk_detail,
+                        theme::folder_mint(),
+                        theme::on_folder_mint(),
+                    )),
+            )
     }
 
     fn view_switcher(&mut self, cx: &mut Context<Self>) -> Div {
@@ -1816,6 +1843,7 @@ fn extension_card(
     }
     for (index, stat) in scan.extensions.iter().take(8).enumerate() {
         let color = palette()[index % palette().len()];
+        let ink = palette_ink()[index % palette_ink().len()];
         let extension = stat.extension.clone();
         let is_active = active == Some(stat.extension.as_str());
         card = card.child(
@@ -1843,7 +1871,7 @@ fn extension_card(
                         .bg(rgb(color))
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_TINY))
-                        .text_color(rgb(theme::text_soft()))
+                        .text_color(rgb(ink))
                         .child(format!(".{}", stat.extension)),
                 )
                 .child(
