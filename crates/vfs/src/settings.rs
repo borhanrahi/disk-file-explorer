@@ -198,6 +198,8 @@ pub struct Settings {
     pub accent: String,
     /// Interface language id (empty means English).
     pub language: String,
+    /// Size format: "binary" (default), "iec" or "decimal".
+    pub size_units: String,
 }
 
 impl Default for Settings {
@@ -226,6 +228,7 @@ impl Default for Settings {
             theme_mode: String::new(),
             accent: String::new(),
             language: String::new(),
+            size_units: String::new(),
         }
     }
 }

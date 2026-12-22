@@ -12,6 +12,9 @@ use gpui::UniformListScrollHandle;
 
 use crate::app::AppPage;
 
+/// 0 = 1024-based KB/MB/GB, 1 = IEC KiB/MiB/GiB, 2 = 1000-based kB/MB/GB.
+static SIZE_UNITS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortKey {
     Name,
@@ -975,23 +978,42 @@ fn group_bucket(entry: &EntryInfo, group_by: GroupBy, now: u64) -> (i32, String)
 }
 
 pub fn format_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
+    format_bytes_in(bytes, SIZE_UNITS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The formatter itself, with the unit mode passed in so it can be tested.
+fn format_bytes_in(bytes: u64, mode: u8) -> String {
+    let (base, units): (f64, [&str; 6]) = match mode {
+        1 => (1024.0, ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]),
+        2 => (1000.0, ["B", "kB", "MB", "GB", "TB", "PB"]),
+        _ => (1024.0, ["B", "KB", "MB", "GB", "TB", "PB"]),
+    };
     if bytes == 0 {
-        return "0 B".to_string();
+        return format!("0 {}", units[0]);
     }
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
-        value /= 1024.0;
+    while value >= base && unit + 1 < units.len() {
+        value /= base;
         unit += 1;
     }
     if unit == 0 {
         format!("{bytes} B")
     } else if value >= 100.0 {
-        format!("{value:.0} {}", UNITS[unit])
+        format!("{value:.0} {}", units[unit])
     } else {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{value:.1} {}", units[unit])
     }
+}
+
+/// Switch the size format: "binary" (default), "iec" or "decimal".
+pub fn set_size_units(name: &str) {
+    let mode = match name.to_ascii_lowercase().as_str() {
+        "iec" => 1,
+        "decimal" | "si" => 2,
+        _ => 0,
+    };
+    SIZE_UNITS.store(mode, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn format_date(ms: Option<u64>) -> String {
@@ -1107,6 +1129,14 @@ mod tests {
         assert_eq!(format_bytes(1024), "1.0 KB");
         assert_eq!(format_bytes(1536), "1.5 KB");
         assert_eq!(format_bytes(1024 * 1024), "1.0 MB");
+    }
+
+    #[test]
+    fn size_units_switch() {
+        assert_eq!(format_bytes_in(1536, 1), "1.5 KiB");
+        assert_eq!(format_bytes_in(1500, 2), "1.5 kB");
+        assert_eq!(format_bytes_in(1536, 0), "1.5 KB");
+        assert_eq!(format_bytes_in(1024 * 1024, 2), "1.0 MB");
     }
 
     #[test]

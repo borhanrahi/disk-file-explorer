@@ -466,8 +466,8 @@ Missing features and reference gaps, with `UPGRADE_PLAN.md` step references.
 - **Atomic cache + generic SWR** - temp+rename cache writes, shared `stale_while_revalidate`
   helper, persisted provisional sizes - Step 11.
 - **Prune second-pass extras** - junk-files pattern scan, cookies to preserve, delete locked
-  files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, CLI,
-  size units, Hunter, backup
+  files on reboot, delete-now/shred/Recycle Bin modes, scheduled clean, tray quick clean, a
+  full CLI, Hunter, backup
   manager/restore point, startup icons/status/"Remove disabled",
   digital signatures, hidden programs, uninstall history/summary, Windows
   optional features/updates, i18n (40 languages) - section 8.12, Step 36.

@@ -987,6 +987,39 @@ impl ExplorerApp {
                 })),
         ));
 
+        let units = if self.settings.size_units.is_empty() {
+            "binary"
+        } else {
+            self.settings.size_units.as_str()
+        };
+        page = page.child(nearby_card(
+            icons::HARD_DRIVE,
+            "Size units",
+            "How file sizes are written: 1024-based KB/MB/GB (the Windows default), IEC KiB/MiB/GiB, or 1000-based kB/MB/GB.",
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .children(
+                    [
+                        ("binary", "KB/MB/GB"),
+                        ("iec", "KiB/MiB/GiB"),
+                        ("decimal", "1000-based"),
+                    ]
+                    .into_iter()
+                    .map(|(id, label)| {
+                        ui::pill_button(format!("size-units-{id}"), label, icons::CHECK)
+                            .when(units == id, |pill| pill.bg(rgba(theme::accent_wash())))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.settings.size_units = id.to_string();
+                                dfe_vfs::settings::save(&this.settings);
+                                crate::state::set_size_units(id);
+                                cx.notify();
+                            }))
+                    }),
+                ),
+        ));
+
         let explorer_menu = dfe_vfs::shell::explorer_menu_registered();
         page = page.child(nearby_card(
             icons::EXTERNAL_LINK,

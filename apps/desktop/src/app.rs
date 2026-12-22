@@ -672,6 +672,7 @@ impl ExplorerApp {
         let settings = dfe_vfs::settings::load();
         theme::apply(&settings.theme_mode, &settings.accent);
         crate::i18n::apply(&settings.language);
+        crate::state::set_size_units(&settings.size_units);
         let (drives, mut locations, _start, tab) = initial_state();
         let mut panes: Vec<Pane> = Vec::new();
         if let Some(path) = start {
