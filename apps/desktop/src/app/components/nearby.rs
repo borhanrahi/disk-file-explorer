@@ -11,7 +11,7 @@ use dfe_nearby::{
 };
 use gpui::{
     ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, Task, div, prelude::*, px, rgb, rgba,
+    Styled, Task, div, prelude::*, px, rgb, rgba, uniform_list,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -672,57 +672,67 @@ impl ExplorerApp {
             .map(|picker| picker.active)
             .unwrap_or(0);
         let current = crate::i18n::id();
-        let more = matches.len() > 8;
-        let mut list = div().id("language-list").flex().flex_col().gap_0p5();
-        if matches.is_empty() {
-            list = list.child(
-                div()
-                    .p_2()
-                    .text_size(px(theme::FONT_META))
-                    .text_color(rgb(theme::faint()))
-                    .child("No language matches."),
-            );
-        }
-        for (index, language) in matches.iter().take(8).enumerate() {
-            let id = language.id;
-            let selected = id == current;
-            list = list.child(
-                div()
-                    .id(format!("language-row-{id}"))
-                    .h(px(34.))
-                    .px_2()
-                    .flex_none()
-                    .rounded(px(theme::RADIUS_SM))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .cursor_pointer()
-                    .when(selected, |row| row.bg(rgba(theme::accent_wash())))
-                    .when(index == active, |row| row.bg(rgba(theme::hover())))
-                    .hover(|style| style.bg(rgba(theme::hover_strong())))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.choose_language(id, cx);
-                    }))
-                    .child(
+        let rows: Vec<(&'static str, &'static str, &'static str, bool)> = matches
+            .iter()
+            .map(|language| {
+                (
+                    language.id,
+                    language.native,
+                    language.label,
+                    language.id == current,
+                )
+            })
+            .collect();
+        let weak = cx.weak_entity();
+        let list = uniform_list(
+            "language-rows",
+            rows.len(),
+            move |range, _window, _cx| {
+                range
+                    .map(|index| {
+                        let (id, native, label, selected) = rows[index];
+                        let weak = weak.clone();
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::text_soft()))
-                            .child(language.native),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_META))
-                            .text_color(rgb(theme::faint()))
-                            .child(language.label),
-                    )
-                    .when(selected, |row| {
-                        row.child(icons::icon(icons::CHECK, 12., theme::accent()))
-                    }),
-            );
-        }
+                            .id(format!("language-row-{id}"))
+                            .h(px(34.))
+                            .px_2()
+                            .flex_none()
+                            .rounded(px(theme::RADIUS_SM))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .cursor_pointer()
+                            .when(selected, |row| row.bg(rgba(theme::accent_wash())))
+                            .when(index == active, |row| row.bg(rgba(theme::hover())))
+                            .hover(|style| style.bg(rgba(theme::hover_strong())))
+                            .on_click(move |_: &ClickEvent, _window, cx| {
+                                weak.update(cx, |this, cx| this.choose_language(id, cx))
+                                    .ok();
+                            })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(theme::text_soft()))
+                                    .child(native),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_META))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(label),
+                            )
+                            .when(selected, |row| {
+                                row.child(icons::icon(icons::CHECK, 12., theme::accent()))
+                            })
+                    })
+                    .collect::<Vec<_>>()
+            },
+        )
+        .h(px(300.))
+        .w_full();
         div()
             .id("language-scrim")
             .absolute()
@@ -790,15 +800,7 @@ impl ExplorerApp {
                             )
                             .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent()))),
                     )
-                    .child(list)
-                    .when(more, |panel| {
-                        panel.child(
-                            div()
-                                .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::faint()))
-                                .child("Keep typing to narrow the list."),
-                        )
-                    }),
+                    .child(list),
             )
     }
 
