@@ -1,0 +1,17 @@
+page-dashboard = 대시보드
+page-explorer = 탐색기
+page-disk-analyzer = 디스크 분석기
+page-media = 미디어 엔진
+page-storage = 저장소
+page-junk-cleaner = 정리 도구
+page-uninstaller = 제거 프로그램
+page-settings = 설정
+nav-quick-access = 빠른 액세스
+nav-drives = 드라이브
+nav-remote = 원격
+nav-network = 네트워크
+action-new-folder = 새 폴더
+chrome-sessions = 세션
+chrome-command = 명령
+settings-language = 언어
+settings-appearance = 모양

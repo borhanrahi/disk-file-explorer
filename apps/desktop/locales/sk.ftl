@@ -1,0 +1,17 @@
+page-dashboard = Prehľad
+page-explorer = Prieskumník
+page-disk-analyzer = Analyzátor disku
+page-media = Mediálny engine
+page-storage = Úložisko
+page-junk-cleaner = Čistič odpadu
+page-uninstaller = Odinštalátor
+page-settings = Nastavenia
+nav-quick-access = Rýchly prístup
+nav-drives = Disky
+nav-remote = Vzdialené
+nav-network = Sieť
+action-new-folder = Nový priečinok
+chrome-sessions = Relácie
+chrome-command = Príkaz
+settings-language = Jazyk
+settings-appearance = Vzhľad

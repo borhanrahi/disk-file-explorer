@@ -1,0 +1,17 @@
+page-dashboard = Overzicht
+page-explorer = Verkenner
+page-disk-analyzer = Schijfanalyse
+page-media = Mediaspeler
+page-storage = Opslag
+page-junk-cleaner = Opruimen
+page-uninstaller = Verwijderen
+page-settings = Instellingen
+nav-quick-access = Snelle toegang
+nav-drives = Stations
+nav-remote = Extern
+nav-network = Netwerk
+action-new-folder = Nieuwe map
+chrome-sessions = Sessies
+chrome-command = Opdracht
+settings-language = Taal
+settings-appearance = Weergave

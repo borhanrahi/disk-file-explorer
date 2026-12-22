@@ -244,7 +244,7 @@ impl ExplorerApp {
                             div()
                                 .text_size(px(theme::FONT_UI))
                                 .text_color(rgb(theme::text_soft()))
-                                .child(crate::i18n::t("Sessions")),
+                                .child(crate::i18n::t("chrome-sessions")),
                         )
                     }),
             )
@@ -315,7 +315,7 @@ impl ExplorerApp {
                                 div()
                                     .text_size(px(theme::FONT_UI))
                                     .text_color(rgb(theme::text_soft()))
-                                    .child(crate::i18n::t("Command")),
+                                    .child(crate::i18n::t("chrome-command")),
                             )
                             .child(ui::kbd("Ctrl K"))
                     }),

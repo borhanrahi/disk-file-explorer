@@ -1,0 +1,17 @@
+page-dashboard = ダッシュボード
+page-explorer = エクスプローラー
+page-disk-analyzer = ディスク分析
+page-media = メディアエンジン
+page-storage = ストレージ
+page-junk-cleaner = ジャンククリーナー
+page-uninstaller = アンインストーラー
+page-settings = 設定
+nav-quick-access = クイックアクセス
+nav-drives = ドライブ
+nav-remote = リモート
+nav-network = ネットワーク
+action-new-folder = 新しいフォルダー
+chrome-sessions = セッション
+chrome-command = コマンド
+settings-language = 言語
+settings-appearance = 外観

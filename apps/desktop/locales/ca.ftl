@@ -1,0 +1,17 @@
+page-dashboard = Tauler
+page-explorer = Explorador
+page-disk-analyzer = Analitzador de disc
+page-media = Motor multimèdia
+page-storage = Emmagatzematge
+page-junk-cleaner = Netejador de brossa
+page-uninstaller = Desinstal·lador
+page-settings = Configuració
+nav-quick-access = Accés ràpid
+nav-drives = Unitats
+nav-remote = Remot
+nav-network = Xarxa
+action-new-folder = Carpeta nova
+chrome-sessions = Sessions
+chrome-command = Ordre
+settings-language = Llengua
+settings-appearance = Aparença

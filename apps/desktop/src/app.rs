@@ -151,14 +151,14 @@ impl AppPage {
     /// The tab label for this page: the sidebar item's name, not a folder.
     pub(crate) fn title(self) -> &'static str {
         crate::i18n::t(match self {
-            AppPage::Explorer => "Explorer",
-            AppPage::Dashboard => "Dashboard",
-            AppPage::DiskAnalyzer => "Disk Analyzer",
-            AppPage::Media => "Media Engine",
-            AppPage::Storage => "Storage",
-            AppPage::JunkCleaner => "Junk Cleaner",
-            AppPage::Uninstaller => "Uninstaller",
-            AppPage::Settings => "Settings",
+            AppPage::Explorer => "page-explorer",
+            AppPage::Dashboard => "page-dashboard",
+            AppPage::DiskAnalyzer => "page-disk-analyzer",
+            AppPage::Media => "page-media",
+            AppPage::Storage => "page-storage",
+            AppPage::JunkCleaner => "page-junk-cleaner",
+            AppPage::Uninstaller => "page-uninstaller",
+            AppPage::Settings => "page-settings",
         })
     }
 }
@@ -285,6 +285,13 @@ enum ImageState {
 pub(crate) enum ContextSubmenu {
     Archive,
     SendTo,
+}
+
+/// The searchable language picker opened from Settings.
+#[derive(Clone, Default)]
+pub(crate) struct LanguagePicker {
+    pub query: String,
+    pub active: usize,
 }
 
 #[derive(Clone)]
@@ -621,6 +628,8 @@ pub struct ExplorerApp {
     conflict: Option<ConflictPrompt>,
     /// A crashed copy's journal, waiting for Resume or Discard.
     resume_copy: Option<Vec<(PathBuf, PathBuf)>>,
+    /// The searchable language picker, while it is open.
+    language_picker: Option<LanguagePicker>,
     /// Folder sizes computed on demand, keyed by path.
     folder_sizes: std::collections::HashMap<String, u64>,
     /// A folder size is being computed right now, keyed by path.
@@ -849,6 +858,7 @@ impl ExplorerApp {
             properties: None,
             conflict: None,
             resume_copy: None,
+            language_picker: None,
             folder_sizes: std::collections::HashMap::new(),
             folder_size_calculating: None,
             folder_size_task: None,
@@ -3119,6 +3129,9 @@ impl Render for ExplorerApp {
             })
             .when(self.resume_copy.is_some(), |root| {
                 root.child(deferred(self.resume_copy_modal(cx)))
+            })
+            .when(self.language_picker.is_some(), |root| {
+                root.child(deferred(self.language_picker_view(cx)))
             })
     }
 }

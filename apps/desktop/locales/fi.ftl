@@ -1,0 +1,17 @@
+page-dashboard = Koontinäyttö
+page-explorer = Resurssienhallinta
+page-disk-analyzer = Levyanalyysi
+page-media = Mediatoisto
+page-storage = Tallennustila
+page-junk-cleaner = Roskien siivous
+page-uninstaller = Poista asennus
+page-settings = Asetukset
+nav-quick-access = Pikakäyttö
+nav-drives = Asemat
+nav-remote = Etäyhteys
+nav-network = Verkko
+action-new-folder = Uusi kansio
+chrome-sessions = Istunnot
+chrome-command = Komento
+settings-language = Kieli
+settings-appearance = Ulkoasu

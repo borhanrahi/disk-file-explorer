@@ -1,0 +1,17 @@
+page-dashboard = Übersicht
+page-explorer = Explorer
+page-disk-analyzer = Datenträgeranalyse
+page-media = Medien-Engine
+page-storage = Speicher
+page-junk-cleaner = Junk-Bereinigung
+page-uninstaller = Deinstallieren
+page-settings = Einstellungen
+nav-quick-access = Schnellzugriff
+nav-drives = Laufwerke
+nav-remote = Remote
+nav-network = Netzwerk
+action-new-folder = Neuer Ordner
+chrome-sessions = Sitzungen
+chrome-command = Befehl
+settings-language = Sprache
+settings-appearance = Darstellung

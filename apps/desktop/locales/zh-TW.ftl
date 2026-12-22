@@ -1,0 +1,17 @@
+page-dashboard = 儀表板
+page-explorer = 檔案總管
+page-disk-analyzer = 磁碟分析器
+page-media = 媒體引擎
+page-storage = 儲存空間
+page-junk-cleaner = 垃圾清理
+page-uninstaller = 解除安裝工具
+page-settings = 設定
+nav-quick-access = 快速存取
+nav-drives = 磁碟機
+nav-remote = 遠端
+nav-network = 網路
+action-new-folder = 新增資料夾
+chrome-sessions = 工作階段
+chrome-command = 指令
+settings-language = 語言
+settings-appearance = 外觀

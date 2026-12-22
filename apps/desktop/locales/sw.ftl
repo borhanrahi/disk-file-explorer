@@ -1,0 +1,17 @@
+page-dashboard = Dashibodi
+page-explorer = Kichunguzi
+page-disk-analyzer = Kichambuzi cha diski
+page-media = Injini ya midia
+page-storage = Hifadhi
+page-junk-cleaner = Kisafishaji taka
+page-uninstaller = Kiondoa programu
+page-settings = Mipangilio
+nav-quick-access = Ufikiaji wa haraka
+nav-drives = Viendeshi
+nav-remote = Mbali
+nav-network = Mtandao
+action-new-folder = Folda mpya
+chrome-sessions = Vipindi
+chrome-command = Amri
+settings-language = Lugha
+settings-appearance = Mwonekano

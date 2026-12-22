@@ -1,0 +1,17 @@
+page-dashboard = Panelis
+page-explorer = Pārlūks
+page-disk-analyzer = Diska analizators
+page-media = Multivides dzinis
+page-storage = Krātuve
+page-junk-cleaner = Atkritumu tīrītājs
+page-uninstaller = Atinstalētājs
+page-settings = Iestatījumi
+nav-quick-access = Ātrā piekļuve
+nav-drives = Diskdziņi
+nav-remote = Attālināti
+nav-network = Tīkls
+action-new-folder = Jauna mape
+chrome-sessions = Sesijas
+chrome-command = Komanda
+settings-language = Valoda
+settings-appearance = Izskats

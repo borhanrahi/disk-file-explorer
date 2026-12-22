@@ -1,0 +1,17 @@
+page-dashboard = డాష్బోర్డ్
+page-explorer = ఎక్స్ప్లోరర్
+page-disk-analyzer = డిస్క్ విశ్లేషకం
+page-media = మీడియా ఇంజిన్
+page-storage = నిల్వ
+page-junk-cleaner = చెత్త క్లీనర్
+page-uninstaller = అన్ఇన్స్టాలర్
+page-settings = సెట్టింగ్స్
+nav-quick-access = త్వరిత యాక్సెస్
+nav-drives = డ్రైవ్లు
+nav-remote = రిమోట్
+nav-network = నెట్వర్క్
+action-new-folder = కొత్త ఫోల్డర్
+chrome-sessions = సెషన్లు
+chrome-command = ఆదేశం
+settings-language = భాష
+settings-appearance = రూపం

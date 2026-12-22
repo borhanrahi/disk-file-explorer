@@ -1,0 +1,17 @@
+page-dashboard = Pano
+page-explorer = Gezgin
+page-disk-analyzer = Disk Çözümleyici
+page-media = Medya Motoru
+page-storage = Depolama
+page-junk-cleaner = Gereksiz Dosya Temizleyici
+page-uninstaller = Kaldırıcı
+page-settings = Ayarlar
+nav-quick-access = Hızlı Erişim
+nav-drives = Sürücüler
+nav-remote = Uzak
+nav-network = Ağ
+action-new-folder = Yeni klasör
+chrome-sessions = Oturumlar
+chrome-command = Komut
+settings-language = Dil
+settings-appearance = Görünüm

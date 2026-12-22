@@ -1,0 +1,17 @@
+page-dashboard = Panela
+page-explorer = Exploratzailea
+page-disk-analyzer = Disko aztertzailea
+page-media = Multimedia motorra
+page-storage = Biltegiratzea
+page-junk-cleaner = Zabor garbitzailea
+page-uninstaller = Desinstalatzailea
+page-settings = Ezarpenak
+nav-quick-access = Sarbide azkarra
+nav-drives = Unitateak
+nav-remote = Urrunekoa
+nav-network = Sarea
+action-new-folder = Karpeta berria
+chrome-sessions = Saioak
+chrome-command = Komandoa
+settings-language = Hizkuntza
+settings-appearance = Itxura

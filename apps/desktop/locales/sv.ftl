@@ -1,0 +1,17 @@
+page-dashboard = Översikt
+page-explorer = Utforskaren
+page-disk-analyzer = Diskanalys
+page-media = Mediamotor
+page-storage = Lagring
+page-junk-cleaner = Rensning av skräp
+page-uninstaller = Avinstallera
+page-settings = Inställningar
+nav-quick-access = Snabbåtkomst
+nav-drives = Enheter
+nav-remote = Fjärranslutning
+nav-network = Nätverk
+action-new-folder = Ny mapp
+chrome-sessions = Sessioner
+chrome-command = Kommando
+settings-language = Språk
+settings-appearance = Utseende

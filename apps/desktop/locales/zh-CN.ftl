@@ -1,0 +1,17 @@
+page-dashboard = 仪表板
+page-explorer = 资源管理器
+page-disk-analyzer = 磁盘分析器
+page-media = 媒体引擎
+page-storage = 存储
+page-junk-cleaner = 垃圾清理
+page-uninstaller = 卸载工具
+page-settings = 设置
+nav-quick-access = 快速访问
+nav-drives = 驱动器
+nav-remote = 远程
+nav-network = 网络
+action-new-folder = 新建文件夹
+chrome-sessions = 会话
+chrome-command = 命令
+settings-language = 语言
+settings-appearance = 外观

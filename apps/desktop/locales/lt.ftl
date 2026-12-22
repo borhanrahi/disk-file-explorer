@@ -1,0 +1,17 @@
+page-dashboard = Suvestinė
+page-explorer = Naršyklė
+page-disk-analyzer = Disko analizatorius
+page-media = Media variklis
+page-storage = Saugykla
+page-junk-cleaner = Šiukšlių valymas
+page-uninstaller = Šalinimo programa
+page-settings = Nustatymai
+nav-quick-access = Greita prieiga
+nav-drives = Diskai
+nav-remote = Nuotolinis
+nav-network = Tinklas
+action-new-folder = Naujas aplankas
+chrome-sessions = Sesijos
+chrome-command = Komanda
+settings-language = Kalba
+settings-appearance = Išvaizda

@@ -1,0 +1,17 @@
+page-dashboard = داشبورد
+page-explorer = کاوشگر
+page-disk-analyzer = تحلیلگر دیسک
+page-media = موتور رسانه
+page-storage = ذخیره‌سازی
+page-junk-cleaner = پاک‌کننده آشغال
+page-uninstaller = حذف‌کننده نصب
+page-settings = تنظیمات
+nav-quick-access = دسترسی سریع
+nav-drives = درایوها
+nav-remote = راه دور
+nav-network = شبکه
+action-new-folder = پوشه جدید
+chrome-sessions = نشست‌ها
+chrome-command = فرمان
+settings-language = زبان
+settings-appearance = ظاهر

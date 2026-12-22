@@ -13,6 +13,8 @@ path = "src/main.rs"
 dfe-core.workspace = true
 dfe-vfs.workspace = true
 dfe-nearby.workspace = true
+fluent-bundle = "0.16"
+unic-langid = "0.9"
 gpui = { package = "gpui-ce", version = "0.3" }
 gpui_platform = { package = "gpui_ce_platform", version = "0.3" }
 trash = "5"

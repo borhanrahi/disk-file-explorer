@@ -1,0 +1,17 @@
+page-dashboard = แดชบอร์ด
+page-explorer = ตัวเรียกดูไฟล์
+page-disk-analyzer = ตัววิเคราะห์ดิสก์
+page-media = เอนจินมีเดีย
+page-storage = ที่จัดเก็บ
+page-junk-cleaner = ตัวล้างขยะ
+page-uninstaller = ตัวถอนการติดตั้ง
+page-settings = การตั้งค่า
+nav-quick-access = เข้าถึงด่วน
+nav-drives = ไดรฟ์
+nav-remote = ระยะไกล
+nav-network = เครือข่าย
+action-new-folder = โฟลเดอร์ใหม่
+chrome-sessions = เซสชัน
+chrome-command = คำสั่ง
+settings-language = ภาษา
+settings-appearance = รูปลักษณ์

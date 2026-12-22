@@ -10,8 +10,8 @@ use dfe_nearby::{
     TransferResult, Visibility,
 };
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled, Task,
-    div, prelude::*, px, rgb, rgba,
+    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
+    Styled, Task, div, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -605,6 +605,203 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// Languages matching the picker's search text, in catalog order.
+    pub(crate) fn language_matches(&self) -> Vec<&'static crate::i18n::Language> {
+        let query = self
+            .language_picker
+            .as_ref()
+            .map(|picker| picker.query.to_lowercase())
+            .unwrap_or_default();
+        crate::i18n::LANGUAGES
+            .iter()
+            .filter(|language| {
+                query.is_empty()
+                    || language.label.to_lowercase().contains(&query)
+                    || language.native.to_lowercase().contains(&query)
+                    || language.id.to_lowercase().contains(&query)
+            })
+            .collect()
+    }
+
+    pub(crate) fn choose_language(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        self.settings.language = id.to_string();
+        dfe_vfs::settings::save(&self.settings);
+        crate::i18n::apply(id);
+        self.language_picker = None;
+        cx.notify();
+    }
+
+    /// Enter in the picker takes the highlighted row.
+    pub(crate) fn pick_active_language(&mut self, cx: &mut Context<Self>) {
+        let active = self
+            .language_picker
+            .as_ref()
+            .map(|picker| picker.active)
+            .unwrap_or(0);
+        let id = self
+            .language_matches()
+            .get(active)
+            .map(|language| language.id);
+        if let Some(id) = id {
+            self.choose_language(id, cx);
+        }
+    }
+
+    pub(crate) fn move_language_pick(&mut self, step: i32) {
+        let count = self.language_matches().len();
+        if count == 0 {
+            return;
+        }
+        if let Some(picker) = self.language_picker.as_mut() {
+            let next = picker.active as i32 + step;
+            picker.active = next.rem_euclid(count as i32) as usize;
+        }
+    }
+
+    /// The searchable language dropdown: a search field and the matching list.
+    pub(crate) fn language_picker_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let matches = self.language_matches();
+        let query = self
+            .language_picker
+            .as_ref()
+            .map(|picker| picker.query.clone())
+            .unwrap_or_default();
+        let active = self
+            .language_picker
+            .as_ref()
+            .map(|picker| picker.active)
+            .unwrap_or(0);
+        let current = crate::i18n::id();
+        let more = matches.len() > 8;
+        let mut list = div().id("language-list").flex().flex_col().gap_0p5();
+        if matches.is_empty() {
+            list = list.child(
+                div()
+                    .p_2()
+                    .text_size(px(theme::FONT_META))
+                    .text_color(rgb(theme::faint()))
+                    .child("No language matches."),
+            );
+        }
+        for (index, language) in matches.iter().take(8).enumerate() {
+            let id = language.id;
+            let selected = id == current;
+            list = list.child(
+                div()
+                    .id(format!("language-row-{id}"))
+                    .h(px(34.))
+                    .px_2()
+                    .flex_none()
+                    .rounded(px(theme::RADIUS_SM))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .when(selected, |row| row.bg(rgba(theme::accent_wash())))
+                    .when(index == active, |row| row.bg(rgba(theme::hover())))
+                    .hover(|style| style.bg(rgba(theme::hover_strong())))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.choose_language(id, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::text_soft()))
+                            .child(language.native),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::faint()))
+                            .child(language.label),
+                    )
+                    .when(selected, |row| {
+                        row.child(icons::icon(icons::CHECK, 12., theme::accent()))
+                    }),
+            );
+        }
+        div()
+            .id("language-scrim")
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(theme::scrim()))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.language_picker = None;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .id("language-panel")
+                    .w(px(430.))
+                    .rounded(px(theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(rgba(theme::border_strong()))
+                    .bg(rgb(theme::popover()))
+                    .shadow_lg()
+                    .p_4()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
+                    .child(
+                        div()
+                            .text_size(px(theme::FONT_HEADLINE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(theme::text()))
+                            .child(crate::i18n::t("settings-language")),
+                    )
+                    .child(
+                        div()
+                            .h(px(34.))
+                            .px_2()
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(rgba(theme::accent_alpha(0x55)))
+                            .bg(rgb(theme::raised()))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(icons::icon(icons::SEARCH, 13., theme::muted()))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(theme::FONT_UI))
+                                    .text_color(rgb(if query.is_empty() {
+                                        theme::faint()
+                                    } else {
+                                        theme::text()
+                                    }))
+                                    .child(if query.is_empty() {
+                                        "Search languages…".to_string()
+                                    } else {
+                                        query
+                                    }),
+                            )
+                            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent()))),
+                    )
+                    .child(list)
+                    .when(more, |panel| {
+                        panel.child(
+                            div()
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::faint()))
+                                .child("Keep typing to narrow the list."),
+                        )
+                    }),
+            )
+    }
+
     pub(crate) fn settings_view(&mut self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let enabled = self.settings.nearby_enabled;
         let auto = self.settings.nearby_auto_accept;
@@ -777,28 +974,14 @@ impl ExplorerApp {
                 .child(accent_row),
         ));
 
-        let language = crate::i18n::id();
         page = page.child(nearby_card(
             icons::TYPE,
-            "Language",
+            crate::i18n::t("settings-language"),
             "Interface language. Text without a translation stays in English.",
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .children(crate::i18n::LANGUAGES.into_iter().map(|(id, label)| {
-                    let active = language == id;
-                    ui::pill_button(format!("language-{id}"), label, icons::TYPE)
-                        .when(active, |pill| {
-                            pill.bg(rgba(theme::accent_wash()))
-                                .child(icons::icon(icons::CHECK, 11., theme::accent()))
-                        })
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.settings.language = id.to_string();
-                            dfe_vfs::settings::save(&this.settings);
-                            crate::i18n::apply(id);
-                            cx.notify();
-                        }))
+            ui::pill_button("language-picker", crate::i18n::native(), icons::CHEVRON_DOWN)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.language_picker = Some(crate::app::LanguagePicker::default());
+                    cx.notify();
                 })),
         ));
 

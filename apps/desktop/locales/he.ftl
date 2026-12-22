@@ -1,0 +1,17 @@
+page-dashboard = לוח מחוונים
+page-explorer = סייר
+page-disk-analyzer = מנתח דיסק
+page-media = מנוע מדיה
+page-storage = אחסון
+page-junk-cleaner = מנקה קבצי זבל
+page-uninstaller = מסיר התקנות
+page-settings = הגדרות
+nav-quick-access = גישה מהירה
+nav-drives = כוננים
+nav-remote = מרוחק
+nav-network = רשת
+action-new-folder = תיקייה חדשה
+chrome-sessions = הפעלות
+chrome-command = פקודה
+settings-language = שפה
+settings-appearance = מראה

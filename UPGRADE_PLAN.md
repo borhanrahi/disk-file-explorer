@@ -1236,7 +1236,7 @@ They use the same rules and gates as §12: pure logic in `crates/core` with test
   the folder fast; clean quit; update flow opt-in.
 
 ### Step 34 - Localization (i18n) 🚧 partially shipped (Low)
-- Done: `i18n.rs` message catalog (English source text as the key, one table per language) with English and বাংলা, a Language card in Settings saved to `settings.json`, and the navigation chrome translated (page titles, sidebar, section labels, tab strip). Bengali renders through the system font fallback.
+- Done: `i18n.rs` on Fluent (`fluent-bundle`, pure Rust) with one `.ftl` file per language; 52 locales from English to Nepali, a searchable Language picker in Settings saved to `settings.json`, and the navigation chrome translated (page titles, sidebar, section labels, tab strip). Non-Latin scripts render through the system font fallback.
 - Remaining below.
 - Rust message catalog + locale JSON files, system language detection or explicit setting,
   plural handling, RTL text rendering; English source first, community locales added

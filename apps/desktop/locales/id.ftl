@@ -1,0 +1,17 @@
+page-dashboard = Dasbor
+page-explorer = Penjelajah
+page-disk-analyzer = Penganalisis disk
+page-media = Mesin media
+page-storage = Penyimpanan
+page-junk-cleaner = Pembersih sampah
+page-uninstaller = Penghapus instalasi
+page-settings = Pengaturan
+nav-quick-access = Akses cepat
+nav-drives = Drive
+nav-remote = Jarak jauh
+nav-network = Jaringan
+action-new-folder = Folder baru
+chrome-sessions = Sesi
+chrome-command = Perintah
+settings-language = Bahasa
+settings-appearance = Tampilan

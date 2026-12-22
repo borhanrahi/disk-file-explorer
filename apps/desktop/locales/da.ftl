@@ -1,0 +1,17 @@
+page-dashboard = Oversigt
+page-explorer = Stifinder
+page-disk-analyzer = Diskanalyse
+page-media = Mediemotor
+page-storage = Lager
+page-junk-cleaner = Oprydning
+page-uninstaller = Afinstaller
+page-settings = Indstillinger
+nav-quick-access = Hurtig adgang
+nav-drives = Drev
+nav-remote = Fjern
+nav-network = Netværk
+action-new-folder = Ny mappe
+chrome-sessions = Sessioner
+chrome-command = Kommando
+settings-language = Sprog
+settings-appearance = Udseende

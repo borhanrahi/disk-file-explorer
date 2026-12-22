@@ -1,0 +1,17 @@
+page-dashboard = Bảng điều khiển
+page-explorer = Trình duyệt tệp
+page-disk-analyzer = Phân tích đĩa
+page-media = Trình phát media
+page-storage = Lưu trữ
+page-junk-cleaner = Dọn rác
+page-uninstaller = Gỡ cài đặt
+page-settings = Cài đặt
+nav-quick-access = Truy cập nhanh
+nav-drives = Ổ đĩa
+nav-remote = Từ xa
+nav-network = Mạng
+action-new-folder = Thư mục mới
+chrome-sessions = Phiên
+chrome-command = Lệnh
+settings-language = Ngôn ngữ
+settings-appearance = Giao diện

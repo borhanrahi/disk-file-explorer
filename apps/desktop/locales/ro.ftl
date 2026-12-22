@@ -1,0 +1,17 @@
+page-dashboard = Panou
+page-explorer = Explorer
+page-disk-analyzer = Analizor disc
+page-media = Motor media
+page-storage = Stocare
+page-junk-cleaner = Curățare fișiere inutile
+page-uninstaller = Dezinstalare
+page-settings = Setări
+nav-quick-access = Acces rapid
+nav-drives = Unități
+nav-remote = La distanță
+nav-network = Rețea
+action-new-folder = Folder nou
+chrome-sessions = Sesiuni
+chrome-command = Comandă
+settings-language = Limbă
+settings-appearance = Aspect

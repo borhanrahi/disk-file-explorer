@@ -1,0 +1,17 @@
+page-dashboard = Панель
+page-explorer = Проводник
+page-disk-analyzer = Анализатор диска
+page-media = Медиа-движок
+page-storage = Хранилище
+page-junk-cleaner = Очистка мусора
+page-uninstaller = Удаление программ
+page-settings = Настройки
+nav-quick-access = Быстрый доступ
+nav-drives = Диски
+nav-remote = Удалённые
+nav-network = Сеть
+action-new-folder = Новая папка
+chrome-sessions = Сеансы
+chrome-command = Команда
+settings-language = Язык
+settings-appearance = Внешний вид

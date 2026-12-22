@@ -20,6 +20,33 @@ impl ExplorerApp {
             return;
         }
 
+        if self.language_picker.is_some() {
+            match key {
+                "escape" => self.language_picker = None,
+                "enter" => self.pick_active_language(cx),
+                "up" => self.move_language_pick(-1),
+                "down" => self.move_language_pick(1),
+                "backspace" => {
+                    if let Some(picker) = self.language_picker.as_mut() {
+                        picker.query.pop();
+                        picker.active = 0;
+                    }
+                }
+                _ => {
+                    if !mod_key {
+                        if let Some(ch) = typed {
+                            if let Some(picker) = self.language_picker.as_mut() {
+                                picker.query.push_str(&ch);
+                                picker.active = 0;
+                            }
+                        }
+                    }
+                }
+            }
+            cx.notify();
+            return;
+        }
+
         if self.install_monitor_pick.is_some()
             && !self.pane().path_editing
             && !self.pane().filter_editing

@@ -1,0 +1,17 @@
+page-dashboard = Töölaud
+page-explorer = Sirvik
+page-disk-analyzer = Kettaanalüsaator
+page-media = Meediamootor
+page-storage = Salvestusruum
+page-junk-cleaner = Prügipuhastaja
+page-uninstaller = Desinstallija
+page-settings = Seaded
+nav-quick-access = Kiirjuurdepääs
+nav-drives = Kettad
+nav-remote = Kaugühendus
+nav-network = Võrk
+action-new-folder = Uus kaust
+chrome-sessions = Seansid
+chrome-command = Käsk
+settings-language = Keel
+settings-appearance = Välimus

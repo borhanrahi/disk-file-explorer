@@ -1,0 +1,17 @@
+page-dashboard = Nadzorna ploča
+page-explorer = Explorer
+page-disk-analyzer = Analizator diska
+page-media = Medijski motor
+page-storage = Pohrana
+page-junk-cleaner = Čistač smeća
+page-uninstaller = Deinstalater
+page-settings = Postavke
+nav-quick-access = Brzi pristup
+nav-drives = Pogoni
+nav-remote = Udaljeno
+nav-network = Mreža
+action-new-folder = Nova mapa
+chrome-sessions = Sesije
+chrome-command = Naredba
+settings-language = Jezik
+settings-appearance = Izgled

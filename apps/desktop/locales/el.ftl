@@ -1,0 +1,17 @@
+page-dashboard = Πίνακας ελέγχου
+page-explorer = Εξερευνητής
+page-disk-analyzer = Αναλυτής δίσκου
+page-media = Μηχανή πολυμέσων
+page-storage = Αποθήκευση
+page-junk-cleaner = Καθαριστής σκουπιδιών
+page-uninstaller = Απεγκατάσταση
+page-settings = Ρυθμίσεις
+nav-quick-access = Γρήγορη πρόσβαση
+nav-drives = Μονάδες δίσκου
+nav-remote = Απομακρυσμένο
+nav-network = Δίκτυο
+action-new-folder = Νέος φάκελος
+chrome-sessions = Συνεδρίες
+chrome-command = Εντολή
+settings-language = Γλώσσα
+settings-appearance = Εμφάνιση

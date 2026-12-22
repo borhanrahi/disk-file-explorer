@@ -1,0 +1,17 @@
+page-dashboard = Áttekintés
+page-explorer = Intéző
+page-disk-analyzer = Lemez elemző
+page-media = Médiamotor
+page-storage = Tárhely
+page-junk-cleaner = Szemét tisztító
+page-uninstaller = Eltávolító
+page-settings = Beállítások
+nav-quick-access = Gyors elérés
+nav-drives = Meghajtók
+nav-remote = Távoli
+nav-network = Hálózat
+action-new-folder = Új mappa
+chrome-sessions = Munkamenetek
+chrome-command = Parancs
+settings-language = Nyelv
+settings-appearance = Megjelenés

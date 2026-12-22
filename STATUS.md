@@ -31,7 +31,7 @@ category colors, embedded Instrument Sans / Mulish / Source Code Pro and Solar i
 | Theme switch (light/dark, six accents, kept in settings) | `theme.rs` (`Palette`, `apply`), Settings > Appearance in `components/nearby.rs` |
 | Start with Windows, Windows tools launcher | `crates/vfs/src/shell.rs` (per-user Run key), Settings cards in `components/nearby.rs` |
 | System health score | `components/dashboard.rs` (`system_health`: free space, drive wear, junk) |
-| Language switch (English / বাংলা, chrome strings) | `i18n.rs` (English text as the key, one table per language), Settings > Language in `components/nearby.rs`, `settings.json` (`language`) |
+| Language picker (52 languages, Fluent messages, chrome strings) | `i18n.rs` (`fluent-bundle`, one `.ftl` per language in `apps/desktop/locales/`), Settings > Language in `components/nearby.rs`, `settings.json` (`language`) |
 | Tabbed Properties sheet (General…Hashes, share permissions, Alt+Enter) | `components/properties.rs`, `crates/vfs/src/properties.rs` |
 | Configurable Details columns, sort and grouping | `state.rs` (`Column`, `SortKey`, `GroupBy`), `components/file_list.rs`, `components/view_menu.rs`, `components/sort_menu.rs` |
 | Weekly GitHub update check + in-app installer handoff | `crates/vfs/src/update.rs`, `components/update.rs` |

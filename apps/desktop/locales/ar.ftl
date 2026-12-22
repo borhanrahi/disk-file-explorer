@@ -1,0 +1,17 @@
+page-dashboard = لوحة التحكم
+page-explorer = المستكشف
+page-disk-analyzer = محلل الأقراص
+page-media = محرك الوسائط
+page-storage = التخزين
+page-junk-cleaner = منظف الملفات غير المرغوبة
+page-uninstaller = مزيل التثبيت
+page-settings = الإعدادات
+nav-quick-access = وصول سريع
+nav-drives = محركات الأقراص
+nav-remote = عن بعد
+nav-network = الشبكة
+action-new-folder = مجلد جديد
+chrome-sessions = الجلسات
+chrome-command = الأمر
+settings-language = اللغة
+settings-appearance = المظهر

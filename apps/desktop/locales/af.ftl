@@ -1,0 +1,17 @@
+page-dashboard = Paneel
+page-explorer = Verkenner
+page-disk-analyzer = Skyfanaliseerder
+page-media = Media-enjin
+page-storage = Berging
+page-junk-cleaner = Rommelopruimer
+page-uninstaller = Deïnstalleerder
+page-settings = Instellings
+nav-quick-access = Vinnige toegang
+nav-drives = Skywe
+nav-remote = Op afstand
+nav-network = Netwerk
+action-new-folder = Nuwe gids
+chrome-sessions = Sessies
+chrome-command = Opdrag
+settings-language = Taal
+settings-appearance = Voorkoms

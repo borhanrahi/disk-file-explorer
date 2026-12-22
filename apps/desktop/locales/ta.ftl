@@ -1,0 +1,17 @@
+page-dashboard = டாஷ்போர்டு
+page-explorer = எக்ஸ்புளோரர்
+page-disk-analyzer = வட்டு பகுப்பாய்வி
+page-media = மீடியா இன்ஜின்
+page-storage = சேமிப்பு
+page-junk-cleaner = குப்பை சுத்தம்
+page-uninstaller = நிறுவல் நீக்கி
+page-settings = அமைப்புகள்
+nav-quick-access = விரைவு அணுகல்
+nav-drives = இயக்ககங்கள்
+nav-remote = தொலை
+nav-network = வலையமைப்பு
+action-new-folder = புதிய கோப்புறை
+chrome-sessions = அமர்வுகள்
+chrome-command = கட்டளை
+settings-language = மொழி
+settings-appearance = தோற்றம்

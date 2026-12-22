@@ -1,0 +1,17 @@
+page-dashboard = Pannello
+page-explorer = Esplora file
+page-disk-analyzer = Analizzatore disco
+page-media = Motore multimediale
+page-storage = Archiviazione
+page-junk-cleaner = Pulizia file spazzatura
+page-uninstaller = Disinstallatore
+page-settings = Impostazioni
+nav-quick-access = Accesso rapido
+nav-drives = Unità
+nav-remote = Remoto
+nav-network = Rete
+action-new-folder = Nuova cartella
+chrome-sessions = Sessioni
+chrome-command = Comando
+settings-language = Lingua
+settings-appearance = Aspetto
