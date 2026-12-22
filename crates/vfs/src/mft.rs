@@ -111,6 +111,23 @@ pub fn scan_mft_subtree(
     path: &str,
     progress: Option<std::sync::Arc<ScanProgress>>,
 ) -> Option<ScanResult> {
+    scan_mft_folder(path, progress, false)
+}
+
+/// Like [`scan_mft_subtree`], but also stores the whole drive index, so every
+/// later folder (even in an unprivileged process) opens from it directly.
+pub fn scan_mft_subtree_indexed(
+    path: &str,
+    progress: Option<std::sync::Arc<ScanProgress>>,
+) -> Option<ScanResult> {
+    scan_mft_folder(path, progress, true)
+}
+
+fn scan_mft_folder(
+    path: &str,
+    progress: Option<std::sync::Arc<ScanProgress>>,
+    keep_index: bool,
+) -> Option<ScanResult> {
     let drive = volume_of(path)?;
     if std::fs::File::open(format!("\\\\.\\{drive}")).is_err() {
         return None;
@@ -118,6 +135,9 @@ pub fn scan_mft_subtree(
     // The drive root is the cache key everything else is stored under.
     let root = format!("{drive}\\");
     let scan = scan_mft(&root, progress)?;
+    if keep_index {
+        crate::cache::save(&scan);
+    }
     if same_path(&scan.root.path, path) {
         return Some(scan);
     }

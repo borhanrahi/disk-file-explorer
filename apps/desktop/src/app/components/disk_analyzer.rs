@@ -471,7 +471,11 @@ impl ExplorerApp {
                     }
                     let text = std::fs::read_to_string(&out).ok();
                     let _ = std::fs::remove_file(&out);
-                    dfe_vfs::cache::decode_public(&text?)
+                    let scan = dfe_vfs::cache::decode_public(&text?)?;
+                    // Store the index here: the UI thread must never pay for
+                    // writing a whole drive tree.
+                    dfe_vfs::cache::save(&scan);
+                    Some(scan)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -491,7 +495,6 @@ impl ExplorerApp {
                 match result {
                     Some(scan) => {
                         let cached_name = scan.root.path.clone();
-                        dfe_vfs::cache::save(&scan);
                         this.elevate_asked = true;
                         // Only this folder's view takes the new tree.
                         if current

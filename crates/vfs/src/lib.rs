@@ -76,7 +76,7 @@ pub use games::game_apps;
 pub use holders::file_holders;
 pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};
 pub use drives::list_drives;
-pub use mft::scan_mft_subtree;
+pub use mft::{scan_mft_subtree, scan_mft_subtree_indexed};
 pub use low_disk::{
     LowDrive, find_low_drives, low_disk_message, low_drives_from_cached, normalize_low_disk_percent,
 };
