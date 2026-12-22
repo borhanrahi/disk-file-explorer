@@ -25,6 +25,21 @@ if command -v codesign >/dev/null 2>&1; then
 fi
 
 ln -s /Applications "$WORK/dmg-root/Applications"
-hdiutil create -volname "$APP_NAME" -srcfolder "$WORK/dmg-root" -ov -format UDZO \
-    "$ROOT/$OUT/RustEx-${VERSION}-macos-arm64.dmg"
-ls -lh "$ROOT/$OUT/RustEx-${VERSION}-macos-arm64.dmg"
+DMG="$ROOT/$OUT/RustEx-${VERSION}-macos-arm64.dmg"
+TMP_DMG="$WORK/RustEx.dmg"
+# hdiutil occasionally reports "Resource busy" on CI runners while the
+# previous disk-image helper is still draining; detach and retry.
+hdiutil detach "/Volumes/$APP_NAME" >/dev/null 2>&1 || true
+for attempt in 1 2 3; do
+    if hdiutil create -volname "$APP_NAME" -srcfolder "$WORK/dmg-root" -ov \
+        -format UDZO "$TMP_DMG"; then
+        break
+    fi
+    echo "hdiutil create failed (attempt $attempt), retrying..." >&2
+    if [ "$attempt" = 3 ]; then
+        exit 1
+    fi
+    sleep 5
+done
+mv "$TMP_DMG" "$DMG"
+ls -lh "$DMG"
