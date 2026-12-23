@@ -357,7 +357,7 @@ impl ExplorerApp {
                 }
             };
             let preview = if is_image {
-                img(entry.path.clone())
+                img(std::path::PathBuf::from(&entry.path))
                     .size_full()
                     .object_fit(ObjectFit::Cover)
                     .into_any_element()
@@ -463,7 +463,7 @@ impl ExplorerApp {
                                 .bg(rgba((ink << 8) | 0x24))
                                 .when(is_image, |tile| {
                                     tile.child(
-                                        img(entry.path.clone())
+                                        img(std::path::PathBuf::from(&entry.path))
                                             .size_full()
                                             .object_fit(ObjectFit::Cover),
                                     )
