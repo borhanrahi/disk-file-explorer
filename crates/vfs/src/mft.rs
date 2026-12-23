@@ -5,8 +5,8 @@
 //! volume needs an elevated process; every failure returns `None` and the caller
 //! falls back to the recursive walk.
 
-use std::collections::{BTreeMap, BinaryHeap};
 use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -354,8 +354,7 @@ fn apply_fixups(bytes: &mut [u8], sector_size: usize) -> bool {
         return false;
     }
     let mut usa = [0u8; 16];
-    usa[..usa_count * 2]
-        .copy_from_slice(&bytes[usa_offset..usa_offset + usa_count * 2]);
+    usa[..usa_count * 2].copy_from_slice(&bytes[usa_offset..usa_offset + usa_count * 2]);
     let check = u16::from_le_bytes([usa[0], usa[1]]);
     for index in 1..usa_count {
         let end = index * sector_size;
@@ -381,15 +380,16 @@ fn data_attribute(record: &[u8]) -> Option<(u64, Vec<(u64, u64)>)> {
         if type_code == 0xffff_ffff {
             break;
         }
-        let length =
-            u32::from_le_bytes(record[offset + 4..offset + 8].try_into().ok()?) as usize;
+        let length = u32::from_le_bytes(record[offset + 4..offset + 8].try_into().ok()?) as usize;
         if length < 8 || offset + length > record.len() {
             break;
         }
         let non_resident = record[offset + 8] == 1;
         if type_code == 0x80 && non_resident {
-            let run_offset =
-                usize::from(u16::from_le_bytes([record[offset + 0x20], record[offset + 0x21]]));
+            let run_offset = usize::from(u16::from_le_bytes([
+                record[offset + 0x20],
+                record[offset + 0x21],
+            ]));
             let data_size =
                 u64::from_le_bytes(record[offset + 0x30..offset + 0x38].try_into().ok()?);
             let runs = &record[offset + run_offset..offset + length];
@@ -467,9 +467,7 @@ fn parse_extents(
                 }
                 let mut remaining = count.saturating_mul(cluster_size);
                 while remaining > 0 && read_total < data_size {
-                    let want = remaining
-                        .min(32 * 1024 * 1024)
-                        .min(data_size - read_total) as usize;
+                    let want = remaining.min(32 * 1024 * 1024).min(data_size - read_total) as usize;
                     let mut chunk = vec![0u8; want];
                     if volume.read_exact(&mut chunk).is_err() {
                         return;
@@ -585,18 +583,18 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
                 let value_length =
                     u32::from_le_bytes(bytes[offset + 0x10..offset + 0x14].try_into().ok()?)
                         as usize;
-                let value_offset =
-                    usize::from(u16::from_le_bytes([bytes[offset + 0x14], bytes[offset + 0x15]]));
+                let value_offset = usize::from(u16::from_le_bytes([
+                    bytes[offset + 0x14],
+                    bytes[offset + 0x15],
+                ]));
                 let value = &bytes[offset + value_offset..offset + length];
                 if value.len() >= 0x42 && value_length >= 0x42 {
                     let parent =
                         u64::from_le_bytes(value[0..8].try_into().ok()?) & 0x0000_ffff_ffff_ffff;
-                    let modified = filetime_seconds(u64::from_le_bytes(
-                        value[0x18..0x20].try_into().ok()?,
-                    ));
+                    let modified =
+                        filetime_seconds(u64::from_le_bytes(value[0x18..0x20].try_into().ok()?));
                     let size = u64::from_le_bytes(value[0x30..0x38].try_into().ok()?);
-                    let file_attributes =
-                        u32::from_le_bytes(value[0x38..0x3C].try_into().ok()?);
+                    let file_attributes = u32::from_le_bytes(value[0x38..0x3C].try_into().ok()?);
                     sparse |= file_attributes & 0x200 != 0;
                     compressed |= file_attributes & 0x800 != 0;
                     let name_len = usize::from(value[0x40]);
@@ -613,10 +611,7 @@ fn parse_record(bytes: &[u8], cluster_size: u64) -> Option<Record> {
                     // Only build the string when this name actually wins.
                     if better && name_len > 0 {
                         let name: String = std::char::decode_utf16((0..name_len).map(|index| {
-                            u16::from_le_bytes([
-                                value[0x42 + index * 2],
-                                value[0x43 + index * 2],
-                            ])
+                            u16::from_le_bytes([value[0x42 + index * 2], value[0x43 + index * 2]])
                         }))
                         .map(|unit| unit.unwrap_or('\u{fffd}'))
                         .collect();
@@ -721,8 +716,10 @@ fn stream_allocation(bytes: &[u8], offset: usize, length: usize, cluster_size: u
     if cluster_size == 0 || offset + 0x20 > bytes.len() {
         return 0;
     }
-    let run_offset =
-        usize::from(u16::from_le_bytes([bytes[offset + 0x20], bytes[offset + 0x21]]));
+    let run_offset = usize::from(u16::from_le_bytes([
+        bytes[offset + 0x20],
+        bytes[offset + 0x21],
+    ]));
     let end = offset + length;
     if run_offset < 0x40 || run_offset >= length || end > bytes.len() {
         return 0;
@@ -740,11 +737,7 @@ fn filetime_seconds(filetime: u64) -> u64 {
     (filetime / 10_000_000).saturating_sub(EPOCH_DIFF)
 }
 
-fn build_result(
-    records: &[Option<Record>],
-    elapsed: Duration,
-    drive: &str,
-) -> Option<ScanResult> {
+fn build_result(records: &[Option<Record>], elapsed: Duration, drive: &str) -> Option<ScanResult> {
     const ROOT_RECORD: usize = 5;
     if records.get(ROOT_RECORD)?.is_none() {
         return None;
@@ -793,6 +786,7 @@ fn build_result(
     };
     for (node, part) in parts {
         root.size = root.size.saturating_add(node.size);
+        root.allocated = root.allocated.saturating_add(node.allocated);
         root.files = root.files.saturating_add(node.files);
         if node.is_dir {
             root.dirs = root.dirs.saturating_add(1).saturating_add(node.dirs);
@@ -807,7 +801,7 @@ fn build_result(
     }
 
     let mut extensions: Vec<_> = totals.extensions.into_iter().collect();
-    extensions.sort_by(|a, b| b.1 .0.cmp(&a.1 .0));
+    extensions.sort_by(|a, b| b.1.0.cmp(&a.1.0));
     let mut largest: Vec<FileStat> = totals
         .largest
         .iter()
@@ -1013,8 +1007,20 @@ fn build_node(
         let stat = totals.extensions.entry(extension).or_insert((0, 0));
         stat.0 = stat.0.saturating_add(record.size);
         stat.1 += 1;
-        push_largest(&mut totals.largest, &record.name, path.as_str(), record.size, record.modified);
-        push_oldest(&mut totals.oldest, &record.name, path.as_str(), record.size, record.modified);
+        push_largest(
+            &mut totals.largest,
+            &record.name,
+            path.as_str(),
+            record.size,
+            record.modified,
+        );
+        push_oldest(
+            &mut totals.oldest,
+            &record.name,
+            path.as_str(),
+            record.size,
+            record.modified,
+        );
     }
     path.truncate(base);
     Some(node)
@@ -1027,12 +1033,15 @@ fn push_largest(
     size: u64,
     modified: u64,
 ) {
-    let qualifies = heap.len() < MAX_LARGEST_FILES
-        || heap
-            .peek()
-            .is_some_and(|smallest| smallest.0 .0 < size);
+    let qualifies =
+        heap.len() < MAX_LARGEST_FILES || heap.peek().is_some_and(|smallest| smallest.0.0 < size);
     if qualifies {
-        heap.push(Reverse((size, name.to_string(), path.to_string(), modified)));
+        heap.push(Reverse((
+            size,
+            name.to_string(),
+            path.to_string(),
+            modified,
+        )));
         if heap.len() > MAX_LARGEST_FILES {
             heap.pop();
         }
@@ -1049,8 +1058,8 @@ fn push_oldest(
     if modified == 0 {
         return;
     }
-    let qualifies = heap.len() < MAX_LARGEST_FILES
-        || heap.peek().is_some_and(|newest| newest.0 > modified);
+    let qualifies =
+        heap.len() < MAX_LARGEST_FILES || heap.peek().is_some_and(|newest| newest.0 > modified);
     if qualifies {
         heap.push((modified, name.to_string(), path.to_string(), size));
         if heap.len() > MAX_LARGEST_FILES {
@@ -1091,7 +1100,8 @@ mod tests {
         bytes[offset + 0x14..offset + 0x16].copy_from_slice(&0x18u16.to_le_bytes());
         let value = offset + 0x18;
         bytes[value..value + 8].copy_from_slice(&parent.to_le_bytes());
-        bytes[value + 0x18..value + 0x20].copy_from_slice(&132_800_000_000_000_000u64.to_le_bytes());
+        bytes[value + 0x18..value + 0x20]
+            .copy_from_slice(&132_800_000_000_000_000u64.to_le_bytes());
         bytes[value + 0x30..value + 0x38].copy_from_slice(&size.to_le_bytes());
         bytes[value + 0x40] = units.len() as u8;
         bytes[value + 0x41] = 1;
@@ -1198,7 +1208,7 @@ mod tests {
             parent: 6,
             name: "a.txt".to_string(),
             size: 100,
-            allocated: 0,
+            allocated: 4096,
             modified: 1_700_000_000,
             streams: 0,
             sparse: false,
@@ -1208,6 +1218,7 @@ mod tests {
         });
         let result = build_result(&records, Duration::default(), "C:").unwrap();
         assert_eq!(result.total, 100);
+        assert_eq!(result.root.allocated, 4096);
         assert_eq!(result.files, 1);
         assert_eq!(result.dirs, 2);
         assert!(result.source_mft);
