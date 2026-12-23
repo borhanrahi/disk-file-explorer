@@ -8,8 +8,8 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use rayon::prelude::*;
 
@@ -28,10 +28,7 @@ pub struct CopyJournal {
 impl CopyJournal {
     fn paths() -> Option<(PathBuf, PathBuf)> {
         let dir = crate::data_dir()?;
-        Some((
-            dir.join("copy-journal.json"),
-            dir.join("copy-journal.done"),
-        ))
+        Some((dir.join("copy-journal.json"), dir.join("copy-journal.done")))
     }
 
     fn from_paths(plan: PathBuf, done: PathBuf) -> Self {
@@ -90,8 +87,7 @@ impl CopyJournal {
         let text = std::fs::read_to_string(plan).ok()?;
         let rows: Vec<(String, String)> = serde_json::from_str(&text).ok()?;
         let done_text = std::fs::read_to_string(done).unwrap_or_default();
-        let finished: std::collections::HashSet<&str> =
-            done_text.lines().map(str::trim).collect();
+        let finished: std::collections::HashSet<&str> = done_text.lines().map(str::trim).collect();
         let pending: Vec<(PathBuf, PathBuf)> = rows
             .into_iter()
             .map(|(source, target)| (PathBuf::from(source), PathBuf::from(target)))
@@ -125,7 +121,11 @@ impl CopyJournal {
 
     /// Copy the entries again, resuming each partial file through the
     /// kernel's restartable copy, and mark them done as they finish.
-    fn resume(&self, entries: &[(PathBuf, PathBuf)], progress: &TransferProgress) -> TransferOutcome {
+    fn resume(
+        &self,
+        entries: &[(PathBuf, PathBuf)],
+        progress: &TransferProgress,
+    ) -> TransferOutcome {
         let mut outcome = TransferOutcome::default();
         for (source, target) in entries {
             if progress.cancelled.load(Ordering::Relaxed) {
@@ -233,9 +233,7 @@ fn copy_tree_planned(
 ) -> std::io::Result<TransferOutcome> {
     let mut plan = Plan::default();
     walk(from, to, &mut plan)?;
-    progress
-        .total
-        .fetch_add(plan.bytes(), Ordering::Relaxed);
+    progress.total.fetch_add(plan.bytes(), Ordering::Relaxed);
 
     let journal = if journaled {
         let entries: Vec<(PathBuf, PathBuf)> = plan
@@ -254,21 +252,24 @@ fn copy_tree_planned(
 
     let copied = AtomicU64::new(0);
     let files = AtomicU64::new(0);
-    let result = plan.files.par_iter().try_for_each(|(source, target, size)| {
-        if progress.cancelled.load(Ordering::Relaxed) {
-            return Err(std::io::Error::new(ErrorKind::Interrupted, "cancelled"));
-        }
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        copy_file(source, target, progress)?;
-        if let Some(journal) = &journal {
-            journal.mark_done(target);
-        }
-        copied.fetch_add(*size, Ordering::Relaxed);
-        files.fetch_add(1, Ordering::Relaxed);
-        Ok(())
-    });
+    let result = plan
+        .files
+        .par_iter()
+        .try_for_each(|(source, target, size)| {
+            if progress.cancelled.load(Ordering::Relaxed) {
+                return Err(std::io::Error::new(ErrorKind::Interrupted, "cancelled"));
+            }
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            copy_file(source, target, progress)?;
+            if let Some(journal) = &journal {
+                journal.mark_done(target);
+            }
+            copied.fetch_add(*size, Ordering::Relaxed);
+            files.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        });
 
     let outcome = match result {
         Ok(()) => Ok(TransferOutcome {
@@ -320,9 +321,9 @@ pub fn move_tree(
 fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::io::Result<u64> {
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Storage::FileSystem::{
-        COPYFILE2_CALLBACK_CHUNK_FINISHED, COPYFILE2_EXTENDED_PARAMETERS, COPYFILE2_MESSAGE,
-        COPYFILE2_MESSAGE_ACTION, COPYFILE2_PROGRESS_CANCEL, COPYFILE2_PROGRESS_CONTINUE,
-        COPY_FILE_RESTARTABLE, CopyFile2,
+        COPY_FILE_RESTARTABLE, COPYFILE2_CALLBACK_CHUNK_FINISHED, COPYFILE2_EXTENDED_PARAMETERS,
+        COPYFILE2_MESSAGE, COPYFILE2_MESSAGE_ACTION, COPYFILE2_PROGRESS_CANCEL,
+        COPYFILE2_PROGRESS_CONTINUE, CopyFile2,
     };
     use windows::core::PCWSTR;
 
@@ -415,12 +416,72 @@ fn copy_file(source: &Path, target: &Path, progress: &TransferProgress) -> std::
 }
 
 /// Delete a file or a whole directory tree.
+///
+/// A big folder of small files is the slow case for the kernel, so the tree
+/// is walked and removed in parallel, and read-only flags are cleared first
+/// (Windows refuses to delete read-only entries).
 pub fn remove_path(path: &Path) -> std::io::Result<()> {
-    if path.is_dir() {
-        std::fs::remove_dir_all(path)
-    } else {
-        std::fs::remove_file(path)
+    let metadata = std::fs::symlink_metadata(path)?;
+    remove_entry(path, &metadata)
+}
+
+fn remove_entry(path: &Path, metadata: &std::fs::Metadata) -> std::io::Result<()> {
+    clear_read_only(path, metadata);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            // Never follow a link or junction into the tree: remove the link
+            // itself, a directory link as a directory.
+            return match std::fs::remove_dir(path) {
+                Ok(()) => Ok(()),
+                Err(_) => std::fs::remove_file(path),
+            };
+        }
     }
+    let file_type = metadata.file_type();
+    if file_type.is_dir() {
+        return remove_tree(path);
+    }
+    if file_type.is_symlink() {
+        // A link to a directory is removed as a directory, not a file.
+        return match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(_) => std::fs::remove_dir(path),
+        };
+    }
+    std::fs::remove_file(path)
+}
+
+fn remove_tree(dir: &Path) -> std::io::Result<()> {
+    let entries: Vec<(PathBuf, std::fs::Metadata)> = std::fs::read_dir(dir)?
+        .map(|entry| {
+            let entry = entry?;
+            let metadata = entry.metadata()?;
+            Ok((entry.path(), metadata))
+        })
+        .collect::<std::io::Result<_>>()?;
+    entries
+        .par_iter()
+        .try_for_each(|(path, metadata)| remove_entry(path, metadata))?;
+    std::fs::remove_dir(dir)
+}
+
+/// Windows refuses to delete read-only entries; clear the flag first.
+fn clear_read_only(path: &Path, metadata: &std::fs::Metadata) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_READONLY: u32 = 0x1;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_READONLY != 0 {
+            let mut permissions = metadata.permissions();
+            permissions.set_readonly(false);
+            let _ = std::fs::set_permissions(path, permissions);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (path, metadata);
 }
 
 fn walk(from: &Path, to: &Path, plan: &mut Plan) -> std::io::Result<()> {
@@ -436,7 +497,8 @@ fn walk(from: &Path, to: &Path, plan: &mut Plan) -> std::io::Result<()> {
             walk(&entry.path(), &to.join(entry.file_name()), plan)?;
         }
     } else {
-        plan.files.push((from.to_path_buf(), to.to_path_buf(), metadata.len()));
+        plan.files
+            .push((from.to_path_buf(), to.to_path_buf(), metadata.len()));
     }
     Ok(())
 }
@@ -484,7 +546,10 @@ mod tests {
         assert!(!outcome.cancelled);
         assert_eq!(progress.total.load(Ordering::Relaxed), 8);
         assert_eq!(progress.done.load(Ordering::Relaxed), 8);
-        assert_eq!(std::fs::read(target.join("nested").join("b.txt")).unwrap(), b"123");
+        assert_eq!(
+            std::fs::read(target.join("nested").join("b.txt")).unwrap(),
+            b"123"
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -529,12 +594,9 @@ mod tests {
         let done = root.join("done.log");
         let first = (root.join("src-a"), root.join("dst-a"));
         let second = (root.join("src-b"), root.join("dst-b"));
-        let journal = CopyJournal::start_at(
-            plan.clone(),
-            done.clone(),
-            &[first.clone(), second.clone()],
-        )
-        .unwrap();
+        let journal =
+            CopyJournal::start_at(plan.clone(), done.clone(), &[first.clone(), second.clone()])
+                .unwrap();
         journal.mark_done(&first.1);
         assert_eq!(CopyJournal::pending_at(&plan, &done), Some(vec![second]));
         journal.finish();
@@ -569,5 +631,21 @@ mod tests {
         assert_eq!(std::fs::read(target.join("b.txt")).unwrap(), b"two");
         assert!(CopyJournal::pending_at(&plan, &done).is_none());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn removes_a_read_only_tree() {
+        let root = scratch("remove");
+        let nested = root.join("nested");
+        std::fs::create_dir_all(&nested).unwrap();
+        for index in 0..64 {
+            let file = nested.join(format!("file-{index}.txt"));
+            std::fs::write(&file, b"data").unwrap();
+            let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+            permissions.set_readonly(true);
+            std::fs::set_permissions(&file, permissions).unwrap();
+        }
+        remove_path(&root).unwrap();
+        assert!(!root.exists());
     }
 }

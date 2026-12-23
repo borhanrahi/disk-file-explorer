@@ -21,12 +21,10 @@ mod imp {
         set_option_string:
             unsafe extern "system" fn(*mut c_void, *const c_char, *const c_char) -> i32,
         initialize: unsafe extern "system" fn(*mut c_void) -> i32,
-        command:
-            unsafe extern "system" fn(*mut c_void, *mut *const c_char) -> i32,
+        command: unsafe extern "system" fn(*mut c_void, *mut *const c_char) -> i32,
         set_property_string:
             unsafe extern "system" fn(*mut c_void, *const c_char, *const c_char) -> i32,
-        get_property_string:
-            unsafe extern "system" fn(*mut c_void, *const c_char) -> *mut c_char,
+        get_property_string: unsafe extern "system" fn(*mut c_void, *const c_char) -> *mut c_char,
         free: unsafe extern "system" fn(*mut c_void),
         terminate_destroy: unsafe extern "system" fn(*mut c_void),
         error_string: unsafe extern "system" fn(i32) -> *const c_char,
@@ -104,10 +102,7 @@ mod imp {
                     "mpv_get_property_string",
                     unsafe extern "system" fn(*mut c_void, *const c_char) -> *mut c_char
                 ),
-                free: load!(
-                    "mpv_free",
-                    unsafe extern "system" fn(*mut c_void)
-                ),
+                free: load!("mpv_free", unsafe extern "system" fn(*mut c_void)),
                 terminate_destroy: load!(
                     "mpv_terminate_destroy",
                     unsafe extern "system" fn(*mut c_void)

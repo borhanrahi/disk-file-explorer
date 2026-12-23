@@ -379,7 +379,11 @@ impl ExplorerApp {
                     .child(icons::icon(
                         candidate.icon(),
                         12.,
-                        if active { theme::accent() } else { theme::muted() },
+                        if active {
+                            theme::accent()
+                        } else {
+                            theme::muted()
+                        },
                     ))
                     .child(candidate.label()),
             );
@@ -1220,7 +1224,11 @@ impl ExplorerApp {
                                     icons::SHIELD_ALERT
                                 },
                                 14.,
-                                if valid { theme::emerald() } else { theme::amber() },
+                                if valid {
+                                    theme::emerald()
+                                } else {
+                                    theme::amber()
+                                },
                             ))
                             .child(
                                 div()

@@ -19,19 +19,13 @@ impl ExplorerApp {
             .last()
             .and_then(|path| self.settings.tag_for(path))
             .map(str::to_string);
-        let mut row = div()
-            .px_2()
-            .py_1()
-            .flex()
-            .items_center()
-            .gap_1p5()
-            .child(
-                div()
-                    .w(px(58.))
-                    .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::text_soft()))
-                    .child("Colour tag"),
-            );
+        let mut row = div().px_2().py_1().flex().items_center().gap_1p5().child(
+            div()
+                .w(px(58.))
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::text_soft()))
+                .child("Colour tag"),
+        );
         for (index, colour) in ui::TAG_COLOURS.into_iter().enumerate() {
             let selected = current.as_deref() == Some(colour);
             row = row.child(

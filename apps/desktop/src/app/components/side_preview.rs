@@ -1,12 +1,12 @@
 //! The right-hand live preview pane beside the file list.
 
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::*, px, rgb, rgba,
+    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled, div,
+    prelude::*, px, rgb, rgba,
 };
 
-use crate::app::ExplorerApp;
 use super::quick_look::preview_body_for;
+use crate::app::ExplorerApp;
 use crate::icons;
 use crate::state::{format_bytes, format_date};
 use crate::{theme, ui};
@@ -26,7 +26,6 @@ impl ExplorerApp {
         }
     }
 }
-
 
 impl ExplorerApp {
     pub(crate) fn preview_pane(&mut self, cx: &mut Context<Self>) -> Div {

@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::app::{
     AppPage, ContextAction, ContextSubmenu, ExplorerApp, FileClipboard, FileClipboardMode,
-    blank_bitmap, menu_divider, open_path, same_path,
+    blank_bitmap, menu_divider, open_path, same_path, trash_or_delete,
 };
 use crate::icons;
 use crate::{theme, ui};
@@ -220,11 +220,10 @@ impl ExplorerApp {
                 ));
             }
             ContextAction::Delete => {
-                let removed = trash::delete(&target).is_ok();
-                self.notice = Some(if removed {
-                    format!("Moved {target} to the Recycle Bin")
-                } else {
-                    format!("Could not delete {target}")
+                self.notice = Some(match trash_or_delete(&target) {
+                    Ok(true) => format!("Moved {target} to the Recycle Bin"),
+                    Ok(false) => format!("Deleted {target} permanently"),
+                    Err(error) => format!("Could not delete {target}: {error}"),
                 });
                 self.scan_cache.clear();
                 let _ = self.tab_mut().load();

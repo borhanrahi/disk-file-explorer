@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use dfe_core::nameindex::{SearchKind, eval_expression, ranked_score};
 use dfe_core::DriveKind;
+use dfe_core::nameindex::{SearchKind, eval_expression, ranked_score};
 use dfe_vfs::nameindex::{IndexProgress, NameIndex, load_or_build};
 use gpui::{
     ClickEvent, Context, ParentElement, Stateful, StatefulInteractiveElement, Styled, div,
@@ -217,9 +217,7 @@ impl ExplorerApp {
     }
 
     fn note_search_open(&mut self, target: &str) {
-        self.settings
-            .search_recents
-            .retain(|item| item != target);
+        self.settings.search_recents.retain(|item| item != target);
         self.settings.search_recents.insert(0, target.to_string());
         self.settings.search_recents.truncate(50);
         *self

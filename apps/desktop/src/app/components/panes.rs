@@ -3,8 +3,7 @@
 
 use gpui::{
     ClickEvent, Context, DispatchPhase, Div, FontWeight, MouseButton, MouseDownEvent,
-    ParentElement, Stateful, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
-    rgba,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -187,7 +186,12 @@ impl ExplorerApp {
     }
 
     /// Reveal an entry from the compare report in the pane that holds it.
-    fn reveal_compared(&mut self, pane_index: usize, entry: dfe_core::EntryInfo, cx: &mut Context<Self>) {
+    fn reveal_compared(
+        &mut self,
+        pane_index: usize,
+        entry: dfe_core::EntryInfo,
+        cx: &mut Context<Self>,
+    ) {
         self.compare = None;
         self.active_pane = pane_index.min(self.panes.len().saturating_sub(1));
         self.page = AppPage::Explorer;
@@ -235,9 +239,7 @@ impl ExplorerApp {
             let (label, color) = match &row.kind {
                 crate::state::CompareKind::LeftOnly => ("Only in left", theme::rose()),
                 crate::state::CompareKind::RightOnly => ("Only in right", theme::orange()),
-                crate::state::CompareKind::Different(reason) => {
-                    (reason.as_str(), theme::accent())
-                }
+                crate::state::CompareKind::Different(reason) => (reason.as_str(), theme::accent()),
                 crate::state::CompareKind::Same => ("Same", theme::emerald()),
             };
             let left = row.left.clone();
@@ -272,13 +274,7 @@ impl ExplorerApp {
                         .flex_none()
                         .bg(rgb(color)),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child(row.name.clone()),
-                )
+                .child(div().flex_1().min_w_0().truncate().child(row.name.clone()))
                 .child(
                     div()
                         .flex_none()

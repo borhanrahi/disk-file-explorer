@@ -276,7 +276,11 @@ impl ExplorerApp {
                                     .cursor_pointer()
                                     .hover(|style| style.bg(rgba(theme::hover_strong())))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        if !this.bulk_rename.as_ref().is_some_and(|state| state.running) {
+                                        if !this
+                                            .bulk_rename
+                                            .as_ref()
+                                            .is_some_and(|state| state.running)
+                                        {
                                             this.bulk_rename = None;
                                         }
                                         cx.notify();
@@ -314,7 +318,9 @@ impl ExplorerApp {
                                     .gap_1()
                                     .text_size(px(theme::FONT_UI))
                                     .child(div().truncate().child(pattern))
-                                    .child(div().w(px(1.)).h(px(15.)).bg(rgb(theme::accent_soft()))),
+                                    .child(
+                                        div().w(px(1.)).h(px(15.)).bg(rgb(theme::accent_soft())),
+                                    ),
                             )
                             .child(
                                 div()

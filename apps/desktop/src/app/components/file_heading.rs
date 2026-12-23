@@ -6,8 +6,8 @@ use gpui::{
 };
 
 use crate::app::ExplorerApp;
-use crate::state::QuickFilter;
 use crate::icons;
+use crate::state::QuickFilter;
 use crate::state::format_bytes;
 use crate::{theme, ui};
 

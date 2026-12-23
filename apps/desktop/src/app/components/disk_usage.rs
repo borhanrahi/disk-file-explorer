@@ -140,8 +140,8 @@ impl ExplorerApp {
             // `$MFT` index also stays when the process is not elevated: a walk
             // is slower and skips protected folders, so a silent refresh would
             // make the answer worse, not newer. Rescan still forces one.
-            let keep_index = dfe_vfs::cache::is_fresh(&path)
-                || (stored_mft && !dfe_vfs::is_elevated());
+            let keep_index =
+                dfe_vfs::cache::is_fresh(&path) || (stored_mft && !dfe_vfs::is_elevated());
             if shown_cached && dfe_vfs::is_drive_root(&path) && keep_index {
                 this.update(cx, |this, cx| {
                     if this.scan_generation == generation
@@ -332,19 +332,16 @@ impl ExplorerApp {
                                     ),
                             )
                             .child(
-                                ui::pill_button("disk-rescan", "Rescan", icons::ROTATE_CW).on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                ui::pill_button("disk-rescan", "Rescan", icons::ROTATE_CW)
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.rescan(cx);
-                                    }),
-                                ),
+                                    })),
                             )
-                            .child(
-                                ui::icon_button("disk-close", icons::X, false).on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.close_disk_usage(cx);
-                                    }),
-                                ),
-                            ),
+                            .child(ui::icon_button("disk-close", icons::X, false).on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.close_disk_usage(cx);
+                                }),
+                            )),
                     )
                     .child(div().flex_1().min_h_0().flex().child(body))
                     .child(
@@ -401,7 +398,13 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
         .iter()
         .take(8)
         .enumerate()
-        .map(|(index, child)| (child.name.as_str(), child.size, palette[index % palette.len()]))
+        .map(|(index, child)| {
+            (
+                child.name.as_str(),
+                child.size,
+                palette[index % palette.len()],
+            )
+        })
         .collect();
     let covered: u64 = segments.iter().map(|(_, size, _)| *size).sum();
     if covered < scan.total {
@@ -411,7 +414,8 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
     div()
         .id("disk-usage-scroll")
         .size_full()
-        .overflow_y_scroll().scrollbar_width(px(8.))
+        .overflow_y_scroll()
+        .scrollbar_width(px(8.))
         .p_5()
         .flex()
         .flex_col()
@@ -541,9 +545,17 @@ fn disk_usage_body(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> AnyEleme
                             cx.notify();
                         }))
                         .child(icons::icon(
-                            if item.is_dir { icons::FOLDER } else { icons::FILE },
+                            if item.is_dir {
+                                icons::FOLDER
+                            } else {
+                                icons::FILE
+                            },
                             14.,
-                            if item.is_dir { theme::amber() } else { theme::slate() },
+                            if item.is_dir {
+                                theme::amber()
+                            } else {
+                                theme::slate()
+                            },
                         ))
                         .child(
                             div()

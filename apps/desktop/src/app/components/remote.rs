@@ -23,7 +23,13 @@ impl ExplorerApp {
             return;
         }
         let base = dfe_vfs::settings::remote_base(path);
-        if base.is_empty() || self.settings.remotes.iter().any(|remote| remote.url == base) {
+        if base.is_empty()
+            || self
+                .settings
+                .remotes
+                .iter()
+                .any(|remote| remote.url == base)
+        {
             return;
         }
         let label = base
@@ -76,7 +82,9 @@ impl ExplorerApp {
                 dfe_vfs::remote::set_password(target, ask.draft.trim());
             }
             dfe_vfs::RemoteQuestion::UnknownKey {
-                target, fingerprint, ..
+                target,
+                fingerprint,
+                ..
             } => {
                 if let Err(error) = dfe_vfs::sftp::trust_key(target, fingerprint) {
                     self.notice = Some(format!("Could not trust that key: {error}"));
@@ -226,9 +234,7 @@ impl ExplorerApp {
                                 .gap_1()
                                 .text_size(px(theme::FONT_UI))
                                 .child(if dots.is_empty() {
-                                    div()
-                                        .text_color(rgb(theme::faint()))
-                                        .child("Password…")
+                                    div().text_color(rgb(theme::faint())).child("Password…")
                                 } else {
                                     div().text_color(rgb(theme::text())).child(dots)
                                 })

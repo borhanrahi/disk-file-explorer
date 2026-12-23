@@ -158,12 +158,7 @@ impl ExplorerApp {
         format: dfe_vfs::ArchiveFormat,
         cx: &mut Context<Self>,
     ) {
-        let sources: Vec<PathBuf> = self
-            .pane()
-            .selection
-            .iter()
-            .map(PathBuf::from)
-            .collect();
+        let sources: Vec<PathBuf> = self.pane().selection.iter().map(PathBuf::from).collect();
         if sources.is_empty() {
             self.notice = Some("Select files or folders to archive".to_string());
             cx.notify();
@@ -211,8 +206,7 @@ impl ExplorerApp {
         select: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let Some((archive, _)) = dfe_vfs::archive::split_archive_path(&self.current_path())
-        else {
+        let Some((archive, _)) = dfe_vfs::archive::split_archive_path(&self.current_path()) else {
             self.notice = Some("Open an archive folder first".to_string());
             cx.notify();
             return;
@@ -299,11 +293,7 @@ impl ExplorerApp {
     }
 }
 
-fn unique_archive_path(
-    dir: &Path,
-    stem: &str,
-    format: dfe_vfs::ArchiveFormat,
-) -> PathBuf {
+fn unique_archive_path(dir: &Path, stem: &str, format: dfe_vfs::ArchiveFormat) -> PathBuf {
     let extension = format.extension();
     let first = dir.join(format!("{stem}.{extension}"));
     if !first.exists() {

@@ -41,34 +41,64 @@ struct Listener(Arc<Mutex<Vec<NearbyEvent>>>);
 
 impl NearbyListener for Listener {
     fn peers_changed(&self, peers: Vec<Peer>) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Peers(peers));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Peers(peers));
     }
     fn offer(&self, offer: Offer) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Offer(offer));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Offer(offer));
     }
     fn receiving(&self, offer: Offer) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Receiving(offer));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Receiving(offer));
     }
     fn progress(&self, transfer: u64, done: u64, total: u64) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Progress(transfer, done, total));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Progress(transfer, done, total));
     }
     fn finished(&self, transfer: u64, result: TransferResult) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Finished(transfer, result));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Finished(transfer, result));
     }
     fn pairing_code(&self, peer: String, code: String) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::PairingCode(peer, code));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::PairingCode(peer, code));
     }
     fn paired(&self, peer: String, ok: bool) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Paired(peer, ok));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Paired(peer, ok));
     }
     fn visibility_changed(&self, visibility: Visibility) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Visibility(visibility));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Visibility(visibility));
     }
     fn speed_measured(&self, peer: String, result: SpeedResult) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Speed(peer, result));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Speed(peer, result));
     }
     fn status(&self, status: NetStatus) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).push(NearbyEvent::Status(status));
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(NearbyEvent::Status(status));
     }
 }
 
@@ -121,7 +151,6 @@ impl NearbyState {
 }
 
 impl ExplorerApp {
-
     /// Start the service at launch when the setting is on.
     pub(crate) fn start_nearby_if_enabled(&mut self, cx: &mut Context<Self>) {
         if self.settings.nearby_enabled {
@@ -418,11 +447,7 @@ impl ExplorerApp {
     /// once the service stopped.
     pub(crate) fn nearby_poll(&mut self, cx: &mut Context<Self>) -> bool {
         let events = {
-            let mut queue = self
-                .nearby
-                .events
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
+            let mut queue = self.nearby.events.lock().unwrap_or_else(|e| e.into_inner());
             std::mem::take(&mut *queue)
         };
         let had_events = !events.is_empty();
@@ -461,7 +486,12 @@ impl ExplorerApp {
                 }
             }
             NearbyEvent::Offer(offer) => {
-                if !self.nearby.pending_offers.iter().any(|(o, _)| o.id == offer.id) {
+                if !self
+                    .nearby
+                    .pending_offers
+                    .iter()
+                    .any(|(o, _)| o.id == offer.id)
+                {
                     self.nearby
                         .pending_offers
                         .push((offer, Instant::now() + OFFER_LIFE));
@@ -684,53 +714,49 @@ impl ExplorerApp {
             })
             .collect();
         let weak = cx.weak_entity();
-        let list = uniform_list(
-            "language-rows",
-            rows.len(),
-            move |range, _window, _cx| {
-                range
-                    .map(|index| {
-                        let (id, native, label, selected) = rows[index];
-                        let weak = weak.clone();
-                        div()
-                            .id(format!("language-row-{id}"))
-                            .h(px(34.))
-                            .px_2()
-                            .flex_none()
-                            .rounded(px(theme::RADIUS_SM))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .cursor_pointer()
-                            .when(selected, |row| row.bg(rgba(theme::accent_wash())))
-                            .when(index == active, |row| row.bg(rgba(theme::hover())))
-                            .hover(|style| style.bg(rgba(theme::hover_strong())))
-                            .on_click(move |_: &ClickEvent, _window, cx| {
-                                weak.update(cx, |this, cx| this.choose_language(id, cx))
-                                    .ok();
-                            })
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(theme::FONT_UI))
-                                    .text_color(rgb(theme::text_soft()))
-                                    .child(native),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(theme::FONT_META))
-                                    .text_color(rgb(theme::faint()))
-                                    .child(label),
-                            )
-                            .when(selected, |row| {
-                                row.child(icons::icon(icons::CHECK, 12., theme::accent()))
-                            })
-                    })
-                    .collect::<Vec<_>>()
-            },
-        )
+        let list = uniform_list("language-rows", rows.len(), move |range, _window, _cx| {
+            range
+                .map(|index| {
+                    let (id, native, label, selected) = rows[index];
+                    let weak = weak.clone();
+                    div()
+                        .id(format!("language-row-{id}"))
+                        .h(px(34.))
+                        .px_2()
+                        .flex_none()
+                        .rounded(px(theme::RADIUS_SM))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .cursor_pointer()
+                        .when(selected, |row| row.bg(rgba(theme::accent_wash())))
+                        .when(index == active, |row| row.bg(rgba(theme::hover())))
+                        .hover(|style| style.bg(rgba(theme::hover_strong())))
+                        .on_click(move |_: &ClickEvent, _window, cx| {
+                            weak.update(cx, |this, cx| this.choose_language(id, cx))
+                                .ok();
+                        })
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(theme::FONT_UI))
+                                .text_color(rgb(theme::text_soft()))
+                                .child(native),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_META))
+                                .text_color(rgb(theme::faint()))
+                                .child(label),
+                        )
+                        .when(selected, |row| {
+                            row.child(icons::icon(icons::CHECK, 12., theme::accent()))
+                        })
+                })
+                .collect::<Vec<_>>()
+        })
         .h(px(300.))
         .w_full();
         div()
@@ -932,11 +958,7 @@ impl ExplorerApp {
                     }))
                     .hover(|style| style.bg(rgba(theme::hover())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.set_theme(
-                            if dark { "dark" } else { "light" },
-                            name,
-                            cx,
-                        );
+                        this.set_theme(if dark { "dark" } else { "light" }, name, cx);
                     }))
                     .child(div().size(px(10.)).rounded_full().bg(rgb(swatch)))
                     .child(name)
@@ -980,11 +1002,15 @@ impl ExplorerApp {
             icons::TYPE,
             crate::i18n::t("settings-language"),
             "Interface language. Text without a translation stays in English.",
-            ui::pill_button("language-picker", crate::i18n::native(), icons::CHEVRON_DOWN)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.language_picker = Some(crate::app::LanguagePicker::default());
-                    cx.notify();
-                })),
+            ui::pill_button(
+                "language-picker",
+                crate::i18n::native(),
+                icons::CHEVRON_DOWN,
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.language_picker = Some(crate::app::LanguagePicker::default());
+                cx.notify();
+            })),
         ));
 
         let units = if self.settings.size_units.is_empty() {
@@ -1084,14 +1110,15 @@ impl ExplorerApp {
             ("Windows Update", "ms-settings:windowsupdate", true),
         ] {
             tools_row = tools_row.child(
-                ui::pill_button(format!("win-tool-{label}"), label, icons::APP_WINDOW)
-                    .on_click(cx.listener(move |_, _: &ClickEvent, _, _| {
+                ui::pill_button(format!("win-tool-{label}"), label, icons::APP_WINDOW).on_click(
+                    cx.listener(move |_, _: &ClickEvent, _, _| {
                         if through_shell {
                             crate::app::open_path(program);
                         } else {
                             let _ = std::process::Command::new(program).spawn();
                         }
-                    })),
+                    }),
+                ),
             );
         }
         page = page.child(nearby_card_stacked(
@@ -1191,11 +1218,7 @@ impl ExplorerApp {
         } else {
             for (index, peer) in trusted.into_iter().enumerate() {
                 let online = peers.iter().any(|p| p.id == peer.id);
-                let speed = speed_text(
-                    &peer,
-                    measuring.contains(&peer.id),
-                    speeds.get(&peer.id),
-                );
+                let speed = speed_text(&peer, measuring.contains(&peer.id), speeds.get(&peer.id));
                 let mut desc = "Paired".to_string();
                 if let Some(speed) = speed {
                     desc = format!("{desc} · {speed}");
@@ -1240,16 +1263,19 @@ impl ExplorerApp {
                                     "Test speed",
                                     icons::ROTATE_CW,
                                 )
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.measure_nearby_peer(speed_id.clone(), cx);
-                                })),
+                                .on_click(cx.listener(
+                                    move |this, _: &ClickEvent, _, cx| {
+                                        this.measure_nearby_peer(speed_id.clone(), cx);
+                                    },
+                                )),
                             )
                         })
                         .child(
-                            ui::pill_button(("nearby-forget", index), "Forget", icons::X)
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            ui::pill_button(("nearby-forget", index), "Forget", icons::X).on_click(
+                                cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     this.forget_nearby_peer(forget_id.clone(), cx);
-                                })),
+                                }),
+                            ),
                         ),
                 );
             }
@@ -1271,11 +1297,7 @@ impl ExplorerApp {
                     "linux" => "Linux",
                     other => other,
                 };
-                let speed = speed_text(
-                    &peer,
-                    measuring.contains(&peer.id),
-                    speeds.get(&peer.id),
-                );
+                let speed = speed_text(&peer, measuring.contains(&peer.id), speeds.get(&peer.id));
                 let mut desc = if peer.trusted {
                     format!("{os} · Paired")
                 } else {
@@ -1302,7 +1324,11 @@ impl ExplorerApp {
                                 icons::MONITOR
                             },
                             16.,
-                            if trusted { theme::emerald() } else { theme::slate() },
+                            if trusted {
+                                theme::emerald()
+                            } else {
+                                theme::slate()
+                            },
                         ))
                         .child(
                             div()
@@ -1336,9 +1362,11 @@ impl ExplorerApp {
                                 },
                                 icons::ROTATE_CW,
                             )
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.measure_nearby_peer(speed_id.clone(), cx);
-                            })),
+                            .on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
+                                    this.measure_nearby_peer(speed_id.clone(), cx);
+                                },
+                            )),
                         )
                         .when(!trusted, |row| {
                             row.child(
@@ -1362,7 +1390,10 @@ fn nearby_failure(error: Option<&str>) -> String {
         "The device takes files from paired devices only. Pair with it first.".to_string()
     } else if text.contains("declined") {
         "The other device declined.".to_string()
-    } else if text.contains("did not answer") || text.contains("no answer") || text.contains("timed out") {
+    } else if text.contains("did not answer")
+        || text.contains("no answer")
+        || text.contains("timed out")
+    {
         "The device did not answer.".to_string()
     } else if text.contains("busy with another speed test") {
         "The device is busy with a speed test. Try again in a few seconds.".to_string()
@@ -1694,9 +1725,17 @@ impl ExplorerApp {
                         this.send_nearby_to(target.clone(), cx);
                     }))
                     .child(icons::icon(
-                        if peer.trusted { icons::CHECK } else { icons::MONITOR },
+                        if peer.trusted {
+                            icons::CHECK
+                        } else {
+                            icons::MONITOR
+                        },
                         16.,
-                        if peer.trusted { theme::emerald() } else { theme::slate() },
+                        if peer.trusted {
+                            theme::emerald()
+                        } else {
+                            theme::slate()
+                        },
                     ))
                     .child(
                         div()
@@ -1765,18 +1804,25 @@ impl ExplorerApp {
                             .justify_between()
                             .items_center()
                             .child(
-                                ui::pill_button("nearby-send-settings", "Nearby settings", icons::APP_WINDOW)
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                ui::pill_button(
+                                    "nearby-send-settings",
+                                    "Nearby settings",
+                                    icons::APP_WINDOW,
+                                )
+                                .on_click(cx.listener(
+                                    |this, _: &ClickEvent, _, cx| {
                                         this.nearby.send_paths = None;
                                         this.open_settings(cx);
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
-                                ui::pill_button("nearby-send-cancel", "Cancel", icons::X)
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                ui::pill_button("nearby-send-cancel", "Cancel", icons::X).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.nearby.send_paths = None;
                                         cx.notify();
-                                    })),
+                                    }),
+                                ),
                             ),
                     ),
             )
@@ -1997,4 +2043,3 @@ pub(crate) fn nearby_card_stacked(
         )
         .child(action)
 }
-

@@ -46,41 +46,41 @@ impl ExplorerApp {
             .when(compact, |dock| dock.justify_center())
             .when(!compact, |dock| {
                 dock.child(
-                div()
-                    .rounded_full()
-                    .bg(rgb(theme::popover()))
-                    .shadow_sm()
-                    .px_4()
-                    .py_2()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().size(px(8.)).rounded_full().bg(rgb(theme::accent())))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_UI))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(theme::text()))
-                            .child("GPUI-CE"),
-                    )
-                    .child(
-                        div()
-                            .font_family(theme::MONO_FONT)
-                            .font_features(ui::tnum())
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::muted()))
-                            .child(format!(
-                                "{folders} folders · {files} files · {}",
-                                format_bytes(size)
-                            )),
-                    )
-                    .child(
-                        div()
-                            .font_family(theme::MONO_FONT)
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::faint()))
-                            .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
-                    ),
+                    div()
+                        .rounded_full()
+                        .bg(rgb(theme::popover()))
+                        .shadow_sm()
+                        .px_4()
+                        .py_2()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(div().size(px(8.)).rounded_full().bg(rgb(theme::accent())))
+                        .child(
+                            div()
+                                .text_size(px(theme::FONT_UI))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(theme::text()))
+                                .child("GPUI-CE"),
+                        )
+                        .child(
+                            div()
+                                .font_family(theme::MONO_FONT)
+                                .font_features(ui::tnum())
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::muted()))
+                                .child(format!(
+                                    "{folders} folders · {files} files · {}",
+                                    format_bytes(size)
+                                )),
+                        )
+                        .child(
+                            div()
+                                .font_family(theme::MONO_FONT)
+                                .text_size(px(theme::FONT_TINY))
+                                .text_color(rgb(theme::faint()))
+                                .child(format!("v{}", env!("CARGO_PKG_VERSION"))),
+                        ),
                 )
             })
             .child(
@@ -101,9 +101,11 @@ impl ExplorerApp {
                             self.page == AppPage::Explorer,
                             "Explorer",
                         )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.set_page(AppPage::Explorer, cx);
-                        })),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.set_page(AppPage::Explorer, cx);
+                            },
+                        )),
                     )
                     .child(
                         dock_button(
@@ -114,9 +116,11 @@ impl ExplorerApp {
                             false,
                             "Disk Analyzer",
                         )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_disk_analyzer(cx);
-                        })),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_disk_analyzer(cx);
+                            },
+                        )),
                     )
                     .child(
                         dock_button(
@@ -127,9 +131,11 @@ impl ExplorerApp {
                             self.page == AppPage::Storage,
                             "Storage",
                         )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_storage(cx);
-                        })),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_storage(cx);
+                            },
+                        )),
                     )
                     .child(
                         dock_button(
@@ -140,9 +146,11 @@ impl ExplorerApp {
                             self.page == AppPage::JunkCleaner,
                             "Junk Cleaner",
                         )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_junk_cleaner(cx);
-                        })),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_junk_cleaner(cx);
+                            },
+                        )),
                     )
                     .child(
                         dock_button(
@@ -153,9 +161,11 @@ impl ExplorerApp {
                             false,
                             "Media Engine",
                         )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_quick_look(cx);
-                        })),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_quick_look(cx);
+                            },
+                        )),
                     )
                     .child(
                         dock_button(
@@ -166,9 +176,11 @@ impl ExplorerApp {
                             self.page == AppPage::Uninstaller,
                             "Uninstaller",
                         )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_uninstaller(cx);
-                        })),
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.open_uninstaller(cx);
+                            },
+                        )),
                     ),
             )
             .child(right)
@@ -347,9 +359,7 @@ fn dock_button(
                 .border_2()
                 .border_color(rgba(theme::accent_alpha(0x66)))
         })
-        .when(!active, |button| {
-            button.hover(|style| style.opacity(0.9))
-        })
+        .when(!active, |button| button.hover(|style| style.opacity(0.9)))
         .active(|style| style.opacity(0.8))
         .tooltip(ui::tooltip(tip))
         .child(icons::icon(icon, 18., foreground))

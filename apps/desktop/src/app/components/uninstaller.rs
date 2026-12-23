@@ -5,14 +5,12 @@ use std::time::Duration;
 use dfe_core::{InstallScope, InstalledApp, Leftover, LeftoverKind, LeftoverTier, ScanMode};
 use dfe_vfs::scan_leftovers;
 use gpui::{
-    Animation, AnimationExt, AnyElement,
-    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, img, millis, prelude::*, px, relative, rgb, rgba,
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FontWeight, ParentElement,
+    Stateful, StatefulInteractiveElement, Styled, div, img, millis, prelude::*, px, relative, rgb,
+    rgba,
 };
 
-use crate::app::{
-    AppChip, AppPage, AppsTab, ExplorerApp, UninstallStep, UninstallWizard,
-};
+use crate::app::{AppChip, AppPage, AppsTab, ExplorerApp, UninstallStep, UninstallWizard};
 use crate::icons;
 use crate::state::format_bytes;
 use crate::{theme, ui};
@@ -50,7 +48,8 @@ impl ExplorerApp {
                     .id("leftover-modal-panel")
                     .w(px(760.))
                     .max_h(relative(0.86))
-                    .overflow_y_scroll().scrollbar_width(px(8.))
+                    .overflow_y_scroll()
+                    .scrollbar_width(px(8.))
                     .rounded(px(theme::RADIUS_XL))
                     .shadow_lg()
                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()))
@@ -99,7 +98,9 @@ impl ExplorerApp {
         self.leftover_scanning = true;
         self.confirm_registry = false;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
+            let report = cx
+                .background_spawn(async move { scan_leftovers(&app) })
+                .await;
             this.update(cx, |this, cx| {
                 this.leftover_selected =
                     report.items.iter().map(|item| item.path.clone()).collect();
@@ -200,10 +201,8 @@ impl ExplorerApp {
                 this.app_task = None;
                 this.refresh_apps(cx);
                 if !ran {
-                    this.notice = Some(format!(
-                        "{}'s uninstaller did not finish cleanly",
-                        app.name
-                    ));
+                    this.notice =
+                        Some(format!("{}'s uninstaller did not finish cleanly", app.name));
                 }
                 if gone || !app_still_installed(this, &app) {
                     this.wizard_after_uninstall(cx);
@@ -246,7 +245,9 @@ impl ExplorerApp {
         self.leftover_selected.clear();
         self.leftover_scanning = true;
         self.leftover_task = Some(cx.spawn(async move |this, cx| {
-            let report = cx.background_spawn(async move { scan_leftovers(&app) }).await;
+            let report = cx
+                .background_spawn(async move { scan_leftovers(&app) })
+                .await;
             this.update(cx, |this, cx| {
                 let minimum = mode.minimum_confidence();
                 let mut items: Vec<Leftover> = report
@@ -442,8 +443,7 @@ impl ExplorerApp {
                 if let Some(app) = self.wizard.as_ref().map(|wizard| wizard.app.clone()) {
                     self.refresh_apps(cx);
                     if app_still_installed(self, &app) {
-                        self.notice =
-                            Some(format!("{} is still installed", app.name));
+                        self.notice = Some(format!("{} is still installed", app.name));
                         cx.notify();
                     } else {
                         self.wizard_after_uninstall(cx);
@@ -508,13 +508,15 @@ impl ExplorerApp {
                 .hover(|style| style.bg(rgba(theme::hover_strong())))
         };
         if enabled {
-            button = button
-                .cursor_pointer()
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            button = button.cursor_pointer().on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
                     this.wizard_action(action, cx);
-                }));
+                },
+            ));
         }
-        button.child(icons::icon(icon, 13., foreground)).child(label)
+        button
+            .child(icons::icon(icon, 13., foreground))
+            .child(label)
     }
 
     pub(crate) fn force_remove_app(&mut self, id: String, cx: &mut Context<Self>) {
@@ -549,8 +551,7 @@ impl ExplorerApp {
 
                     let mut items = Vec::new();
                     if let Some(location) = app.install_location.clone() {
-                        if removable_location(&location)
-                            && std::path::Path::new(&location).exists()
+                        if removable_location(&location) && std::path::Path::new(&location).exists()
                         {
                             items.push(QuarantineItem {
                                 path: location,
@@ -559,9 +560,11 @@ impl ExplorerApp {
                         }
                     }
                     let report = scan_leftovers(&app);
-                    for item in report.items.iter().filter(|item| {
-                        item.kind == LeftoverKind::Registry && item.confidence >= 70
-                    }) {
+                    for item in report
+                        .items
+                        .iter()
+                        .filter(|item| item.kind == LeftoverKind::Registry && item.confidence >= 70)
+                    {
                         items.push(QuarantineItem {
                             path: item.path.clone(),
                             kind: QuarantineKind::Registry,
@@ -742,7 +745,12 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .gap_2()
-            .child(self.app_icon_tile(&app, 28., theme::folder_periwinkle(), theme::on_folder_periwinkle()))
+            .child(self.app_icon_tile(
+                &app,
+                28.,
+                theme::folder_periwinkle(),
+                theme::on_folder_periwinkle(),
+            ))
             .child(
                 div()
                     .flex_1()
@@ -901,39 +909,40 @@ impl ExplorerApp {
                         ),
                 );
             }
-            let modes = div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .children(ScanMode::ALL.iter().enumerate().map(|(index, option)| {
-                    let option = *option;
-                    let selected = option == mode;
-                    div()
-                        .id(("wizard-mode", index))
-                        .h(px(26.))
-                        .px_3()
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .cursor_pointer()
-                        .text_size(px(theme::FONT_UI))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(if selected {
-                            theme::accent()
-                        } else {
-                            theme::muted()
-                        }))
-                        .bg(rgba(if selected {
-                            theme::accent_wash()
-                        } else {
-                            0x00000000
-                        }))
-                        .hover(|style| style.bg(rgba(theme::hover())))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.set_wizard_mode(option, cx);
-                        }))
-                        .child(option.label())
-                }));
+            let modes =
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .children(ScanMode::ALL.iter().enumerate().map(|(index, option)| {
+                        let option = *option;
+                        let selected = option == mode;
+                        div()
+                            .id(("wizard-mode", index))
+                            .h(px(26.))
+                            .px_3()
+                            .rounded_full()
+                            .flex()
+                            .items_center()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if selected {
+                                theme::accent()
+                            } else {
+                                theme::muted()
+                            }))
+                            .bg(rgba(if selected {
+                                theme::accent_wash()
+                            } else {
+                                0x00000000
+                            }))
+                            .hover(|style| style.bg(rgba(theme::hover())))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.set_wizard_mode(option, cx);
+                            }))
+                            .child(option.label())
+                    }));
             column = column
                 .child(
                     div()
@@ -1192,35 +1201,35 @@ impl ExplorerApp {
                         .flex()
                         .flex_col()
                         .gap_0p5()
-                        .children(
-                            LeftoverTier::all().into_iter().flat_map(|tier| {
-                                let mut rows: Vec<AnyElement> = Vec::new();
-                                let items: Vec<&Leftover> = report
-                                    .items
-                                    .iter()
-                                    .filter(|item| item.tier() == tier)
-                                    .collect();
-                                if !items.is_empty() {
+                        .children(LeftoverTier::all().into_iter().flat_map(|tier| {
+                            let mut rows: Vec<AnyElement> = Vec::new();
+                            let items: Vec<&Leftover> = report
+                                .items
+                                .iter()
+                                .filter(|item| item.tier() == tier)
+                                .collect();
+                            if !items.is_empty() {
+                                rows.push(
+                                    div()
+                                        .pt_1()
+                                        .text_size(px(theme::FONT_TINY))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(tier_colour(tier)))
+                                        .child(format!(
+                                            "{} · {}",
+                                            tier.label().to_uppercase(),
+                                            items.len()
+                                        ))
+                                        .into_any_element(),
+                                );
+                                for item in items {
                                     rows.push(
-                                        div()
-                                            .pt_1()
-                                            .text_size(px(theme::FONT_TINY))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(tier_colour(tier)))
-                                            .child(format!(
-                                                "{} · {}",
-                                                tier.label().to_uppercase(),
-                                                items.len()
-                                            ))
-                                            .into_any_element(),
+                                        self.wizard_leftover_row(item, cx).into_any_element(),
                                     );
-                                    for item in items {
-                                        rows.push(self.wizard_leftover_row(item, cx).into_any_element());
-                                    }
                                 }
-                                rows
-                            }),
-                        ),
+                            }
+                            rows
+                        })),
                 );
                 column = column.child(
                     div()
@@ -1230,7 +1239,11 @@ impl ExplorerApp {
                 );
             }
         }
-        let select_label = if all_selected { "Select none" } else { "Select all" };
+        let select_label = if all_selected {
+            "Select none"
+        } else {
+            "Select all"
+        };
         let select = self.wizard_button(
             "wizard-select-all",
             select_label.to_string(),
@@ -1482,13 +1495,7 @@ impl ExplorerApp {
     }
 
     /// A program's real icon when it has one, otherwise its lettered tile.
-    pub(crate) fn app_icon_tile(
-        &self,
-        app: &InstalledApp,
-        size: f32,
-        tone: u32,
-        ink: u32,
-    ) -> Div {
+    pub(crate) fn app_icon_tile(&self, app: &InstalledApp, size: f32, tone: u32, ink: u32) -> Div {
         match self.app_icons.get(&app.id) {
             // Real icons keep their own transparent background; no tile
             // colour behind them.
@@ -1817,7 +1824,8 @@ impl ExplorerApp {
             .id("startup-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .flex()
             .flex_col()
             .gap_2()
@@ -1841,7 +1849,10 @@ impl ExplorerApp {
             let (tone, ink) = app_tone(index);
             let enabled = entry.enabled;
             let manageable = entry.manageable;
-            let note = entry.note.clone().unwrap_or_else(|| "Managed elsewhere".to_string());
+            let note = entry
+                .note
+                .clone()
+                .unwrap_or_else(|| "Managed elsewhere".to_string());
             let removable = entry.clone();
             let toggle = entry.clone();
 
@@ -1865,7 +1876,11 @@ impl ExplorerApp {
                             .cursor_pointer()
                             .text_size(px(theme::FONT_UI))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(if enabled { theme::emerald() } else { theme::muted() }))
+                            .text_color(rgb(if enabled {
+                                theme::emerald()
+                            } else {
+                                theme::muted()
+                            }))
                             .bg(rgba(theme::border_soft()))
                             .hover(|style| style.opacity(0.9))
                             .active(|style| style.opacity(0.8))
@@ -1897,7 +1912,11 @@ impl ExplorerApp {
                             .child(icons::icon(
                                 if enabled { icons::CHECK } else { icons::X },
                                 13.,
-                                if enabled { theme::emerald() } else { theme::muted() },
+                                if enabled {
+                                    theme::emerald()
+                                } else {
+                                    theme::muted()
+                                },
                             ))
                             .child(if enabled { "On" } else { "Off" }),
                     )
@@ -1925,8 +1944,9 @@ impl ExplorerApp {
                                         this.notice = Some("Startup entry removed".to_string());
                                     }
                                     Err(error) => {
-                                        this.notice =
-                                            Some(format!("Could not remove startup entry: {error}"));
+                                        this.notice = Some(format!(
+                                            "Could not remove startup entry: {error}"
+                                        ));
                                     }
                                 }
                                 cx.notify();
@@ -2720,7 +2740,8 @@ impl ExplorerApp {
             .id("apps-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .flex()
             .flex_col()
             .gap_2()
@@ -2913,10 +2934,11 @@ impl ExplorerApp {
                     .child(
                         ui::pill_button(("quarantine-restore", index), "Restore", icons::ROTATE_CW)
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.notice = Some(match dfe_vfs::quarantine::restore_batch(&restore_id) {
-                                    Ok(count) => format!("Restored {count} item(s)"),
-                                    Err(error) => format!("Restore failed: {error}"),
-                                });
+                                this.notice =
+                                    Some(match dfe_vfs::quarantine::restore_batch(&restore_id) {
+                                        Ok(count) => format!("Restored {count} item(s)"),
+                                        Err(error) => format!("Restore failed: {error}"),
+                                    });
                                 this.quarantine_batches = dfe_vfs::quarantine::list_batches();
                                 cx.notify();
                             })),
@@ -2924,10 +2946,11 @@ impl ExplorerApp {
                     .child(
                         ui::pill_button(("quarantine-delete", index), "Delete", icons::TRASH_2)
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.notice = Some(match dfe_vfs::quarantine::delete_batch(&delete_id) {
-                                    Ok(()) => "Quarantine batch deleted".to_string(),
-                                    Err(error) => format!("Could not delete batch: {error}"),
-                                });
+                                this.notice =
+                                    Some(match dfe_vfs::quarantine::delete_batch(&delete_id) {
+                                        Ok(()) => "Quarantine batch deleted".to_string(),
+                                        Err(error) => format!("Could not delete batch: {error}"),
+                                    });
                                 this.quarantine_batches = dfe_vfs::quarantine::list_batches();
                                 cx.notify();
                             })),
@@ -2936,7 +2959,6 @@ impl ExplorerApp {
         }
         card
     }
-
 }
 
 fn tone_badge(label: &str, background: u32, foreground: u32) -> Div {

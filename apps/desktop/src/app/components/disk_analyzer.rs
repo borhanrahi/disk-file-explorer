@@ -6,9 +6,9 @@ use std::collections::HashSet;
 use dfe_vfs::snapshot::{self, FolderDelta};
 use dfe_vfs::{ScanNode, ScanResult};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent,
-    ParentElement, PathBuilder, Stateful, StatefulInteractiveElement, Styled, canvas, div,
-    point, prelude::*, px, relative, rgb, rgba,
+    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, ParentElement,
+    PathBuilder, Stateful, StatefulInteractiveElement, Styled, canvas, div, point, prelude::*, px,
+    relative, rgb, rgba,
 };
 
 use crate::app::{AnalyzerView, AppPage, ContextMenuState, ExplorerApp, TreeSort, same_path};
@@ -72,9 +72,11 @@ impl ExplorerApp {
     /// The sidebar's Disk Analyzer entry: come back to where the analyzer
     /// was, not to whatever folder the explorer last revealed.
     pub(crate) fn open_disk_analyzer_from_sidebar(&mut self, cx: &mut Context<Self>) {
-        if let Some(path) =
-            analyzer_entry_path(self.page, self.analyzer_path.as_deref(), &self.current_path())
-        {
+        if let Some(path) = analyzer_entry_path(
+            self.page,
+            self.analyzer_path.as_deref(),
+            &self.current_path(),
+        ) {
             self.navigate(path, cx);
         }
         self.open_disk_analyzer(cx);
@@ -148,9 +150,8 @@ impl ExplorerApp {
                         .child("Nothing scanned yet"),
                 )
                 .child(
-                    ui::pill_button("analyzer-empty-scan", "Scan", icons::ROTATE_CW).on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
-                    ),
+                    ui::pill_button("analyzer-empty-scan", "Scan", icons::ROTATE_CW)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx))),
                 )
                 .into_any_element()
         };
@@ -158,7 +159,8 @@ impl ExplorerApp {
         div()
             .id("disk-analyzer")
             .size_full()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .p_5()
             .flex()
             .flex_col()
@@ -206,9 +208,10 @@ impl ExplorerApp {
                                 self.analyzer_ext_filter.as_deref(),
                                 cx,
                             ))
-                            .when_some(changes.map(|(age, _, deltas)| (age, deltas)), |column, (age, deltas)| {
-                                column.child(changes_card(&age, &deltas))
-                            }),
+                            .when_some(
+                                changes.map(|(age, _, deltas)| (age, deltas)),
+                                |column, (age, deltas)| column.child(changes_card(&age, &deltas)),
+                            ),
                     ),
             )
             .child(match self.analyzer_view {
@@ -797,14 +800,14 @@ impl ExplorerApp {
                             })),
                     )
                     .child(
-                        ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.save_snapshot(cx)),
-                        ),
+                        ui::pill_button("analyzer-snapshot", "Save snapshot", icons::CHECK)
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.save_snapshot(cx)),
+                            ),
                     )
                     .child(
-                        ui::pill_button("analyzer-rescan", "Rescan", icons::ROTATE_CW).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.rescan(cx)),
-                        ),
+                        ui::pill_button("analyzer-rescan", "Rescan", icons::ROTATE_CW)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.rescan(cx))),
                     ),
             )
     }
@@ -813,44 +816,45 @@ impl ExplorerApp {
     /// space, so the drive you are looking at is the first thing you see.
     pub(crate) fn drive_selector(&mut self, cx: &mut Context<Self>) -> Div {
         let current = self.current_path();
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_1()
-            .children(self.drives.clone().into_iter().enumerate().map(|(index, drive)| {
-                let mount = drive.mount_point.clone();
-                let active = same_path(&current, &mount);
-                let letter = drive.name.clone();
-                let free = format_bytes(drive.free_bytes);
-                div()
-                    .id(("analyzer-drive", index))
-                    .h(px(30.))
-                    .px_3()
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .gap_1p5()
-                    .cursor_pointer()
-                    .font_family(theme::MONO_FONT)
-                    .text_size(px(theme::FONT_TINY))
-                    .text_color(if active {
-                        rgb(theme::on_accent())
-                    } else {
-                        rgb(theme::muted())
-                    })
-                    .when(active, |pill| pill.bg(rgb(theme::accent())))
-                    .when(!active, |pill| {
-                        pill.bg(rgb(theme::panel()))
-                            .hover(|style| style.bg(rgba(theme::hover_strong())))
-                    })
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.navigate_keep_page(mount.clone(), cx);
-                        this.maybe_offer_elevation(cx);
-                    }))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(letter))
-                    .child(div().opacity(0.75).child(format!("{free} free")))
-            }))
+        div().flex().flex_wrap().items_center().gap_1().children(
+            self.drives
+                .clone()
+                .into_iter()
+                .enumerate()
+                .map(|(index, drive)| {
+                    let mount = drive.mount_point.clone();
+                    let active = same_path(&current, &mount);
+                    let letter = drive.name.clone();
+                    let free = format_bytes(drive.free_bytes);
+                    div()
+                        .id(("analyzer-drive", index))
+                        .h(px(30.))
+                        .px_3()
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .cursor_pointer()
+                        .font_family(theme::MONO_FONT)
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(if active {
+                            rgb(theme::on_accent())
+                        } else {
+                            rgb(theme::muted())
+                        })
+                        .when(active, |pill| pill.bg(rgb(theme::accent())))
+                        .when(!active, |pill| {
+                            pill.bg(rgb(theme::panel()))
+                                .hover(|style| style.bg(rgba(theme::hover_strong())))
+                        })
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.navigate_keep_page(mount.clone(), cx);
+                            this.maybe_offer_elevation(cx);
+                        }))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(letter))
+                        .child(div().opacity(0.75).child(format!("{free} free")))
+                }),
+        )
     }
 
     /// The four-card summary strip under the header.
@@ -914,7 +918,11 @@ impl ExplorerApp {
             .flex_wrap()
             .gap_3()
             .child(kpi_card(
-                if scan.cached { "Index read" } else { "Scan time" },
+                if scan.cached {
+                    "Index read"
+                } else {
+                    "Scan time"
+                },
                 seconds_label(scan.elapsed),
                 format!(
                     "{} files indexed{}",
@@ -1040,14 +1048,78 @@ impl ExplorerApp {
             .border_color(rgba(theme::border_soft()))
             .child(div().w(px(TREE_TOGGLE)).flex_none())
             .child(div().w(px(14.)).flex_none())
-            .child(self.tree_column_header("tree-head-folder", "FOLDER", None, Some(TreeSort::Name), sort, desc, cx))
-            .child(self.tree_column_header("tree-head-percent", "%", Some(COL_PERCENT), None, sort, desc, cx))
-            .child(self.tree_column_header("tree-head-size", "SIZE", Some(COL_SIZE), Some(TreeSort::Size), sort, desc, cx))
-            .child(self.tree_column_header("tree-head-allocated", "ALLOCATED", Some(COL_ALLOCATED), Some(TreeSort::Allocated), sort, desc, cx))
-            .child(self.tree_column_header("tree-head-items", "ITEMS", Some(COL_ITEMS), Some(TreeSort::Items), sort, desc, cx))
-            .child(self.tree_column_header("tree-head-files", "FILES", Some(COL_FILES), Some(TreeSort::Files), sort, desc, cx))
-            .child(self.tree_column_header("tree-head-folders", "FOLDERS", Some(COL_FOLDERS), Some(TreeSort::Folders), sort, desc, cx))
-            .child(self.tree_column_header("tree-head-modified", "MODIFIED", Some(COL_MODIFIED), Some(TreeSort::Modified), sort, desc, cx));
+            .child(self.tree_column_header(
+                "tree-head-folder",
+                "FOLDER",
+                None,
+                Some(TreeSort::Name),
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-percent",
+                "%",
+                Some(COL_PERCENT),
+                None,
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-size",
+                "SIZE",
+                Some(COL_SIZE),
+                Some(TreeSort::Size),
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-allocated",
+                "ALLOCATED",
+                Some(COL_ALLOCATED),
+                Some(TreeSort::Allocated),
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-items",
+                "ITEMS",
+                Some(COL_ITEMS),
+                Some(TreeSort::Items),
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-files",
+                "FILES",
+                Some(COL_FILES),
+                Some(TreeSort::Files),
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-folders",
+                "FOLDERS",
+                Some(COL_FOLDERS),
+                Some(TreeSort::Folders),
+                sort,
+                desc,
+                cx,
+            ))
+            .child(self.tree_column_header(
+                "tree-head-modified",
+                "MODIFIED",
+                Some(COL_MODIFIED),
+                Some(TreeSort::Modified),
+                sort,
+                desc,
+                cx,
+            ));
 
         let mut card = div()
             .rounded(px(theme::RADIUS_LG))
@@ -1184,7 +1256,11 @@ impl ExplorerApp {
                         )
                         .child(toggle)
                         .child(icons::icon(
-                            if *expanded { icons::FOLDER_OPEN } else { icons::FOLDER },
+                            if *expanded {
+                                icons::FOLDER_OPEN
+                            } else {
+                                icons::FOLDER
+                            },
                             14.,
                             theme::amber(),
                         ))
@@ -1207,7 +1283,12 @@ impl ExplorerApp {
                         .into_any_element()
                 }
                 TreeRow::Note { depth, text } => div()
-                    .pl(px(8. + *depth as f32 * TREE_INDENT + TREE_TOGGLE + 6. + 14. + 6.))
+                    .pl(px(8.
+                        + *depth as f32 * TREE_INDENT
+                        + TREE_TOGGLE
+                        + 6.
+                        + 14.
+                        + 6.))
                     .py_1()
                     .text_size(px(theme::FONT_TINY))
                     .text_color(rgb(theme::faint()))
@@ -1238,7 +1319,10 @@ impl ExplorerApp {
                         cx,
                     ))
                     .child(div().flex_1())
-                    .child(format!("{} rows \u{b7} the treemap keeps everything", rows.len())),
+                    .child(format!(
+                        "{} rows \u{b7} the treemap keeps everything",
+                        rows.len()
+                    )),
             );
         }
         card
@@ -1495,7 +1579,11 @@ impl ExplorerApp {
             .px_2()
             .rounded_full()
             .border_1()
-            .border_color(rgba(if editing { theme::accent() } else { theme::border() }))
+            .border_color(rgba(if editing {
+                theme::accent()
+            } else {
+                theme::border()
+            }))
             .bg(rgb(theme::raised()))
             .flex()
             .items_center()
@@ -1513,10 +1601,20 @@ impl ExplorerApp {
                     .truncate()
                     .text_size(px(theme::FONT_TINY))
                     .text_color(rgb(if empty { theme::faint() } else { theme::text() }))
-                    .child(if empty { "Filter folders".to_string() } else { query }),
+                    .child(if empty {
+                        "Filter folders".to_string()
+                    } else {
+                        query
+                    }),
             )
             .when(editing, |field| {
-                field.child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(theme::accent())))
+                field.child(
+                    div()
+                        .w(px(1.))
+                        .h(px(12.))
+                        .flex_none()
+                        .bg(rgb(theme::accent())),
+                )
             })
             .when(!empty, |field| {
                 field.child(
@@ -1559,7 +1657,11 @@ impl ExplorerApp {
             .gap_0p5()
             .text_size(px(theme::FONT_TINY))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(if active { theme::accent_soft() } else { theme::faint() }));
+            .text_color(rgb(if active {
+                theme::accent_soft()
+            } else {
+                theme::faint()
+            }));
         cell = match width {
             Some(width) => cell.w(px(width)).justify_end(),
             None => cell.flex_1().min_w_0(),
@@ -1567,7 +1669,11 @@ impl ExplorerApp {
         cell = cell.child(label);
         if active {
             cell = cell.child(icons::icon(
-                if desc { icons::CHEVRON_DOWN } else { icons::CHEVRON_UP },
+                if desc {
+                    icons::CHEVRON_DOWN
+                } else {
+                    icons::CHEVRON_UP
+                },
                 9.,
                 theme::accent_soft(),
             ));
@@ -1604,10 +1710,7 @@ enum TreeRow<'a> {
         has_children: bool,
     },
     /// A muted line explaining folders that exist but are not rendered.
-    Note {
-        depth: usize,
-        text: String,
-    },
+    Note { depth: usize, text: String },
 }
 
 fn tree_cell(width: f32, value: String) -> Div {
@@ -1776,7 +1879,9 @@ fn push_filtered_rows<'a>(
         TreeSort::Name => children.sort_by_cached_key(|child| child.node.name.to_lowercase()),
         TreeSort::Size => children.sort_by_key(|child| child.node.size),
         TreeSort::Allocated => children.sort_by_key(|child| child.node.allocated),
-        TreeSort::Items => children.sort_by_key(|child| child.node.children.len() + child.node.omitted),
+        TreeSort::Items => {
+            children.sort_by_key(|child| child.node.children.len() + child.node.omitted)
+        }
         TreeSort::Files => children.sort_by_key(|child| child.node.files),
         TreeSort::Folders => children.sort_by_key(|child| child.node.dirs),
         TreeSort::Modified => children.sort_by_key(|child| child.node.modified),
@@ -1796,11 +1901,7 @@ fn push_filtered_rows<'a>(
     }
 }
 
-fn extension_card(
-    scan: &ScanResult,
-    active: Option<&str>,
-    cx: &mut Context<ExplorerApp>,
-) -> Div {
+fn extension_card(scan: &ScanResult, active: Option<&str>, cx: &mut Context<ExplorerApp>) -> Div {
     let mut card = div()
         .rounded(px(theme::RADIUS_LG))
         .bg(rgb(theme::panel()))
@@ -1888,7 +1989,8 @@ fn extension_card(
 }
 
 /// Clamp a page index and return `(page, pages, start, end)` for a list.
-fn page_bounds(total: usize, page: usize, size: usize) -> (usize, usize, usize, usize) {    let size = size.max(1);
+fn page_bounds(total: usize, page: usize, size: usize) -> (usize, usize, usize, usize) {
+    let size = size.max(1);
     let pages = total.div_ceil(size).max(1);
     let page = page.min(pages - 1);
     let start = (page * size).min(total);
@@ -1908,7 +2010,8 @@ fn analyzer_entry_path(page: AppPage, remembered: Option<&str>, current: &str) -
         .map(str::to_string)
 }
 
-fn node_at<'a>(root: &'a ScanNode, path: &str) -> Option<&'a ScanNode> {    let mut stack = vec![root];
+fn node_at<'a>(root: &'a ScanNode, path: &str) -> Option<&'a ScanNode> {
+    let mut stack = vec![root];
     while let Some(node) = stack.pop() {
         if node.path.eq_ignore_ascii_case(path) {
             return Some(node);
@@ -1994,8 +2097,7 @@ fn treemap_layout(root: &ScanNode, width: f32, height: f32) -> Vec<TreemapCell> 
             let child = children[item.index];
             let cell = (rect.0 + item.x, rect.1 + item.y, item.w, item.h);
             let branch = if depth == 0 { item.index } else { seed };
-            let subdivide =
-                child.is_dir && depth < 8 && cell.2 > 22. && cell.3 > 16.;
+            let subdivide = child.is_dir && depth < 8 && cell.2 > 22. && cell.3 > 16.;
             cells.push(TreemapCell {
                 path: child.path.clone(),
                 name: child.name.clone(),
@@ -2024,8 +2126,6 @@ fn shade(color: u32, depth: usize) -> u32 {
     };
     (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
-
-
 
 #[derive(Clone)]
 struct RingSegment {
@@ -2062,33 +2162,28 @@ fn sunburst_panel(scan: &ScanResult) -> Div {
         .flex()
         .gap_4()
         .child(
-            div()
-                .w(px(240.))
-                .h_full()
-                .flex_none()
-                .child(
-                    canvas(
-                        move |_bounds, _window, _cx| segments,
-                        |bounds, segments, window, _cx| {
-                            let center_x = f32::from(bounds.origin.x)
-                                + f32::from(bounds.size.width) / 2.0;
-                            let center_y = f32::from(bounds.origin.y)
-                                + f32::from(bounds.size.height) / 2.0;
-                            let radius = f32::from(bounds.size.width)
-                                .min(f32::from(bounds.size.height))
-                                / 2.0;
-                            for segment in &segments {
-                                let points = ring_points(center_x, center_y, radius, segment);
-                                let mut builder = PathBuilder::default();
-                                builder.add_polygon(&points, true);
-                                if let Ok(path) = builder.build() {
-                                    window.paint_path(path, rgb(segment.color));
-                                }
+            div().w(px(240.)).h_full().flex_none().child(
+                canvas(
+                    move |_bounds, _window, _cx| segments,
+                    |bounds, segments, window, _cx| {
+                        let center_x =
+                            f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+                        let center_y =
+                            f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+                        let radius =
+                            f32::from(bounds.size.width).min(f32::from(bounds.size.height)) / 2.0;
+                        for segment in &segments {
+                            let points = ring_points(center_x, center_y, radius, segment);
+                            let mut builder = PathBuilder::default();
+                            builder.add_polygon(&points, true);
+                            if let Ok(path) = builder.build() {
+                                window.paint_path(path, rgb(segment.color));
                             }
-                        },
-                    )
-                    .size_full(),
-                ),
+                        }
+                    },
+                )
+                .size_full(),
+            ),
         )
         .child(
             div()
@@ -2197,22 +2292,20 @@ fn largest_panel(
                         cx.stop_propagation();
                     }),
                 )
-                .on_click(
-                    cx.listener(move |this, _: &ClickEvent, _window, cx| {
-                        if this.elevated_read || this.just_activated() {
-                            return;
-                        }
-                        let parent = std::path::Path::new(&path)
-                            .parent()
-                            .map(|parent| parent.to_string_lossy().to_string())
-                            .unwrap_or_else(|| path.clone());
-                        this.navigate(parent, cx);
-                        this.pane_mut().selection = vec![path.clone()];
-                        this.pane_mut().anchor = None;
-                        this.set_page(AppPage::Explorer, cx);
-                        cx.notify();
-                    }),
-                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _window, cx| {
+                    if this.elevated_read || this.just_activated() {
+                        return;
+                    }
+                    let parent = std::path::Path::new(&path)
+                        .parent()
+                        .map(|parent| parent.to_string_lossy().to_string())
+                        .unwrap_or_else(|| path.clone());
+                    this.navigate(parent, cx);
+                    this.pane_mut().selection = vec![path.clone()];
+                    this.pane_mut().anchor = None;
+                    this.set_page(AppPage::Explorer, cx);
+                    cx.notify();
+                }))
                 .child(icons::icon(icons::FILE, 13., theme::slate()))
                 .child(
                     div()
@@ -2268,10 +2361,7 @@ fn sunburst_segments(scan: &ScanResult) -> Vec<RingSegment> {
     let covered: f32 = spans.iter().map(|(_, size)| *size).sum();
     if covered < total {
         // The remainder is folded into an "Other" slice.
-        spans.push((
-            &scan.root,
-            total - covered,
-        ));
+        spans.push((&scan.root, total - covered));
     }
     let span_total: f32 = spans.iter().map(|(_, size)| *size).sum();
 
@@ -2295,8 +2385,7 @@ fn sunburst_segments(scan: &ScanResult) -> Vec<RingSegment> {
                 .take(5)
                 .enumerate()
             {
-                let child_sweep =
-                    sweep * (child.size as f32 / parent_total).min(1.0);
+                let child_sweep = sweep * (child.size as f32 / parent_total).min(1.0);
                 segments.push(RingSegment {
                     start: child_angle,
                     end: child_angle + child_sweep,
@@ -2312,7 +2401,12 @@ fn sunburst_segments(scan: &ScanResult) -> Vec<RingSegment> {
     segments
 }
 
-fn ring_points(center_x: f32, center_y: f32, radius: f32, segment: &RingSegment) -> Vec<gpui::Point<gpui::Pixels>> {
+fn ring_points(
+    center_x: f32,
+    center_y: f32,
+    radius: f32,
+    segment: &RingSegment,
+) -> Vec<gpui::Point<gpui::Pixels>> {
     let sweep = (segment.end - segment.start).abs();
     let steps = ((sweep / 0.12).ceil() as usize).max(2);
     let mut points = Vec::with_capacity((steps + 1) * 2);
@@ -2588,8 +2682,8 @@ mod tests {
     use crate::app::{AppPage, TreeSort};
 
     use super::{
-        TREE_CHILD_CAP, TreeRow, age_label, analyzer_entry_path, filtered_tree_rows,
-        page_bounds, push_tree_rows, seconds_label, shell_argument, sorted_folders,
+        TREE_CHILD_CAP, TreeRow, age_label, analyzer_entry_path, filtered_tree_rows, page_bounds,
+        push_tree_rows, seconds_label, shell_argument, sorted_folders,
     };
 
     fn file(name: &str, size: u64) -> ScanNode {
@@ -2663,7 +2757,8 @@ mod tests {
     }
 
     #[test]
-    fn pages_clamp_and_never_run_past_the_rows() {        assert_eq!(page_bounds(0, 3, 30), (0, 1, 0, 0));
+    fn pages_clamp_and_never_run_past_the_rows() {
+        assert_eq!(page_bounds(0, 3, 30), (0, 1, 0, 0));
         assert_eq!(page_bounds(65, 0, 30), (0, 3, 0, 30));
         assert_eq!(page_bounds(65, 2, 30), (2, 3, 60, 65));
         assert_eq!(page_bounds(65, 9, 30), (2, 3, 60, 65));
@@ -2774,8 +2869,14 @@ mod tests {
 
     #[test]
     fn elapsed_labels_read_like_a_person_wrote_them() {
-        assert_eq!(seconds_label(std::time::Duration::from_millis(482)), "482 ms");
-        assert_eq!(seconds_label(std::time::Duration::from_millis(2_100)), "2.10 s");
+        assert_eq!(
+            seconds_label(std::time::Duration::from_millis(482)),
+            "482 ms"
+        );
+        assert_eq!(
+            seconds_label(std::time::Duration::from_millis(2_100)),
+            "2.10 s"
+        );
         assert_eq!(age_label(45), "45 s");
         assert_eq!(age_label(720), "12 m");
         assert_eq!(age_label(9_000), "2 h");

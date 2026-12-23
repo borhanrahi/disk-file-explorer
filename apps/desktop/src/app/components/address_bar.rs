@@ -1,9 +1,8 @@
 //! Breadcrumb path bar, history controls and instant search.
 
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled,
-    div, prelude::*, px,
-    rgb, rgba,
+    ClickEvent, Context, Div, FontWeight, ParentElement, StatefulInteractiveElement, Styled, div,
+    prelude::*, px, rgb, rgba,
 };
 
 use crate::app::{ExplorerApp, same_path};
@@ -211,7 +210,12 @@ impl ExplorerApp {
                                 },
                             ))
                         })
-                        .child(div().max_w(px(crumb_label_w)).truncate().child(label.clone())),
+                        .child(
+                            div()
+                                .max_w(px(crumb_label_w))
+                                .truncate()
+                                .child(label.clone()),
+                        ),
                 );
             }
 

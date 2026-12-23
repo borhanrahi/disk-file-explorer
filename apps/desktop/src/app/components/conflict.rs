@@ -115,9 +115,11 @@ impl ExplorerApp {
                         pill.bg(rgba(theme::accent_wash()))
                             .border_color(rgba(theme::accent_alpha(0x55)))
                     })
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.set_conflict_choice(index, option, cx);
-                    })),
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            this.set_conflict_choice(index, option, cx);
+                        },
+                    )),
                 );
             }
             list = list.child(row);
@@ -161,11 +163,7 @@ impl ExplorerApp {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .child(icons::icon(
-                                        icons::COPY,
-                                        16.,
-                                        theme::on_folder_amber(),
-                                    )),
+                                    .child(icons::icon(icons::COPY, 16., theme::on_folder_amber())),
                             )
                             .child(
                                 div()
@@ -190,28 +188,23 @@ impl ExplorerApp {
                             .pt_2()
                             .child(
                                 ui::pill_button("conflict-all", "Apply to all", icons::CHECK)
-                                    .on_click(cx.listener(
-                                        |this, _: &ClickEvent, _, cx| {
-                                            this.apply_conflict_choice_to_all(cx);
-                                        },
-                                    )),
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.apply_conflict_choice_to_all(cx);
+                                    })),
                             )
                             .child(div().flex_1())
                             .child(
-                                ui::pill_button("conflict-cancel", "Cancel", icons::X)
-                                    .on_click(cx.listener(
-                                        |this, _: &ClickEvent, _, cx| {
-                                            this.cancel_conflict(cx);
-                                        },
-                                    )),
+                                ui::pill_button("conflict-cancel", "Cancel", icons::X).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.cancel_conflict(cx);
+                                    }),
+                                ),
                             )
                             .child(
                                 ui::pill_button("conflict-continue", "Continue", icons::CHECK)
-                                    .on_click(cx.listener(
-                                        |this, _: &ClickEvent, _, cx| {
-                                            this.resolve_conflict(cx);
-                                        },
-                                    )),
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.resolve_conflict(cx);
+                                    })),
                             ),
                     ),
             )

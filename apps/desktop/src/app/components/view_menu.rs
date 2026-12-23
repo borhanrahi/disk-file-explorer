@@ -60,12 +60,15 @@ impl ExplorerApp {
                 let position = event.position();
                 this.view_menu_pos = (f32::from(position.x), f32::from(position.y));
                 this.view_menu_open = !this.view_menu_open;
+                this.view_group_open = false;
                 cx.notify();
             }))
             .tooltip(ui::tooltip(format!(
                 "Views, grouping and panes · {view_label}"
             )))
-            .when(compact, |button| button.child(icons::icon(icon, 14., theme::muted())))
+            .when(compact, |button| {
+                button.child(icons::icon(icon, 14., theme::muted()))
+            })
             .child(icons::icon(icons::CHEVRON_DOWN, 13., theme::muted()))
     }
 
@@ -103,6 +106,7 @@ impl ExplorerApp {
 
     fn run_view_action(&mut self, action: ViewAction, cx: &mut Context<Self>) {
         self.view_menu_open = false;
+        self.view_group_open = false;
         match action {
             ViewAction::View(view) => self.set_view(view),
             ViewAction::Group(group) => {
@@ -111,7 +115,11 @@ impl ExplorerApp {
             }
             ViewAction::Column(column) => {
                 let pane = self.pane_mut();
-                match pane.detail_columns.iter().position(|shown| *shown == column) {
+                match pane
+                    .detail_columns
+                    .iter()
+                    .position(|shown| *shown == column)
+                {
                     Some(index) => {
                         pane.detail_columns.remove(index);
                     }
@@ -147,16 +155,84 @@ impl ExplorerApp {
         cx.notify();
     }
 
+    /// The "Group by" row; its flyout is drawn next to the menu so the
+    /// scrollable menu cannot clip it.
+    fn view_group_row(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let group = self.pane().group_by;
+        let open = self.view_group_open;
+        div()
+            .id("view-group")
+            .h(px(32.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::text_soft()))
+            .when(open, |item| item.bg(rgba(theme::hover())))
+            .hover(|style| style.bg(rgba(theme::hover())))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.view_group_open = !this.view_group_open;
+                cx.notify();
+                cx.stop_propagation();
+            }))
+            .child(icons::icon(icons::LAYOUT_GRID, 14., theme::muted()))
+            .child(div().flex_1().min_w_0().truncate().child("Group by"))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::faint()))
+                    .child(group.label()),
+            )
+            .child(icons::icon(icons::CHEVRON_RIGHT, 12., theme::faint()))
+    }
+
+    /// The eight grouping options, opened from the "Group by" row.
+    fn view_group_flyout(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let group = self.pane().group_by;
+        let mut flyout = div()
+            .id("view-group-flyout")
+            .absolute()
+            .left(px(236.))
+            .top(px(140.))
+            .w(px(200.))
+            .p_1()
+            .rounded(px(theme::RADIUS_LG))
+            .border_1()
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .gap_0p5()
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+        for option in GroupBy::ALL {
+            flyout = flyout.child(self.view_menu_item(
+                option.label(),
+                icons::LAYOUT_GRID,
+                group == option,
+                ViewAction::Group(option),
+                cx,
+            ));
+        }
+        flyout
+    }
+
     pub(crate) fn view_menu(&mut self, cx: &mut Context<Self>) -> Div {
         let view = self.pane().view;
-        let group = self.pane().group_by;
         let columns = self.pane().detail_columns.clone();
         let hidden = self.pane().show_hidden;
         let split = self.panes.len() > 1;
         let preview = self.preview_open;
         let shelf = self.shelf_open;
+        let max_height = (self.window_height - self.view_menu_pos.1 - 56.).max(220.);
         let mut menu = div()
+            .id("view-menu")
             .w(px(232.))
+            .max_h(px(max_height))
+            .overflow_y_scroll()
             .p_1()
             .rounded(px(theme::RADIUS_LG))
             .border_1()
@@ -176,15 +252,7 @@ impl ExplorerApp {
             ));
         }
         menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())));
-        for option in GroupBy::ALL {
-            menu = menu.child(self.view_menu_item(
-                format!("Group by {}", option.label()),
-                icons::LAYOUT_GRID,
-                group == option,
-                ViewAction::Group(option),
-                cx,
-            ));
-        }
+        menu = menu.child(self.view_group_row(cx));
         menu = menu.child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())));
         menu = menu.child(
             div()
@@ -207,13 +275,7 @@ impl ExplorerApp {
         }
         menu = menu
             .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
-            .child(self.view_menu_item(
-                "Show hidden",
-                icons::EYE,
-                hidden,
-                ViewAction::Hidden,
-                cx,
-            ))
+            .child(self.view_menu_item("Show hidden", icons::EYE, hidden, ViewAction::Hidden, cx))
             .child(self.view_menu_item(
                 "Details pane",
                 icons::PANEL_RIGHT,
@@ -242,13 +304,7 @@ impl ExplorerApp {
                 ViewAction::Compare,
                 cx,
             ))
-            .child(self.view_menu_item(
-                "Shelf",
-                icons::ARCHIVE,
-                shelf,
-                ViewAction::Shelf,
-                cx,
-            ))
+            .child(self.view_menu_item("Shelf", icons::ARCHIVE, shelf, ViewAction::Shelf, cx))
             .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
             .child(self.view_menu_item(
                 "Refresh",
@@ -276,6 +332,7 @@ impl ExplorerApp {
                     .occlude()
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.view_menu_open = false;
+                        this.view_group_open = false;
                         cx.notify();
                     })),
             )
@@ -286,7 +343,14 @@ impl ExplorerApp {
                         px(self.view_menu_pos.1 + 32.),
                     ))
                     .snap_to_window()
-                    .child(self.view_menu(cx)),
+                    .child(
+                        div()
+                            .relative()
+                            .child(self.view_menu(cx))
+                            .when(self.view_group_open, |wrap| {
+                                wrap.child(self.view_group_flyout(cx))
+                            }),
+                    ),
             )
     }
 }

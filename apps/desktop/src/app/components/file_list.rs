@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ObjectFit, ParentElement, Stateful, StatefulInteractiveElement, Styled, div, img,
-    prelude::*, px, rgb, rgba, uniform_list,
+    ObjectFit, ParentElement, Stateful, StatefulInteractiveElement, Styled, div, img, prelude::*,
+    px, rgb, rgba, uniform_list,
 };
 
 use crate::app::{ContextMenuState, ExplorerApp};
@@ -215,85 +215,77 @@ impl ExplorerApp {
                         let clicked_path = entry.path.clone();
                         let opened = entry.clone();
                         let index = *index;
-                        file_row(&entry, row_index, is_selected, details, full_meta, &columns, tag)
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                move |event: &MouseDownEvent, _window, cx| {
-                                    let position = (
-                                        f32::from(event.position.x),
-                                        f32::from(event.position.y),
-                                    );
-                                    weak.update(cx, |this, cx| {
-                                        this.select_click(
-                                            index,
-                                            clicked_path.clone(),
-                                            event.modifiers,
-                                        );
-                                        this.drag_origin = Some(position);
-                                        if event.click_count == 2 {
-                                            this.open_entry(opened.clone(), cx);
-                                        }
+                        file_row(
+                            &entry,
+                            row_index,
+                            is_selected,
+                            details,
+                            full_meta,
+                            &columns,
+                            tag,
+                        )
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            move |event: &MouseDownEvent, _window, cx| {
+                                let position =
+                                    (f32::from(event.position.x), f32::from(event.position.y));
+                                weak.update(cx, |this, cx| {
+                                    this.select_click(index, clicked_path.clone(), event.modifiers);
+                                    this.drag_origin = Some(position);
+                                    if event.click_count == 2 {
+                                        this.open_entry(opened.clone(), cx);
+                                    }
+                                    cx.notify();
+                                })
+                                .ok();
+                            },
+                        )
+                        .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
+                            let paths = drag_weak
+                                .update(cx, |this, cx| {
+                                    let Some((x, y)) = this.drag_origin else {
+                                        return None;
+                                    };
+                                    if event.pressed_button != Some(MouseButton::Left) {
+                                        this.drag_origin = None;
+                                        return None;
+                                    }
+                                    let dx = f32::from(event.position.x) - x;
+                                    let dy = f32::from(event.position.y) - y;
+                                    // A few pixels of slack keeps plain clicks clicks.
+                                    if dx * dx + dy * dy < 36. {
+                                        return None;
+                                    }
+                                    this.drag_origin = None;
+                                    cx.notify();
+                                    Some(this.pane().selection.clone())
+                                })
+                                .ok()
+                                .flatten();
+                            if let Some(paths) = paths.filter(|paths| !paths.is_empty()) {
+                                if let Some(hwnd) =
+                                    crate::app::components::media::window_hwnd(window)
+                                {
+                                    dfe_vfs::shell::start_file_drag(hwnd, &paths);
+                                }
+                            }
+                        })
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            move |event: &MouseDownEvent, _window, cx| {
+                                let x = f32::from(event.position.x);
+                                let y = f32::from(event.position.y);
+                                menu_weak
+                                    .update(cx, |this, cx| {
+                                        this.select_only(index);
+                                        this.context_menu =
+                                            Some(ContextMenuState::new(x, y, true, None));
                                         cx.notify();
                                     })
                                     .ok();
-                                },
-                            )
-                            .on_mouse_move(
-                                move |event: &MouseMoveEvent, window, cx| {
-                                    let paths = drag_weak
-                                        .update(cx, |this, cx| {
-                                            let Some((x, y)) = this.drag_origin else {
-                                                return None;
-                                            };
-                                            if event.pressed_button
-                                                != Some(MouseButton::Left)
-                                            {
-                                                this.drag_origin = None;
-                                                return None;
-                                            }
-                                            let dx = f32::from(event.position.x) - x;
-                                            let dy = f32::from(event.position.y) - y;
-                                            // A few pixels of slack keeps plain clicks clicks.
-                                            if dx * dx + dy * dy < 36. {
-                                                return None;
-                                            }
-                                            this.drag_origin = None;
-                                            cx.notify();
-                                            Some(this.pane().selection.clone())
-                                        })
-                                        .ok()
-                                        .flatten();
-                                    if let Some(paths) =
-                                        paths.filter(|paths| !paths.is_empty())
-                                    {
-                                        if let Some(hwnd) =
-                                            crate::app::components::media::window_hwnd(window)
-                                        {
-                                            dfe_vfs::shell::start_file_drag(hwnd, &paths);
-                                        }
-                                    }
-                                },
-                            )
-                            .on_mouse_down(
-                                MouseButton::Right,
-                                move |event: &MouseDownEvent, _window, cx| {
-                                    let x = f32::from(event.position.x);
-                                    let y = f32::from(event.position.y);
-                                    menu_weak
-                                        .update(cx, |this, cx| {
-                                            this.select_only(index);
-                                            this.context_menu = Some(ContextMenuState::new(
-                                                x,
-                                                y,
-                                                true,
-                                                None,
-                                            ));
-                                            cx.notify();
-                                        })
-                                        .ok();
-                                    cx.stop_propagation();
-                                },
-                            )
+                                cx.stop_propagation();
+                            },
+                        )
                     }
                 })
                 .collect::<Vec<_>>()
@@ -430,12 +422,7 @@ impl ExplorerApp {
                         menu_weak
                             .update(cx, |this, cx| {
                                 this.select_only(index);
-                                this.context_menu = Some(ContextMenuState::new(
-                                    x,
-                                    y,
-                                    true,
-                                    None,
-                                ));
+                                this.context_menu = Some(ContextMenuState::new(x, y, true, None));
                                 cx.notify();
                             })
                             .ok();
@@ -528,11 +515,7 @@ impl ExplorerApp {
                                     .truncate()
                                     .text_size(px(theme::FONT_BODY))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(if is_dir {
-                                        rgb(ink)
-                                    } else {
-                                        rgb(theme::text())
-                                    })
+                                    .text_color(if is_dir { rgb(ink) } else { rgb(theme::text()) })
                                     .child(entry.name.clone()),
                             ),
                     )
@@ -585,7 +568,8 @@ impl ExplorerApp {
                 .border_color(rgba(theme::border_soft()))
                 .child(
                     div()
-                        .h(px(30.)).px_2()
+                        .h(px(30.))
+                        .px_2()
                         .flex()
                         .items_center()
                         .flex_none()
@@ -663,12 +647,8 @@ impl ExplorerApp {
                                 .update(cx, |this, cx| {
                                     this.pane_mut().selection = vec![menu_path.clone()];
                                     this.pane_mut().anchor = None;
-                                    this.context_menu = Some(ContextMenuState::new(
-                                        x,
-                                        y,
-                                        true,
-                                        None,
-                                    ));
+                                    this.context_menu =
+                                        Some(ContextMenuState::new(x, y, true, None));
                                     cx.notify();
                                 })
                                 .ok();

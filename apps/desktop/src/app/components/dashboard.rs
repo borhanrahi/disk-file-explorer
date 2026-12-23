@@ -153,11 +153,11 @@ impl ExplorerApp {
                                             "Manage",
                                             icons::CHEVRON_RIGHT,
                                         )
-                                        .on_click(cx.listener(
-                                            |this, _: &ClickEvent, _, cx| {
+                                        .on_click(
+                                            cx.listener(|this, _: &ClickEvent, _, cx| {
                                                 this.set_page(AppPage::Uninstaller, cx)
-                                            },
-                                        )),
+                                            }),
+                                        ),
                                     ),
                             )
                             .when(biggest.is_empty(), |card| {
@@ -168,47 +168,51 @@ impl ExplorerApp {
                                         .child("No apps measured yet."),
                                 )
                             })
-                            .children(biggest.into_iter().enumerate().map(|(index, (_, name, size))| {
-                                div()
-                                    .id(("dashboard-app", index))
-                                    .h(px(30.))
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .text_size(px(theme::FONT_UI))
-                                            .text_color(rgb(theme::text_soft()))
-                                            .child(name),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(120.))
-                                            .h(px(4.))
-                                            .rounded_full()
-                                            .overflow_hidden()
-                                            .bg(rgba(theme::track()))
-                                            .child(
-                                                div()
-                                                    .h_full()
-                                                    .rounded_full()
-                                                    .bg(rgb(theme::accent()))
-                                                    .w(gpui::relative(size as f32 / max as f32)),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(80.))
-                                            .text_right()
-                                            .font_features(ui::tnum())
-                                            .text_size(px(theme::FONT_META))
-                                            .text_color(rgb(theme::muted()))
-                                            .child(format_bytes(size)),
-                                    )
-                            }))
+                            .children(biggest.into_iter().enumerate().map(
+                                |(index, (_, name, size))| {
+                                    div()
+                                        .id(("dashboard-app", index))
+                                        .h(px(30.))
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .truncate()
+                                                .text_size(px(theme::FONT_UI))
+                                                .text_color(rgb(theme::text_soft()))
+                                                .child(name),
+                                        )
+                                        .child(
+                                            div()
+                                                .w(px(120.))
+                                                .h(px(4.))
+                                                .rounded_full()
+                                                .overflow_hidden()
+                                                .bg(rgba(theme::track()))
+                                                .child(
+                                                    div()
+                                                        .h_full()
+                                                        .rounded_full()
+                                                        .bg(rgb(theme::accent()))
+                                                        .w(gpui::relative(
+                                                            size as f32 / max as f32,
+                                                        )),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .w(px(80.))
+                                                .text_right()
+                                                .font_features(ui::tnum())
+                                                .text_size(px(theme::FONT_META))
+                                                .text_color(rgb(theme::muted()))
+                                                .child(format_bytes(size)),
+                                        )
+                                },
+                            ))
                             .child(
                                 div()
                                     .pt_1()
@@ -254,9 +258,11 @@ impl ExplorerApp {
                                             "Open Junk Cleaner",
                                             icons::CHEVRON_RIGHT,
                                         )
-                                        .on_click(cx.listener(
-                                            |this, _: &ClickEvent, _, cx| this.open_junk_cleaner(cx),
-                                        )),
+                                        .on_click(
+                                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                                this.open_junk_cleaner(cx)
+                                            }),
+                                        ),
                                     ),
                             )
                             .child(

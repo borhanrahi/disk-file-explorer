@@ -13,9 +13,7 @@ use gpui::{
     prelude::*, px, relative, rgb, rgba,
 };
 
-use super::preview_extended::{
-    archive_body, csv_body, document_body, email_body, hex_body,
-};
+use super::preview_extended::{archive_body, csv_body, document_body, email_body, hex_body};
 use crate::app::{ExplorerApp, ImageState, QuickLook, QuickLookBody};
 use crate::icons;
 use crate::state::{format_bytes, format_date};
@@ -35,12 +33,12 @@ const MAX_ZOOM: f32 = 8.0;
 const ZOOM_STEP: f32 = 1.25;
 const FONT_EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
 const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3",
-    "mka", "mid", "midi",
+    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3", "mka",
+    "mid", "midi",
 ];
 const VIDEO_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "flv", "mpg", "mpeg", "3gp", "ts",
-    "mts", "m2ts", "ogv", "vob", "asf", "rm", "rmvb",
+    "mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "flv", "mpg", "mpeg", "3gp", "ts", "mts",
+    "m2ts", "ogv", "vob", "asf", "rm", "rmvb",
 ];
 
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"];
@@ -52,12 +50,76 @@ const DOCUMENT_EXTENSIONS: &[&str] = &["docx"];
 const HEX_HEAD: usize = 256 * 1024;
 const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd"];
 const CODE_EXTENSIONS: &[&str] = &[
-    "rs", "py", "pyw", "js", "jsx", "mjs", "cjs", "ts", "tsx", "c", "h", "cc", "cpp",
-    "cxx", "hpp", "cs", "java", "kt", "kts", "go", "rb", "php", "swift", "m", "mm",
-    "lua", "sh", "bash", "zsh", "ps1", "bat", "cmd", "html", "htm", "css", "scss", "sass",
-    "less", "json", "jsonc", "toml", "yaml", "yml", "xml", "sql", "ini", "cfg", "conf",
-    "env", "svelte", "vue", "dart", "r", "pl", "hs", "ex", "exs", "zig", "nim", "gradle",
-    "cmake", "makefile", "dockerfile", "asm", "s", "vb", "groovy", "tf", "proto", "graphql",
+    "rs",
+    "py",
+    "pyw",
+    "js",
+    "jsx",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "c",
+    "h",
+    "cc",
+    "cpp",
+    "cxx",
+    "hpp",
+    "cs",
+    "java",
+    "kt",
+    "kts",
+    "go",
+    "rb",
+    "php",
+    "swift",
+    "m",
+    "mm",
+    "lua",
+    "sh",
+    "bash",
+    "zsh",
+    "ps1",
+    "bat",
+    "cmd",
+    "html",
+    "htm",
+    "css",
+    "scss",
+    "sass",
+    "less",
+    "json",
+    "jsonc",
+    "toml",
+    "yaml",
+    "yml",
+    "xml",
+    "sql",
+    "ini",
+    "cfg",
+    "conf",
+    "env",
+    "svelte",
+    "vue",
+    "dart",
+    "r",
+    "pl",
+    "hs",
+    "ex",
+    "exs",
+    "zig",
+    "nim",
+    "gradle",
+    "cmake",
+    "makefile",
+    "dockerfile",
+    "asm",
+    "s",
+    "vb",
+    "groovy",
+    "tf",
+    "proto",
+    "graphql",
 ];
 
 impl ExplorerApp {
@@ -106,9 +168,9 @@ impl ExplorerApp {
             let loaded = cx
                 .background_spawn(async move {
                     match job {
-                        PreviewJob::Image { path } => QuickLookLoad::Image(
-                            dfe_vfs::decode_image_file(&path, IMAGE_MAX_SIDE),
-                        ),
+                        PreviewJob::Image { path } => {
+                            QuickLookLoad::Image(dfe_vfs::decode_image_file(&path, IMAGE_MAX_SIDE))
+                        }
                         PreviewJob::Pdf { path, page } => QuickLookLoad::Pdf(
                             page,
                             dfe_vfs::render_pdf_page(&path, page, PDF_PAGE_WIDTH),
@@ -204,7 +266,12 @@ impl ExplorerApp {
             }
         }
         cx.notify();
-        self.spawn_quick_look_job(PreviewJob::Pdf { path, page: next }, token, PreviewSlot::Overlay, cx);
+        self.spawn_quick_look_job(
+            PreviewJob::Pdf { path, page: next },
+            token,
+            PreviewSlot::Overlay,
+            cx,
+        );
     }
 
     /// Zoom an image or PDF page. A factor above 1 zooms in.
@@ -371,16 +438,23 @@ impl ExplorerApp {
                                     }),
                                 ))
                                 .child(
-                                    zoom_chip("quick-look-zoom-reset", format!("{:.0}%", zoom * 100.))
-                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    zoom_chip(
+                                        "quick-look-zoom-reset",
+                                        format!("{:.0}%", zoom * 100.),
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _: &ClickEvent, _, cx| {
                                             this.quick_look_reset_zoom(cx);
-                                        })),
+                                        },
+                                    )),
                                 )
-                                .child(zoom_chip("quick-look-zoom-in", "+").on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.quick_look_zoom(ZOOM_STEP, cx);
-                                    }),
-                                ))
+                                .child(
+                                    zoom_chip("quick-look-zoom-in", "+").on_click(cx.listener(
+                                        |this, _: &ClickEvent, _, cx| {
+                                            this.quick_look_zoom(ZOOM_STEP, cx);
+                                        },
+                                    )),
+                                )
                             })
                             .child(div().w(px(10.)))
                             .child("Quick look"),
@@ -410,17 +484,9 @@ enum PreviewSlot {
 }
 
 enum PreviewJob {
-    Image {
-        path: PathBuf,
-    },
-    Pdf {
-        path: PathBuf,
-        page: u32,
-    },
-    Media {
-        path: PathBuf,
-        video: bool,
-    },
+    Image { path: PathBuf },
+    Pdf { path: PathBuf, page: u32 },
+    Media { path: PathBuf, video: bool },
 }
 
 enum QuickLookLoad {
@@ -520,7 +586,9 @@ fn pdf_label(body: &QuickLookBody) -> Option<String> {
     }
 }
 
-pub(crate) fn preview_render_image(image: dfe_vfs::PreviewImage) -> Result<Arc<RenderImage>, String> {
+pub(crate) fn preview_render_image(
+    image: dfe_vfs::PreviewImage,
+) -> Result<Arc<RenderImage>, String> {
     let buffer = image::RgbaImage::from_raw(image.width, image.height, image.rgba)
         .ok_or_else(|| "Preview image is damaged".to_string())?;
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
@@ -552,9 +620,11 @@ pub(crate) fn preview_body_for(
         QuickLookBody::Document(text) => document_body(text, id_base),
         QuickLookBody::Image(state) => image_state_body(state, zoom, view_w, view_h, id_base),
         QuickLookBody::Pdf { image, .. } => image_state_body(image, zoom, view_w, view_h, id_base),
-        QuickLookBody::Font { family, style, glyphs } => {
-            font_preview(family, style, *glyphs, id_base)
-        }
+        QuickLookBody::Font {
+            family,
+            style,
+            glyphs,
+        } => font_preview(family, style, *glyphs, id_base),
         QuickLookBody::Audio(state) => match state {
             ImageState::Empty => quick_look_note(
                 icons::MUSIC,
@@ -594,7 +664,13 @@ pub(crate) fn preview_body_for(
     }
 }
 
-fn image_state_body(state: &ImageState, zoom: f32, view_w: f32, view_h: f32, id_base: &'static str) -> AnyElement {
+fn image_state_body(
+    state: &ImageState,
+    zoom: f32,
+    view_w: f32,
+    view_h: f32,
+    id_base: &'static str,
+) -> AnyElement {
     match state {
         ImageState::Loading => quick_look_note(
             icons::EYE,
@@ -643,11 +719,7 @@ fn quick_look_image(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(
-                    img(image)
-                        .w(px(display_w))
-                        .h(px(display_h)),
-                ),
+                .child(img(image).w(px(display_w)).h(px(display_h))),
         )
         .into_any_element()
 }
@@ -737,7 +809,12 @@ fn quick_look_body(
     } else if dfe_vfs::is_inside_recycle(&entry.path) {
         match dfe_vfs::recycle_disk_path(&entry.path) {
             Some(path) => path,
-            None => return (QuickLookBody::Error("Recycled item is missing".into()), None),
+            None => {
+                return (
+                    QuickLookBody::Error("Recycled item is missing".into()),
+                    None,
+                );
+            }
         }
     } else if dfe_vfs::is_remote_path(&entry.path) {
         match dfe_vfs::materialize_remote(&entry.path) {
@@ -793,7 +870,10 @@ fn quick_look_body(
         let mut bytes = Vec::new();
         let outcome = std::fs::File::open(&disk_path)
             .and_then(|file| file.take(MAIL_MAX).read_to_end(&mut bytes));
-        return match outcome.map_err(|error| error.to_string()).and_then(|_| dfe_vfs::parse_eml(&bytes)) {
+        return match outcome
+            .map_err(|error| error.to_string())
+            .and_then(|_| dfe_vfs::parse_eml(&bytes))
+        {
             Ok(mail) => (QuickLookBody::Email(mail), None),
             Err(error) => (QuickLookBody::Error(error), None),
         };
@@ -899,7 +979,11 @@ fn read_font_info(data: &[u8]) -> Option<FontInfo> {
     let name = |ids: &[u16]| {
         for id in ids {
             let mut fallback = None;
-            for entry in face.names().into_iter().filter(|entry| entry.name_id == *id) {
+            for entry in face
+                .names()
+                .into_iter()
+                .filter(|entry| entry.name_id == *id)
+            {
                 if let Some(text) = entry.to_string() {
                     if entry.language_id == 0x0409 {
                         return Some(text);
@@ -913,9 +997,15 @@ fn read_font_info(data: &[u8]) -> Option<FontInfo> {
         }
         None
     };
-    let family = name(&[ttf_parser::name_id::TYPOGRAPHIC_FAMILY, ttf_parser::name_id::FAMILY])?;
-    let style = name(&[ttf_parser::name_id::TYPOGRAPHIC_SUBFAMILY, ttf_parser::name_id::SUBFAMILY])
-        .unwrap_or_default();
+    let family = name(&[
+        ttf_parser::name_id::TYPOGRAPHIC_FAMILY,
+        ttf_parser::name_id::FAMILY,
+    ])?;
+    let style = name(&[
+        ttf_parser::name_id::TYPOGRAPHIC_SUBFAMILY,
+        ttf_parser::name_id::SUBFAMILY,
+    ])
+    .unwrap_or_default();
     Some(FontInfo {
         family,
         style,
@@ -925,7 +1015,8 @@ fn read_font_info(data: &[u8]) -> Option<FontInfo> {
 
 fn open_font(path: &Path, cx: &mut Context<ExplorerApp>) -> Result<QuickLookBody, String> {
     let data = std::fs::read(path).map_err(|error| error.to_string())?;
-    let info = read_font_info(&data).ok_or_else(|| "This font file could not be read".to_string())?;
+    let info =
+        read_font_info(&data).ok_or_else(|| "This font file could not be read".to_string())?;
     cx.text_system()
         .add_fonts(vec![Cow::Owned(data)])
         .map_err(|error| format!("The font could not be loaded: {error}"))?;
@@ -940,7 +1031,11 @@ const FONT_SAMPLE: &str =
     "The quick brown fox jumps over the lazy dog. 0123456789 Çç Ğğ İı Öö Şş Üü";
 
 fn font_preview(family: &str, style: &str, glyphs: u16, id_base: &'static str) -> AnyElement {
-    let style_label = if style.trim().is_empty() { "Regular" } else { style };
+    let style_label = if style.trim().is_empty() {
+        "Regular"
+    } else {
+        style
+    };
     let mut column = div()
         .flex()
         .flex_col()
@@ -1242,20 +1337,143 @@ const COLOR_FUNCTION: u32 = 0x4078f2;
 const COLOR_TYPE: u32 = 0xc18401;
 
 const KEYWORDS: &[&str] = &[
-    "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait", "for", "in",
-    "while", "loop", "match", "if", "else", "return", "break", "continue", "const", "static",
-    "unsafe", "async", "await", "move", "ref", "where", "type", "crate", "super", "as", "dyn",
-    "extern", "def", "class", "import", "from", "try", "except", "finally", "with", "lambda",
-    "pass", "raise", "yield", "global", "nonlocal", "assert", "del", "and", "or", "not", "is",
-    "elif", "function", "var", "new", "this", "typeof", "instanceof", "switch", "case",
-    "default", "throw", "catch", "do", "void", "delete", "export", "extends", "implements",
-    "interface", "package", "private", "protected", "public", "final", "abstract", "synchronized",
-    "throws", "boolean", "byte", "char", "double", "float", "int", "long", "short", "string",
-    "bool", "true", "false", "null", "nil", "None", "True", "False", "func", "defer", "go",
-    "chan", "map", "range", "select", "then", "fi", "esac", "local", "echo", "done", "elif",
-    "foreach", "and", "or", "xor", "begin", "end", "require", "include", "eval", "lambda",
-    "SET", "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "CREATE", "TABLE", "JOIN",
-    "not", "in", "is", "None", "self",
+    "fn",
+    "let",
+    "mut",
+    "pub",
+    "use",
+    "mod",
+    "struct",
+    "enum",
+    "impl",
+    "trait",
+    "for",
+    "in",
+    "while",
+    "loop",
+    "match",
+    "if",
+    "else",
+    "return",
+    "break",
+    "continue",
+    "const",
+    "static",
+    "unsafe",
+    "async",
+    "await",
+    "move",
+    "ref",
+    "where",
+    "type",
+    "crate",
+    "super",
+    "as",
+    "dyn",
+    "extern",
+    "def",
+    "class",
+    "import",
+    "from",
+    "try",
+    "except",
+    "finally",
+    "with",
+    "lambda",
+    "pass",
+    "raise",
+    "yield",
+    "global",
+    "nonlocal",
+    "assert",
+    "del",
+    "and",
+    "or",
+    "not",
+    "is",
+    "elif",
+    "function",
+    "var",
+    "new",
+    "this",
+    "typeof",
+    "instanceof",
+    "switch",
+    "case",
+    "default",
+    "throw",
+    "catch",
+    "do",
+    "void",
+    "delete",
+    "export",
+    "extends",
+    "implements",
+    "interface",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "final",
+    "abstract",
+    "synchronized",
+    "throws",
+    "boolean",
+    "byte",
+    "char",
+    "double",
+    "float",
+    "int",
+    "long",
+    "short",
+    "string",
+    "bool",
+    "true",
+    "false",
+    "null",
+    "nil",
+    "None",
+    "True",
+    "False",
+    "func",
+    "defer",
+    "go",
+    "chan",
+    "map",
+    "range",
+    "select",
+    "then",
+    "fi",
+    "esac",
+    "local",
+    "echo",
+    "done",
+    "elif",
+    "foreach",
+    "and",
+    "or",
+    "xor",
+    "begin",
+    "end",
+    "require",
+    "include",
+    "eval",
+    "lambda",
+    "SET",
+    "SELECT",
+    "FROM",
+    "WHERE",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "CREATE",
+    "TABLE",
+    "JOIN",
+    "not",
+    "in",
+    "is",
+    "None",
+    "self",
 ];
 
 fn token_style(color: u32) -> HighlightStyle {
@@ -1277,8 +1495,13 @@ fn highlight_code(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
         let rest = &text[index..];
         let byte = bytes[index];
         // Line comments: `//` and `#` (but not Rust attributes or shebangs).
-        if rest.starts_with("//") || rest.starts_with("#") && !rest.starts_with("#[") && !rest.starts_with("#!") {
-            let end = rest.find('\n').map(|offset| index + offset).unwrap_or(bytes.len());
+        if rest.starts_with("//")
+            || rest.starts_with("#") && !rest.starts_with("#[") && !rest.starts_with("#!")
+        {
+            let end = rest
+                .find('\n')
+                .map(|offset| index + offset)
+                .unwrap_or(bytes.len());
             ranges.push((index..end, token_style(COLOR_COMMENT)));
             index = end;
             continue;
@@ -1325,7 +1548,9 @@ fn highlight_code(text: &str) -> Vec<(Range<usize>, HighlightStyle)> {
             while end < bytes.len()
                 && (bytes[end].is_ascii_alphanumeric()
                     || bytes[end] == b'_'
-                    || bytes[end] == b'.' && end + 1 < bytes.len() && bytes[end + 1].is_ascii_digit())
+                    || bytes[end] == b'.'
+                        && end + 1 < bytes.len()
+                        && bytes[end + 1].is_ascii_digit())
             {
                 end += 1;
             }

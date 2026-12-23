@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use dfe_vfs::{DuplicateGroup, ScanResult};
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgb, rgba,
+    ClickEvent, Context, Div, FontWeight, ParentElement, Stateful, StatefulInteractiveElement,
+    Styled, div, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp, same_path};
@@ -69,8 +69,7 @@ impl ExplorerApp {
                     }
                     _ => {
                         this.notice = Some(
-                            "Administrator drive health read was cancelled or failed"
-                                .to_string(),
+                            "Administrator drive health read was cancelled or failed".to_string(),
                         );
                     }
                 }
@@ -235,7 +234,8 @@ impl ExplorerApp {
                         let out_path = base.with_extension("out.json");
                         let exclusions = dfe_vfs::clean::user_exclusions();
                         let written =
-                            dfe_vfs::clean::write_worker_job(&job_path, &admin, &exclusions).is_ok();
+                            dfe_vfs::clean::write_worker_job(&job_path, &admin, &exclusions)
+                                .is_ok();
                         let launched = written
                             && std::env::current_exe().ok().is_some_and(|exe| {
                                 dfe_vfs::run_elevated(
@@ -255,10 +255,10 @@ impl ExplorerApp {
                                     .progress
                                     .freed
                                     .fetch_add(elevated_outcome.freed, Ordering::Relaxed);
-                                status.progress.processed.fetch_add(
-                                    elevated_outcome.freed.max(1),
-                                    Ordering::Relaxed,
-                                );
+                                status
+                                    .progress
+                                    .processed
+                                    .fetch_add(elevated_outcome.freed.max(1), Ordering::Relaxed);
                                 status
                                     .progress
                                     .removed
@@ -432,7 +432,8 @@ impl ExplorerApp {
         let mut page = div()
             .id("storage-page")
             .size_full()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .p_5()
             .flex()
             .flex_col()
@@ -451,11 +452,12 @@ impl ExplorerApp {
 
         page = page.child(self.storage_suggestions(cx));
         page = page.child(
-            div()
-                .flex()
-                .gap_3()
-                .items_start()
-                .child(div().w(px(320.)).flex_none().child(self.duplicates_card(cx))),
+            div().flex().gap_3().items_start().child(
+                div()
+                    .w(px(320.))
+                    .flex_none()
+                    .child(self.duplicates_card(cx)),
+            ),
         );
 
         if let Some(scan) = scan.as_ref() {
@@ -465,7 +467,12 @@ impl ExplorerApp {
                     .gap_3()
                     .items_start()
                     .child(div().flex_1().min_w_0().child(large_files_card(scan, cx)))
-                    .child(div().w(px(320.)).flex_none().child(self.empty_folders_card(scan, cx))),
+                    .child(
+                        div()
+                            .w(px(320.))
+                            .flex_none()
+                            .child(self.empty_folders_card(scan, cx)),
+                    ),
             );
             page = page.child(old_files_card(scan, cx));
         }
@@ -506,15 +513,13 @@ impl ExplorerApp {
                         .text_color(rgb(theme::muted()))
                         .child(folder.clone())
                 }))
-                .child(
-                    div().pt_1().child(
-                        ui::pill_button("empty-remove", "Remove", icons::TRASH_2).on_click(
-                            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.remove_empty_folders_now(to_remove.clone(), cx);
-                            }),
-                        ),
+                .child(div().pt_1().child(
+                    ui::pill_button("empty-remove", "Remove", icons::TRASH_2).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.remove_empty_folders_now(to_remove.clone(), cx);
+                        }),
                     ),
-                );
+                ));
         }
         card
     }
@@ -574,93 +579,101 @@ impl ExplorerApp {
                     .gap_2()
                     .child(self.drive_selector(cx))
                     .child(
-                        ui::pill_button("storage-rescan", "Rescan", icons::ROTATE_CW).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.rescan(cx)),
-                        ),
+                        ui::pill_button("storage-rescan", "Rescan", icons::ROTATE_CW)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.rescan(cx))),
                     ),
             )
     }
 
     pub(crate) fn drive_cards(&mut self, cx: &mut Context<Self>) -> Div {
-        div().flex().flex_wrap().gap_3().children(
-            self.drives
-                .clone()
-                .into_iter()
-                .enumerate()
-                .map(|(index, drive)| {
-                    let mount = drive.mount_point.clone();
-                    let used = drive.total_bytes.saturating_sub(drive.free_bytes);
-                    let percent = if drive.total_bytes > 0 {
-                        used as f32 / drive.total_bytes as f32
-                    } else {
-                        0.
-                    };
-                    let bar_color = if percent > 0.9 {
-                        theme::rose()
-                    } else if percent > 0.7 {
-                        theme::amber()
-                    } else {
-                        theme::accent()
-                    };
-                    let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
-                    div()
-                        .id(("storage-drive", index))
-                        .w(px(250.))
-                        .rounded(px(theme::RADIUS_LG))
-                        .bg(rgb(theme::panel()))
-                        .p_3()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .cursor_pointer()
-                        .hover(|style| style.bg(rgba(theme::hover())))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.navigate(mount.clone(), cx);
-                            this.set_page(AppPage::Explorer, cx);
-                        }))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(px(theme::FONT_UI))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(theme::text()))
-                                        .child(label),
-                                )
-                                .child(
-                                    div()
-                                        .font_family(theme::MONO_FONT)
-                                        .text_size(px(theme::FONT_TINY))
-                                        .text_color(rgb(theme::faint()))
-                                        .child(format!("{:.0}%", percent * 100.)),
-                                ),
-                        )
-                        .child(
-                            div().h(px(6.)).w_full().rounded_full().bg(rgba(theme::track())).child(
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_3()
+            .children(
+                self.drives
+                    .clone()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, drive)| {
+                        let mount = drive.mount_point.clone();
+                        let used = drive.total_bytes.saturating_sub(drive.free_bytes);
+                        let percent = if drive.total_bytes > 0 {
+                            used as f32 / drive.total_bytes as f32
+                        } else {
+                            0.
+                        };
+                        let bar_color = if percent > 0.9 {
+                            theme::rose()
+                        } else if percent > 0.7 {
+                            theme::amber()
+                        } else {
+                            theme::accent()
+                        };
+                        let label = drive.label.clone().unwrap_or_else(|| drive.name.clone());
+                        div()
+                            .id(("storage-drive", index))
+                            .w(px(250.))
+                            .rounded(px(theme::RADIUS_LG))
+                            .bg(rgb(theme::panel()))
+                            .p_3()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .cursor_pointer()
+                            .hover(|style| style.bg(rgba(theme::hover())))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.navigate(mount.clone(), cx);
+                                this.set_page(AppPage::Explorer, cx);
+                            }))
+                            .child(
                                 div()
-                                    .h_full()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(theme::FONT_UI))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(theme::text()))
+                                            .child(label),
+                                    )
+                                    .child(
+                                        div()
+                                            .font_family(theme::MONO_FONT)
+                                            .text_size(px(theme::FONT_TINY))
+                                            .text_color(rgb(theme::faint()))
+                                            .child(format!("{:.0}%", percent * 100.)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .h(px(6.))
+                                    .w_full()
                                     .rounded_full()
-                                    .bg(rgb(bar_color))
-                                    .w(relative(percent)),
-                            ),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(theme::FONT_TINY))
-                                .text_color(rgb(theme::faint()))
-                                .child(format!(
-                                    "{} free of {}",
-                                    format_bytes(drive.free_bytes),
-                                    format_bytes(drive.total_bytes)
-                                )),
-                        )
-                }),
-        )
+                                    .bg(rgba(theme::track()))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .rounded_full()
+                                            .bg(rgb(bar_color))
+                                            .w(relative(percent)),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(theme::FONT_TINY))
+                                    .text_color(rgb(theme::faint()))
+                                    .child(format!(
+                                        "{} free of {}",
+                                        format_bytes(drive.free_bytes),
+                                        format_bytes(drive.total_bytes)
+                                    )),
+                            )
+                    }),
+            )
     }
 
     pub(crate) fn drive_health_card(&mut self, cx: &mut Context<Self>) -> Div {
@@ -798,7 +811,11 @@ impl ExplorerApp {
                                     .flex_none()
                                     .text_size(px(theme::FONT_TINY))
                                     .text_color(rgb(theme::faint()))
-                                    .child(if disk.smart_available { "SMART" } else { "Windows" }),
+                                    .child(if disk.smart_available {
+                                        "SMART"
+                                    } else {
+                                        "Windows"
+                                    }),
                             )
                         })
                         .when(disk.critical_warning, |row| {
@@ -934,17 +951,17 @@ impl ExplorerApp {
                             .text_color(rgb(theme::text_soft()))
                             .child(label),
                     )
-                                            .child(
-                            div()
-                                .font_features(ui::tnum())
-                                .text_size(px(theme::FONT_META))
-                                .text_color(rgb(theme::muted()))
-                                .child(format!(
-                                    "{} \u{b7} {:.0}%",
-                                    format_bytes(size),
-                                    size as f32 / total * 100.
-                                )),
-                        ),
+                    .child(
+                        div()
+                            .font_features(ui::tnum())
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::muted()))
+                            .child(format!(
+                                "{} \u{b7} {:.0}%",
+                                format_bytes(size),
+                                size as f32 / total * 100.
+                            )),
+                    ),
             );
         }
         card
@@ -1022,31 +1039,36 @@ impl ExplorerApp {
 
     fn duplicates_card(&mut self, cx: &mut Context<Self>) -> Div {
         let duplicates = self.duplicates.clone();
-        let mut card = div()
-            .rounded(px(theme::RADIUS_LG))
-            .bg(rgb(theme::panel()))
-            .p_3()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(ui::section_label("DUPLICATES"))
-                    .child(div().flex_1())
-                    .child(
-                        ui::pill_button(
-                            "dupes-scan",
-                            if self.duplicates_scanning { "Hashing\u{2026}" } else { "Find" },
-                            icons::SEARCH,
-                        )
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.start_duplicate_scan(cx)
-                        })),
-                    ),
-            );
+        let mut card =
+            div()
+                .rounded(px(theme::RADIUS_LG))
+                .bg(rgb(theme::panel()))
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(ui::section_label("DUPLICATES"))
+                        .child(div().flex_1())
+                        .child(
+                            ui::pill_button(
+                                "dupes-scan",
+                                if self.duplicates_scanning {
+                                    "Hashing\u{2026}"
+                                } else {
+                                    "Find"
+                                },
+                                icons::SEARCH,
+                            )
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| this.start_duplicate_scan(cx),
+                            )),
+                        ),
+                );
         let note = |text: &str| {
             div()
                 .text_size(px(theme::FONT_UI))
@@ -1077,10 +1099,7 @@ impl ExplorerApp {
                     card = card.child(duplicate_row(index, group, cx));
                 }
                 if groups.len() > 12 {
-                    card = card.child(note(&format!(
-                        "and {} more groups",
-                        groups.len() - 12
-                    )));
+                    card = card.child(note(&format!("and {} more groups", groups.len() - 12)));
                 }
             }
         }
@@ -1193,9 +1212,7 @@ fn suggestion_card(
                 .text_color(rgb(theme::faint()))
                 .child(detail),
         )
-        .child(
-            ui::pill_button(title, action, icons::CHEVRON_RIGHT).on_click(on_click),
-        )
+        .child(ui::pill_button(title, action, icons::CHEVRON_RIGHT).on_click(on_click))
 }
 
 fn large_files_card(scan: &ScanResult, cx: &mut Context<ExplorerApp>) -> Div {
@@ -1368,7 +1385,10 @@ fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
             match child.name.to_ascii_lowercase().as_str() {
                 "$recycle.bin" => recycle = recycle.saturating_add(size),
                 "users" => user = user.saturating_add(size),
-                "windows" | "program files" | "program files (x86)" | "programdata"
+                "windows"
+                | "program files"
+                | "program files (x86)"
+                | "programdata"
                 | "system volume information" => system = system.saturating_add(size),
                 _ => other = other.saturating_add(size),
             }
@@ -1402,19 +1422,16 @@ fn categorize(scan: &ScanResult) -> Vec<(&'static str, u64, u32)> {
             let bucket = match extension.as_str() {
                 "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "svg" | "ico" | "avif"
                 | "heic" | "tiff" | "tif" | "psd" => &mut images,
-                "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "m4v" | "flv" | "mpg"
-                | "mpeg" => &mut videos,
-                "mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac" | "wma" => {
-                    &mut audio
+                "mp4" | "mkv" | "mov" | "avi" | "wmv" | "webm" | "m4v" | "flv" | "mpg" | "mpeg" => {
+                    &mut videos
                 }
-                "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "md"
-                | "rtf" | "csv" | "odt" | "ods" => &mut documents,
-                "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "bz2" | "iso" | "cab" => {
-                    &mut archives
-                }
-                "exe" | "dll" | "msi" | "msix" | "appx" | "rs" | "js" | "ts" | "py"
-                | "cpp" | "c" | "h" | "java" | "cs" | "go" | "json" | "toml" | "yaml"
-                | "yml" | "html" | "css" | "sh" | "bat" | "cmd" => &mut code,
+                "mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac" | "wma" => &mut audio,
+                "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "md" | "rtf"
+                | "csv" | "odt" | "ods" => &mut documents,
+                "zip" | "rar" | "7z" | "tar" | "gz" | "xz" | "bz2" | "iso" | "cab" => &mut archives,
+                "exe" | "dll" | "msi" | "msix" | "appx" | "rs" | "js" | "ts" | "py" | "cpp"
+                | "c" | "h" | "java" | "cs" | "go" | "json" | "toml" | "yaml" | "yml" | "html"
+                | "css" | "sh" | "bat" | "cmd" => &mut code,
                 _ => &mut other,
             };
             *bucket = bucket.saturating_add(size);
@@ -1484,8 +1501,7 @@ fn empty_note(cx: &mut Context<ExplorerApp>) -> Div {
                 .child("Nothing scanned yet"),
         )
         .child(
-            ui::pill_button("storage-empty-scan", "Scan", icons::ROTATE_CW).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx)),
-            ),
+            ui::pill_button("storage-empty-scan", "Scan", icons::ROTATE_CW)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_scan(cx))),
         )
 }

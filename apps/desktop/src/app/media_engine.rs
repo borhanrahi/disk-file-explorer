@@ -67,20 +67,19 @@ mod imp {
     use super::{MediaEvent, PlaybackState, VideoRect};
     use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicIsize, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicIsize, Ordering};
     use std::time::{Duration, Instant};
 
     use crate::app::mpv::Mpv;
     use std::sync::Arc;
-    use windows::core::PCWSTR;
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{
         BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen,
         CreateRoundRectRgn, CreateSolidBrush, DEFAULT_CHARSET, DEFAULT_PITCH, DRAW_TEXT_FORMAT,
         DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW,
         Ellipse, EndPaint, FF_SWISS, FillRect, GetMonitorInfoW, GetStockObject, HDC, HFONT,
-        InvalidateRect, LineTo, MONITORINFO, MONITOR_DEFAULTTONEAREST, MonitorFromWindow, MoveToEx,
+        InvalidateRect, LineTo, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow, MoveToEx,
         NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, RoundRect, SelectObject, SetBkMode,
         SetTextColor, SetWindowRgn, TRANSPARENT,
     };
@@ -88,15 +87,16 @@ mod imp {
     use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
     use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, GWLP_HWNDPARENT, GWL_EXSTYLE, GWL_STYLE, GetClientRect,
-        GetCursorPos, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, KillTimer,
-        RegisterClassW, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
-        SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_DROPFILES, WM_ERASEBKGND,
-        WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-        WM_MOUSEWHEEL, WM_PAINT, WM_RBUTTONUP, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CLIPCHILDREN,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE, CS_DBLCLKS,
+        CS_DBLCLKS, CreateWindowExW, DefWindowProcW, GWL_EXSTYLE, GWL_STYLE, GWLP_HWNDPARENT,
+        GetClientRect, GetCursorPos, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible,
+        KillTimer, RegisterClassW, SW_HIDE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_SHOWWINDOW, SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
+        SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WM_DROPFILES, WM_ERASEBKGND, WM_LBUTTONDBLCLK,
+        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
+        WM_RBUTTONUP, WM_SIZE, WM_TIMER, WNDCLASSW, WS_CLIPCHILDREN, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
+    use windows::core::PCWSTR;
 
     const PLAY_TIMER: usize = 1;
     const ATTACH_TIMER: usize = 2;
@@ -249,12 +249,15 @@ mod imp {
             rect.height.max(9),
         );
         let first_show = last_placed.is_none();
-        if last_placed == Some(desired) && !first_show && unsafe { IsWindowVisible(handle) }.as_bool() {
+        if last_placed == Some(desired)
+            && !first_show
+            && unsafe { IsWindowVisible(handle) }.as_bool()
+        {
             return;
         }
         unsafe {
             use windows::Win32::UI::WindowsAndMessaging::{
-                GetWindow, GW_HWNDPREV, HWND_TOP, SWP_NOZORDER,
+                GW_HWNDPREV, GetWindow, HWND_TOP, SWP_NOZORDER,
             };
             let previous = GetWindow(owner, GW_HWNDPREV)
                 .ok()
@@ -476,7 +479,14 @@ mod imp {
             return HIT_NONE;
         }
         if (42..=88).contains(&y) {
-            for hit in [HIT_PREV, HIT_PLAY, HIT_STOP, HIT_NEXT, HIT_MUTE, HIT_FULLSCREEN] {
+            for hit in [
+                HIT_PREV,
+                HIT_PLAY,
+                HIT_STOP,
+                HIT_NEXT,
+                HIT_MUTE,
+                HIT_FULLSCREEN,
+            ] {
                 let rect = control_rect(width, hit);
                 if x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom {
                     return hit;
@@ -784,12 +794,27 @@ mod imp {
             fill_circle(hdc, vx.max(vx1), sy, 5, knob);
 
             // Transport controls
-            for hit in [HIT_PREV, HIT_PLAY, HIT_STOP, HIT_NEXT, HIT_MUTE, HIT_FULLSCREEN] {
+            for hit in [
+                HIT_PREV,
+                HIT_PLAY,
+                HIT_STOP,
+                HIT_NEXT,
+                HIT_MUTE,
+                HIT_FULLSCREEN,
+            ] {
                 let rect = control_rect(width, hit);
                 let cx = (rect.left + rect.right) / 2;
                 let cy = (rect.top + rect.bottom) / 2;
                 if snap.hot == hit {
-                    fill_round(hdc, rect.left, rect.top, rect.right, rect.bottom, 7, hover_bg);
+                    fill_round(
+                        hdc,
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        rect.bottom,
+                        7,
+                        hover_bg,
+                    );
                 }
                 let glyph = match hit {
                     HIT_PREV => "\u{E892}",
@@ -1132,12 +1157,7 @@ mod imp {
                 return (0, 0);
             };
             let create = |name: &str,
-                          proc: unsafe extern "system" fn(
-                HWND,
-                u32,
-                WPARAM,
-                LPARAM,
-            ) -> LRESULT|
+                          proc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT|
              -> isize {
                 let class_name = wide(name);
                 let class = WNDCLASSW {
@@ -1150,9 +1170,7 @@ mod imp {
                 let _ = RegisterClassW(&class);
                 let title = wide("RustEx Media Controls");
                 CreateWindowExW(
-                    WINDOW_EX_STYLE(
-                        WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0,
-                    ),
+                    WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_TOPMOST.0),
                     PCWSTR(class_name.as_ptr()),
                     PCWSTR(title.as_ptr()),
                     WS_POPUP,
@@ -1387,7 +1405,11 @@ mod imp {
         unsafe {
             let handle = HWND(hwnd as *mut _);
             SetWindowLongPtrW(handle, GWLP_HWNDPARENT, 0);
-            SetWindowLongPtrW(handle, GWL_STYLE, (WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN).0 as isize);
+            SetWindowLongPtrW(
+                handle,
+                GWL_STYLE,
+                (WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN).0 as isize,
+            );
             SetWindowLongPtrW(
                 handle,
                 GWL_EXSTYLE,
@@ -1463,11 +1485,7 @@ mod imp {
                     0,
                     0,
                     0,
-                    SWP_NOACTIVATE
-                        | SWP_NOMOVE
-                        | SWP_NOSIZE
-                        | SWP_FRAMECHANGED
-                        | SWP_SHOWWINDOW,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED | SWP_SHOWWINDOW,
                 );
             }
             if parent != 0 {
@@ -1504,7 +1522,7 @@ mod imp {
                 let _ = DeleteObject(pen.into());
                 let _ = EndPaint(hwnd, &paint);
                 LRESULT(0)
-            }
+            },
             WM_LBUTTONUP => {
                 push_event(MediaEvent::PipClose);
                 LRESULT(0)
@@ -1634,7 +1652,8 @@ mod imp {
                             continue;
                         }
                         let mut buffer = vec![0u16; len + 1];
-                        let written = DragQueryFileW(hdrop, index, Some(buffer.as_mut_slice())) as usize;
+                        let written =
+                            DragQueryFileW(hdrop, index, Some(buffer.as_mut_slice())) as usize;
                         paths.push(PathBuf::from(String::from_utf16_lossy(&buffer[..written])));
                     }
                     DragFinish(hdrop);
@@ -1649,9 +1668,7 @@ mod imp {
     }
 
     fn current_player() -> Option<Arc<Mpv>> {
-        lock_host()
-            .as_ref()
-            .and_then(|host| host.player.clone())
+        lock_host().as_ref().and_then(|host| host.player.clone())
     }
 
     fn ensure_host(parent: isize) -> Result<isize, String> {
@@ -1785,7 +1802,8 @@ mod imp {
             ("sub-font-size", "40"),
             ("sub-border-size", "2"),
         ];
-        let mpv = Mpv::new(&options).map_err(|error| format!("Media engine could not start: {error}"))?;
+        let mpv =
+            Mpv::new(&options).map_err(|error| format!("Media engine could not start: {error}"))?;
         let player = Arc::new(mpv);
         let mut guard = lock_host();
         let Some(host) = guard.as_mut() else {
@@ -1832,7 +1850,10 @@ mod imp {
             args.push(options);
         }
         if let Err(error) = player.command(&args) {
-            return Err(format!("Media engine could not open {}: {error}", path.display()));
+            return Err(format!(
+                "Media engine could not open {}: {error}",
+                path.display()
+            ));
         }
         let fullscreen = lock_host()
             .as_ref()
@@ -1992,7 +2013,10 @@ mod imp {
                 let hide = host.visible || host.video_rect.is_some();
                 host.visible = false;
                 host.last_placed = None;
-                (hide.then_some(HWND(host.hwnd as *mut std::ffi::c_void)), false)
+                (
+                    hide.then_some(HWND(host.hwnd as *mut std::ffi::c_void)),
+                    false,
+                )
             } else {
                 let restore = host.video_rect.is_some();
                 if restore {
@@ -2019,7 +2043,8 @@ mod imp {
         }
         let mut point = POINT::default();
         unsafe {
-            let _ = windows::Win32::Graphics::Gdi::ClientToScreen(HWND(parent as *mut _), &mut point);
+            let _ =
+                windows::Win32::Graphics::Gdi::ClientToScreen(HWND(parent as *mut _), &mut point);
         }
         (point.x, point.y)
     }
@@ -2121,7 +2146,6 @@ mod imp {
     }
 
     pub fn set_playing(playing: bool) {
-
         let Some(player) = current_player() else {
             return;
         };

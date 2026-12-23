@@ -16,9 +16,7 @@ use gpui::{
     relative, rgb, rgba,
 };
 
-use crate::app::{
-    AppPage, ExplorerApp, InstallMonitorExportRequest, InstallMonitorPick,
-};
+use crate::app::{AppPage, ExplorerApp, InstallMonitorExportRequest, InstallMonitorPick};
 use crate::icons;
 use crate::{theme, ui};
 
@@ -323,10 +321,11 @@ impl ExplorerApp {
                             message: String::new(),
                         });
                     }
-                    let content = std::fs::read_to_string(&path).map_err(|error| TraceFileError {
-                        code: "importFailed",
-                        message: error.to_string(),
-                    })?;
+                    let content =
+                        std::fs::read_to_string(&path).map_err(|error| TraceFileError {
+                            code: "importFailed",
+                            message: error.to_string(),
+                        })?;
                     let summary = import_trace_file(&content)?;
                     Ok::<_, TraceFileError>((summary, list_traces()))
                 })
@@ -462,7 +461,11 @@ impl ExplorerApp {
                             .truncate()
                             .font_family(theme::MONO_FONT)
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(if selected_ok { theme::accent() } else { theme::faint() }))
+                            .text_color(rgb(if selected_ok {
+                                theme::accent()
+                            } else {
+                                theme::faint()
+                            }))
                             .child(status),
                     ),
             )
@@ -482,7 +485,8 @@ impl ExplorerApp {
     }
 
     fn ensure_monitor_poll(&mut self, cx: &mut Context<Self>) {
-        if self.install_monitor_poll_task.is_some() || !monitor_needs_poll(self.monitor_status.state)
+        if self.install_monitor_poll_task.is_some()
+            || !monitor_needs_poll(self.monitor_status.state)
         {
             return;
         }
@@ -710,22 +714,17 @@ impl ExplorerApp {
         let installer_path = self.monitor_status.installer_path.clone();
         let error = self.install_monitor_error.clone();
         let busy = self.install_monitor_action_task.is_some();
-        let mut column = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .py_2()
-            .child(
-                div()
-                    .text_size(px(theme::FONT_UI))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(theme::text()))
-                    .child(if analyzing {
-                        "Comparing this PC with the \"before\" snapshot…"
-                    } else {
-                        "Install with monitoring"
-                    }),
-            );
+        let mut column = div().flex().flex_col().gap_3().py_2().child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(theme::text()))
+                .child(if analyzing {
+                    "Comparing this PC with the \"before\" snapshot…"
+                } else {
+                    "Install with monitoring"
+                }),
+        );
         if let Some(path) = installer_path {
             column = column.child(
                 div()
@@ -792,10 +791,15 @@ impl ExplorerApp {
                         })),
                 )
                 .child(
-                    monitor_button("install-monitor-cancel", "Cancel monitoring", can_press, false)
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.cancel_monitored_install(cx);
-                        })),
+                    monitor_button(
+                        "install-monitor-cancel",
+                        "Cancel monitoring",
+                        can_press,
+                        false,
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.cancel_monitored_install(cx);
+                    })),
                 ),
         );
         column
@@ -819,17 +823,13 @@ impl ExplorerApp {
         } else {
             None
         };
-        let mut column = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .text_size(px(theme::FONT_UI))
-                    .text_color(rgb(theme::text_soft()))
-                    .line_height(relative(1.45))
-                    .child(INTRO),
-            );
+        let mut column = div().flex().flex_col().gap_3().child(
+            div()
+                .text_size(px(theme::FONT_UI))
+                .text_color(rgb(theme::text_soft()))
+                .line_height(relative(1.45))
+                .child(INTRO),
+        );
         if let Some(trace) = done_trace {
             let linked = match trace.program_name.as_deref() {
                 Some(name) => format!("Recorded the install of {name}."),
@@ -855,8 +855,9 @@ impl ExplorerApp {
                 .child(linked)
                 .child(counts);
             if trace.partial {
-                summary = summary
-                    .child("The snapshot stopped early to stay quick, so the record may be incomplete.");
+                summary = summary.child(
+                    "The snapshot stopped early to stay quick, so the record may be incomplete.",
+                );
             }
             column = column.child(summary);
         }
@@ -905,7 +906,9 @@ impl ExplorerApp {
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_UI))
                         .child(if installer.is_empty() {
-                            div().text_color(rgb(theme::faint())).child("A .exe or .msi file")
+                            div()
+                                .text_color(rgb(theme::faint()))
+                                .child("A .exe or .msi file")
                         } else {
                             div()
                                 .min_w_0()
@@ -940,10 +943,11 @@ impl ExplorerApp {
         }
         let can_start = !installer.trim().is_empty() && !busy;
         column = column.child(div().flex().child(
-            monitor_button("install-monitor-start", "Start monitoring", can_start, true)
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            monitor_button("install-monitor-start", "Start monitoring", can_start, true).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.start_monitored_install(cx);
-                })),
+                }),
+            ),
         ));
 
         let traces_heading = div()
@@ -977,18 +981,15 @@ impl ExplorerApp {
                                 !busy,
                                 false,
                             )
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.export_monitor_traces(None, cx);
-                            })),
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| {
+                                    this.export_monitor_traces(None, cx);
+                                },
+                            )),
                         )
                     }),
             );
-        let mut traces_section = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .pt_3()
-            .child(traces_heading);
+        let mut traces_section = div().flex().flex_col().gap_2().pt_3().child(traces_heading);
         traces_section = traces_section.child(
             div()
                 .text_size(px(theme::FONT_META))
@@ -1081,19 +1082,14 @@ impl ExplorerApp {
                 );
                 let trace_for_export = trace.clone();
                 let trace_id = trace.id.clone();
-                let mut title = div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(px(theme::FONT_UI))
-                            .text_color(rgb(theme::text()))
-                            .child(name),
-                    );
+                let mut title = div().flex().items_center().gap_2().min_w_0().child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(theme::FONT_UI))
+                        .text_color(rgb(theme::text()))
+                        .child(name),
+                );
                 if not_here {
                     title = title.child(
                         div()
@@ -1137,26 +1133,16 @@ impl ExplorerApp {
                             ),
                     )
                     .child(
-                        monitor_button(
-                            ("install-monitor-export", index),
-                            "Export",
-                            !busy,
-                            false,
-                        )
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.export_monitor_traces(Some(trace_for_export.clone()), cx);
-                        })),
+                        monitor_button(("install-monitor-export", index), "Export", !busy, false)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.export_monitor_traces(Some(trace_for_export.clone()), cx);
+                            })),
                     )
                     .child(
-                        monitor_button(
-                            ("install-monitor-delete", index),
-                            "Delete",
-                            !busy,
-                            false,
-                        )
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.delete_monitor_trace(trace_id.clone(), cx);
-                        })),
+                        monitor_button(("install-monitor-delete", index), "Delete", !busy, false)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.delete_monitor_trace(trace_id.clone(), cx);
+                            })),
                     );
                 list = list.child(row);
             }
@@ -1219,17 +1205,15 @@ fn import_error_text(code: &str, message: &str) -> String {
         "tooLarge" => {
             "That file is too large to be an install trace file (the limit is 16 MB).".to_string()
         }
-        "notJson" => {
-            "That file isn't an install trace file: it isn't readable JSON.".to_string()
-        }
-        "notTraceFile" => {
-            "That file isn't an install trace file exported by RustEx.".to_string()
-        }
+        "notJson" => "That file isn't an install trace file: it isn't readable JSON.".to_string(),
+        "notTraceFile" => "That file isn't an install trace file exported by RustEx.".to_string(),
         "newerVersion" => {
-            "That file was exported by a newer version of RustEx. Update the app to import it.".to_string()
+            "That file was exported by a newer version of RustEx. Update the app to import it."
+                .to_string()
         }
         "tooMany" => {
-            "That file holds more than 1000 install traces, more than RustEx imports at once.".to_string()
+            "That file holds more than 1000 install traces, more than RustEx imports at once."
+                .to_string()
         }
         _ => format!("Couldn't import the file: {message}"),
     }
@@ -1290,9 +1274,7 @@ fn monitor_button(
                 })
                 .active(|style| style.opacity(0.8));
         } else {
-            button = button
-                .text_color(rgb(theme::faint()))
-                .opacity(0.6);
+            button = button.text_color(rgb(theme::faint())).opacity(0.6);
         }
     }
     button

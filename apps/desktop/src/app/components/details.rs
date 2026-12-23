@@ -424,12 +424,20 @@ impl ExplorerApp {
                                         .child(icons::icon(
                                             icons::VIDEO,
                                             13.,
-                                            if builtin { theme::accent() } else { theme::muted() },
+                                            if builtin {
+                                                theme::accent()
+                                            } else {
+                                                theme::muted()
+                                            },
                                         ))
                                         .child("RustEx Media Engine")
                                         .child(div().flex_1())
                                         .when(builtin, |row| {
-                                            row.child(icons::icon(icons::CHECK, 12., theme::accent()))
+                                            row.child(icons::icon(
+                                                icons::CHECK,
+                                                12.,
+                                                theme::accent(),
+                                            ))
                                         }),
                                 )
                                 .child(
@@ -475,7 +483,11 @@ impl ExplorerApp {
                                         .child("Windows default")
                                         .child(div().flex_1())
                                         .when(explicit.as_deref() == Some("system"), |row| {
-                                            row.child(icons::icon(icons::CHECK, 12., theme::accent()))
+                                            row.child(icons::icon(
+                                                icons::CHECK,
+                                                12.,
+                                                theme::accent(),
+                                            ))
                                         }),
                                 )
                         })

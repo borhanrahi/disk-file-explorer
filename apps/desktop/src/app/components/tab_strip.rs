@@ -3,8 +3,8 @@
 
 use gpui::{
     ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    div, prelude::*, px, rgb, rgba,
+    MouseUpEvent, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, div,
+    prelude::*, px, rgb, rgba,
 };
 
 use super::tabs::tab_menu_state;
@@ -163,8 +163,7 @@ impl ExplorerApp {
                             .child(draft),
                     )
                     .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft()))),
-                None => tab
-                    .child(div().max_w(px(title_width)).truncate().child(title)),
+                None => tab.child(div().max_w(px(title_width)).truncate().child(title)),
             };
 
             if count > 1 {
@@ -218,9 +217,7 @@ impl ExplorerApp {
                 div()
                     .id("sessions-open")
                     .h(px(30.))
-                    .when(narrow, |button| {
-                        button.w(px(30.)).px_0().justify_center()
-                    })
+                    .when(narrow, |button| button.w(px(30.)).px_0().justify_center())
                     .when(!narrow, |button| button.px_3().gap_1())
                     .flex_none()
                     .rounded_full()
@@ -287,9 +284,7 @@ impl ExplorerApp {
                 div()
                     .id("palette-open")
                     .h(px(30.))
-                    .when(tiny, |button| {
-                        button.w(px(30.)).px_0().justify_center()
-                    })
+                    .when(tiny, |button| button.w(px(30.)).px_0().justify_center())
                     .when(!tiny, |button| button.px_3().gap_1())
                     .flex_none()
                     .rounded_full()
@@ -320,20 +315,20 @@ impl ExplorerApp {
                             .child(ui::kbd("Ctrl K"))
                     }),
             )
-            .on_mouse_move_all(move |event: &MouseMoveEvent, _phase, _hitbox, _window, cx| {
-                if event.pressed_button != Some(MouseButton::Left) {
-                    return;
-                }
-                let x = f32::from(event.position.x);
-                let y = f32::from(event.position.y);
-                weak_move
-                    .update(cx, |this, cx| this.on_tab_drag_move(x, y, cx))
-                    .ok();
-            })
+            .on_mouse_move_all(
+                move |event: &MouseMoveEvent, _phase, _hitbox, _window, cx| {
+                    if event.pressed_button != Some(MouseButton::Left) {
+                        return;
+                    }
+                    let x = f32::from(event.position.x);
+                    let y = f32::from(event.position.y);
+                    weak_move
+                        .update(cx, |this, cx| this.on_tab_drag_move(x, y, cx))
+                        .ok();
+                },
+            )
             .on_mouse_up_all(move |_event: &MouseUpEvent, _phase, _hitbox, _window, cx| {
-                weak_up
-                    .update(cx, |this, cx| this.finish_tab_drag(cx))
-                    .ok();
+                weak_up.update(cx, |this, cx| this.finish_tab_drag(cx)).ok();
             });
 
         if let Some(drag) = ghost {

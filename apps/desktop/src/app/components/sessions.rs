@@ -121,10 +121,11 @@ impl ExplorerApp {
                             .child("Restore"),
                     )
                     .child(
-                        ui::icon_button(("session-delete", index), icons::TRASH_2, false)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        ui::icon_button(("session-delete", index), icons::TRASH_2, false).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.delete_named_session(&delete_name, cx);
-                            })),
+                            }),
+                        ),
                     ),
             );
         }
@@ -258,7 +259,12 @@ impl ExplorerApp {
                                                     .text_color(rgb(theme::faint()))
                                                     .child("Session name…")
                                             })
-                                            .child(div().w(px(1.)).h(px(14.)).bg(rgb(theme::accent_soft())))
+                                            .child(
+                                                div()
+                                                    .w(px(1.))
+                                                    .h(px(14.))
+                                                    .bg(rgb(theme::accent_soft())),
+                                            )
                                             .child(div().flex_1()),
                                     )
                                     .child(

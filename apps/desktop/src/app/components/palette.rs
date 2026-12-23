@@ -1,7 +1,7 @@
 //! The Ctrl-K command palette.
 
 use gpui::{
-    Animation, AnimationExt, ClickEvent, Context, ParentElement, Stateful, Div,
+    Animation, AnimationExt, ClickEvent, Context, Div, ParentElement, Stateful,
     StatefulInteractiveElement, Styled, div, ease_out_quint, millis, prelude::*, px, rgb, rgba,
 };
 
@@ -19,7 +19,8 @@ impl ExplorerApp {
             .id("palette-list")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .p_1p5();
 
         for (index, item) in items.iter().enumerate() {

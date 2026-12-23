@@ -4,8 +4,8 @@
 use std::sync::atomic::Ordering;
 
 use gpui::{
-    Animation, AnimationExt, millis, relative,
-    ClickEvent, Context, Div, FontWeight, ParentElement, Styled, div, prelude::*, px, rgb, rgba,
+    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, ParentElement, Styled, div,
+    millis, prelude::*, px, relative, rgb, rgba,
 };
 
 use crate::app::{AppPage, ExplorerApp};
@@ -68,7 +68,8 @@ impl ExplorerApp {
             .id("junk-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .flex()
             .flex_col()
             .gap_3()
@@ -134,11 +135,7 @@ impl ExplorerApp {
                                     this.note_open_selection(cx);
                                 }))
                                 .when(all_selected, |check| {
-                                    check.child(icons::icon(
-                                        icons::CHECK,
-                                        11.,
-                                        theme::on_accent(),
-                                    ))
+                                    check.child(icons::icon(icons::CHECK, 11., theme::on_accent()))
                                 }),
                         )
                         .child(
@@ -212,11 +209,7 @@ impl ExplorerApp {
                                 .items_center()
                                 .justify_center()
                                 .when(checked, |check| {
-                                    check.child(icons::icon(
-                                        icons::CHECK,
-                                        11.,
-                                        theme::on_accent(),
-                                    ))
+                                    check.child(icons::icon(icons::CHECK, 11., theme::on_accent()))
                                 }),
                         )
                         .child(icons::icon(icon, 14., theme::slate()))
@@ -776,9 +769,7 @@ impl ExplorerApp {
                     .text_color(rgb(theme::text_soft()))
                     .cursor_pointer()
                     .hover(|style| style.bg(rgb(theme::raised_hover())))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.cancel_junk_scan(cx)
-                    }))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_junk_scan(cx)))
                     .child("Cancel scan"),
             )
     }
@@ -874,9 +865,11 @@ impl ExplorerApp {
                         button
                             .cursor_pointer()
                             .hover(|style| style.bg(rgb(theme::raised_hover())))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.cancel_junk_clean(cx)
-                            }))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.cancel_junk_clean(cx)
+                                }),
+                            )
                     })
                     .child(if cancelled {
                         "Stopping after this rule…"
@@ -921,7 +914,8 @@ impl ExplorerApp {
                 })
                 .map(|entry| entry.rule.id.clone())
                 .collect();
-            self.junk_selected.insert(crate::app::RECYCLE_BIN.to_string());
+            self.junk_selected
+                .insert(crate::app::RECYCLE_BIN.to_string());
             self.note_open_selection(cx);
             return;
         }

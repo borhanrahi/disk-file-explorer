@@ -50,8 +50,7 @@ impl ExplorerApp {
                     .active(|style| style.opacity(0.8))
                     .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                         let position = event.position();
-                        this.sort_menu_pos =
-                            (f32::from(position.x), f32::from(position.y));
+                        this.sort_menu_pos = (f32::from(position.x), f32::from(position.y));
                         this.sort_menu_open = !this.sort_menu_open;
                         cx.notify();
                     }))
@@ -78,14 +77,13 @@ impl ExplorerApp {
                 .border_color(rgba(theme::border()))
                 .bg(rgb(theme::raised()));
             for (index, mode) in ViewMode::ALL.into_iter().enumerate() {
-                switcher = switcher.child(
-                    view_tab(index, mode, self.pane().view == mode).on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
+                switcher =
+                    switcher.child(view_tab(index, mode, self.pane().view == mode).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.set_view(mode);
                             cx.notify();
-                        },
-                    )),
-                );
+                        }),
+                    ));
             }
             bar = bar.child(switcher);
         }
@@ -133,7 +131,11 @@ impl ExplorerApp {
                 .child(icons::icon(
                     if hidden { icons::EYE } else { icons::EYE_OFF },
                     14.,
-                    if hidden { theme::accent() } else { theme::muted() },
+                    if hidden {
+                        theme::accent()
+                    } else {
+                        theme::muted()
+                    },
                 ));
             if !compact {
                 toggle = toggle.child(if hidden { "Hidden shown" } else { "Hidden" });
@@ -149,64 +151,66 @@ impl ExplorerApp {
                 )
                 .child(
                     ui::icon_button("quick-search", icons::SEARCH, self.quick_search.is_some())
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.open_quick_search(cx)
-                        }))
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.open_quick_search(cx)),
+                        )
                         .tooltip(ui::tooltip("Search everything · Alt Space")),
                 );
         }
-        bar = bar
-            .child(div().flex_1().min_w_0())
-            .when(self.recycle_view(), |bar| {
-                bar.child(
-                    div()
-                        .id("empty-recycle")
-                        .h(px(28.))
-                        .px_2()
-                        .flex_none()
-                        .rounded(px(theme::RADIUS_SM))
-                        .border_1()
-                        .border_color(rgba((theme::rose() << 8) | 0x55))
-                        .bg(rgba((theme::rose() << 8) | 0x12))
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .cursor_pointer()
-                        .text_size(px(theme::FONT_UI))
-                        .text_color(rgb(theme::rose()))
-                        .hover(|style| style.bg(rgba((theme::rose() << 8) | 0x22)))
-                        .active(|style| style.opacity(0.8))
+        bar =
+            bar.child(div().flex_1().min_w_0())
+                .when(self.recycle_view(), |bar| {
+                    bar.child(
+                        div()
+                            .id("empty-recycle")
+                            .h(px(28.))
+                            .px_2()
+                            .flex_none()
+                            .rounded(px(theme::RADIUS_SM))
+                            .border_1()
+                            .border_color(rgba((theme::rose() << 8) | 0x55))
+                            .bg(rgba((theme::rose() << 8) | 0x12))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .cursor_pointer()
+                            .text_size(px(theme::FONT_UI))
+                            .text_color(rgb(theme::rose()))
+                            .hover(|style| style.bg(rgba((theme::rose() << 8) | 0x22)))
+                            .active(|style| style.opacity(0.8))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.request_empty_recycle(cx)
+                            }))
+                            .child(icons::icon(icons::TRASH_2, 13., theme::rose()))
+                            .when(!compact, |button| button.child("Empty Recycle Bin")),
+                    )
+                })
+                .child(
+                    ui::icon_button("preview-toggle", icons::EYE, self.preview_open)
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.request_empty_recycle(cx)
+                            this.toggle_preview(cx);
                         }))
-                        .child(icons::icon(icons::TRASH_2, 13., theme::rose()))
-                        .when(!compact, |button| button.child("Empty Recycle Bin")),
+                        .tooltip(ui::tooltip("Preview pane · Ctrl Shift E")),
                 )
-            })
-            .child(
-                ui::icon_button("preview-toggle", icons::EYE, self.preview_open)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.toggle_preview(cx);
-                    }))
-                    .tooltip(ui::tooltip("Preview pane · Ctrl Shift E")),
-            )
-            .child(
-                ui::icon_button("split-toggle", icons::PANEL_RIGHT, self.panes.len() > 1)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.toggle_split(cx);
-                    }))
-                    .tooltip(ui::tooltip(if self.panes.len() > 1 {
-                        "Close the second pane · Ctrl Shift B"
-                    } else {
-                        "Dual pane · Ctrl Shift B"
-                    })),
-            );
+                .child(
+                    ui::icon_button("split-toggle", icons::PANEL_RIGHT, self.panes.len() > 1)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.toggle_split(cx);
+                        }))
+                        .tooltip(ui::tooltip(if self.panes.len() > 1 {
+                            "Close the second pane · Ctrl Shift B"
+                        } else {
+                            "Dual pane · Ctrl Shift B"
+                        })),
+                );
         let shelf_count = self.settings.shelf.len();
         let mut shelf = div()
             .id("shelf-toggle")
             .h(px(28.))
             .flex_none()
-            .when(compact, |button| button.w(px(30.)).justify_center().rounded_full())
+            .when(compact, |button| {
+                button.w(px(30.)).justify_center().rounded_full()
+            })
             .when(!compact, |button| button.px_2().rounded_full())
             .flex()
             .items_center()
@@ -249,16 +253,14 @@ impl ExplorerApp {
         } else {
             shelf = shelf.child(format!("Shelf {shelf_count}"));
         }
-        bar = bar
-            .child(shelf)
-            .child(
-                ui::icon_button("details-toggle", icons::PANEL_RIGHT, self.details_open)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.details_open = !this.details_open;
-                        cx.notify();
-                    }))
-                    .tooltip(ui::tooltip("Details panel")),
-            );
+        bar = bar.child(shelf).child(
+            ui::icon_button("details-toggle", icons::PANEL_RIGHT, self.details_open)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.details_open = !this.details_open;
+                    cx.notify();
+                }))
+                .tooltip(ui::tooltip("Details panel")),
+        );
         bar
     }
 }

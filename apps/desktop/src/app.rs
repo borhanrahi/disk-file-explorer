@@ -5,14 +5,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use dfe_core::{
-    DriveInfo, EntryInfo, EntryKind, InstallScope, InstalledApp,
-    LeftoverReport, Location, ScanMode,
+    DriveInfo, EntryInfo, EntryKind, InstallScope, InstalledApp, LeftoverReport, Location, ScanMode,
 };
 use gpui::{
-    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight, ParentElement,
-    Render, RenderImage, ScrollStrategy, StatefulInteractiveElement, Styled, Subscription, Task, UniformListScrollHandle,
-    Window, deferred, div, millis, prelude::*, px, rgb,
-    rgba,
+    Animation, AnimationExt, AnyElement, ClickEvent, Context, Div, FocusHandle, FontWeight,
+    ParentElement, Render, RenderImage, ScrollStrategy, StatefulInteractiveElement, Styled,
+    Subscription, Task, UniformListScrollHandle, Window, deferred, div, millis, prelude::*, px,
+    rgb, rgba,
 };
 
 use dfe_vfs::{
@@ -373,7 +372,10 @@ enum QuickLookBody {
     Markdown(String),
     Csv(dfe_vfs::CsvTable),
     Email(dfe_vfs::EmailPreview),
-    Hex { bytes: Arc<Vec<u8>>, total: u64 },
+    Hex {
+        bytes: Arc<Vec<u8>>,
+        total: u64,
+    },
     Archive(Vec<dfe_vfs::ArchiveEntryInfo>),
     Document(String),
     Image(ImageState),
@@ -455,6 +457,8 @@ pub struct ExplorerApp {
     sort_menu_open: bool,
     view_menu_open: bool,
     view_menu_pos: (f32, f32),
+    /// The "Group by" flyout of the view menu is open.
+    view_group_open: bool,
     sort_menu_pos: (f32, f32),
     name_edit: Option<NameEdit>,
     file_clipboard: Option<FileClipboard>,
@@ -618,7 +622,8 @@ pub struct ExplorerApp {
     organizer: Option<components::organizer::OrganizerState>,
     organizer_task: Option<Task<()>>,
     /// Quick search: the panel, the per-drive name indexes and the build state.
-    quick_search: Option<components::quick_search::QuickSearchState>,    search_indexes: HashMap<String, Arc<dfe_vfs::nameindex::NameIndex>>,
+    quick_search: Option<components::quick_search::QuickSearchState>,
+    search_indexes: HashMap<String, Arc<dfe_vfs::nameindex::NameIndex>>,
     search_progress: HashMap<String, Arc<dfe_vfs::nameindex::IndexProgress>>,
     search_building: HashSet<String>,
     search_tasks: Vec<Task<()>>,
@@ -735,6 +740,7 @@ impl ExplorerApp {
             sort_menu_open: false,
             view_menu_open: false,
             view_menu_pos: (12., 132.),
+            view_group_open: false,
             sort_menu_pos: (12., 132.),
             name_edit: None,
             file_clipboard: None,
@@ -915,12 +921,14 @@ impl ExplorerApp {
         HOTKEY.call_once(|| {
             let _ = dfe_vfs::hotkey::spawn_quick_search_hotkey();
         });
-        app.hotkey_task = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            if dfe_vfs::hotkey::take_pressed() {
-                this.update(cx, |this, cx| this.open_quick_search(cx)).ok();
+        app.hotkey_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(200))
+                    .await;
+                if dfe_vfs::hotkey::take_pressed() {
+                    this.update(cx, |this, cx| this.open_quick_search(cx)).ok();
+                }
             }
         }));
         app._activation = Some(cx.observe_window_activation(window, |this, window, cx| {
@@ -1121,7 +1129,11 @@ impl ExplorerApp {
         if pane.visible.is_empty() {
             return;
         }
-        pane.selection = pane.visible.iter().map(|entry| entry.path.clone()).collect();
+        pane.selection = pane
+            .visible
+            .iter()
+            .map(|entry| entry.path.clone())
+            .collect();
         pane.anchor = Some(0);
         cx.notify();
     }
@@ -1282,9 +1294,7 @@ impl ExplorerApp {
                                             tab.error = Some(error);
                                         }
                                     }
-                                    if done
-                                        || last_paint.elapsed() >= Duration::from_millis(100)
-                                    {
+                                    if done || last_paint.elapsed() >= Duration::from_millis(100) {
                                         this.refresh_visible();
                                         last_paint = Instant::now();
                                         cx.notify();
@@ -1421,7 +1431,12 @@ impl ExplorerApp {
             sort_dir: Some(pane.sort_dir),
             group_by: Some(pane.group_by.key().to_string()),
             show_hidden: Some(pane.show_hidden),
-            columns: Some(pane.detail_columns.iter().map(|column| column.key().to_string()).collect()),
+            columns: Some(
+                pane.detail_columns
+                    .iter()
+                    .map(|column| column.key().to_string())
+                    .collect(),
+            ),
         };
         self.settings.set_layout(&path, layout);
         dfe_vfs::settings::save(&self.settings);
@@ -1430,17 +1445,10 @@ impl ExplorerApp {
     /// Snapshot every open tab into a saveable session.
     pub(crate) fn session_snapshot(&self) -> dfe_vfs::settings::SavedSession {
         let saved = |pane: &Pane| -> (Vec<dfe_vfs::settings::SavedTab>, usize) {
-            (
-                pane.tabs.iter().map(Tab::to_saved).collect(),
-                pane.active,
-            )
+            (pane.tabs.iter().map(Tab::to_saved).collect(), pane.active)
         };
         let (tabs, active) = saved(&self.panes[0]);
-        let (secondary, secondary_active) = self
-            .panes
-            .get(1)
-            .map(saved)
-            .unwrap_or_default();
+        let (secondary, secondary_active) = self.panes.get(1).map(saved).unwrap_or_default();
         dfe_vfs::settings::SavedSession {
             tabs,
             active,
@@ -1780,9 +1788,7 @@ impl ExplorerApp {
             } else {
                 match dfe_vfs::materialize_remote(&entry.path) {
                     Ok(target) => open_path(&target.to_string_lossy()),
-                    Err(error) => {
-                        self.notice = Some(format!("Could not fetch the file: {error}"))
-                    }
+                    Err(error) => self.notice = Some(format!("Could not fetch the file: {error}")),
                 }
                 cx.notify();
             }
@@ -1976,8 +1982,7 @@ impl ExplorerApp {
             return;
         }
         if dfe_vfs::is_inside_archive(&self.current_path()) {
-            let Some((archive, inner)) =
-                dfe_vfs::archive::split_archive_path(&self.current_path())
+            let Some((archive, inner)) = dfe_vfs::archive::split_archive_path(&self.current_path())
             else {
                 cx.notify();
                 return;
@@ -2065,8 +2070,7 @@ impl ExplorerApp {
             return;
         }
         if dfe_vfs::is_inside_archive(&self.current_path()) {
-            let Some((archive, inner)) =
-                dfe_vfs::archive::split_archive_path(&self.current_path())
+            let Some((archive, inner)) = dfe_vfs::archive::split_archive_path(&self.current_path())
             else {
                 cx.notify();
                 return;
@@ -2104,9 +2108,7 @@ impl ExplorerApp {
                 name = format!("{base_name} {index}.{extension}");
                 index += 1;
             }
-            let staging = std::env::temp_dir()
-                .join("rustex")
-                .join("upload");
+            let staging = std::env::temp_dir().join("rustex").join("upload");
             let _ = std::fs::create_dir_all(&staging);
             let local = staging.join(&name);
             let outcome = std::fs::write(&local, contents)
@@ -2226,16 +2228,18 @@ impl ExplorerApp {
         }
         let index = self.selected_index().unwrap_or(0);
         let paths = self.pane().selection.clone();
+        let mut recycled = 0;
         let mut deleted = 0;
         let mut failed = 0;
         let mut first_error = None;
         for path in &paths {
-            match trash::delete(path) {
-                Ok(()) => deleted += 1,
+            match trash_or_delete(path) {
+                Ok(true) => recycled += 1,
+                Ok(false) => deleted += 1,
                 Err(error) => {
                     failed += 1;
                     if first_error.is_none() {
-                        first_error = Some(error.to_string());
+                        first_error = Some(error);
                     }
                 }
             }
@@ -2250,11 +2254,21 @@ impl ExplorerApp {
             let next = index.min(left - 1);
             self.select_only(next);
         }
+        let mut summary = Vec::new();
+        if recycled > 0 {
+            summary.push(format!("Moved {recycled} item(s) to the Recycle Bin"));
+        }
+        if deleted > 0 {
+            summary.push(format!("Deleted {deleted} item(s) permanently"));
+        }
+        let summary = summary.join(", ");
         self.notice = Some(if failed == 0 {
-            format!("Moved {deleted} item(s) to the Recycle Bin")
+            summary
+        } else if summary.is_empty() {
+            format!("{failed} failed: {}", first_error.unwrap_or_default())
         } else {
             format!(
-                "Moved {deleted}, {failed} failed: {}",
+                "{summary}, {failed} failed: {}",
                 first_error.unwrap_or_default()
             )
         });
@@ -2339,9 +2353,8 @@ impl ExplorerApp {
             let mut changes = Vec::new();
             for source in &clipboard.paths {
                 if dfe_vfs::is_inside_archive(source) {
-                    self.notice = Some(
-                        "Extract the files before adding them to another archive".to_string(),
-                    );
+                    self.notice =
+                        Some("Extract the files before adding them to another archive".to_string());
                     cx.notify();
                     return;
                 }
@@ -2378,7 +2391,11 @@ impl ExplorerApp {
         }
         let target_dir = PathBuf::from(self.current_path());
         if dfe_vfs::is_remote_path(&self.current_path()) {
-            if clipboard.paths.iter().any(|path| dfe_vfs::is_remote_path(path)) {
+            if clipboard
+                .paths
+                .iter()
+                .any(|path| dfe_vfs::is_remote_path(path))
+            {
                 self.notice = Some("Copying between servers is not supported".to_string());
                 cx.notify();
                 return;
@@ -2659,7 +2676,8 @@ impl ExplorerApp {
                 for pixel in icon.rgba.chunks_exact_mut(4) {
                     pixel.swap(0, 2);
                 }
-                if let Some(buffer) = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba) {
+                if let Some(buffer) = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba)
+                {
                     let frame = image::Frame::new(buffer);
                     ready.insert(id, Arc::new(RenderImage::new(vec![frame])));
                 }
@@ -2759,12 +2777,10 @@ impl ExplorerApp {
         let needle = self.apps_filter.trim().to_lowercase();
         self.apps
             .iter()
-            .filter(|app| {
-                match self.apps_tab {
-                    AppsTab::Apps => !dfe_core::is_system_app(app),
-                    AppsTab::System => dfe_core::is_system_app(app),
-                    AppsTab::Startup => true,
-                }
+            .filter(|app| match self.apps_tab {
+                AppsTab::Apps => !dfe_core::is_system_app(app),
+                AppsTab::System => dfe_core::is_system_app(app),
+                AppsTab::Startup => true,
             })
             .filter(|app| {
                 if !needle.is_empty() && !app_matches(app, &needle) {
@@ -2922,9 +2938,7 @@ impl Render for ExplorerApp {
         if self.notice.is_some() && self.notice_task.is_none() {
             let shown = self.notice.clone().unwrap_or_default();
             self.notice_task = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_secs(4))
-                    .await;
+                cx.background_executor().timer(Duration::from_secs(4)).await;
                 this.update(cx, |this, cx| {
                     if this.notice.as_deref() == Some(shown.as_str()) {
                         this.notice = None;
@@ -3032,9 +3046,7 @@ impl Render for ExplorerApp {
                                         } else {
                                             1.
                                         };
-                                        toast
-                                            .opacity(opacity)
-                                            .mt(px(10. * (1. - opacity)))
+                                        toast.opacity(opacity).mt(px(10. * (1. - opacity)))
                                     },
                                 )
                                 .child(icons::icon(icons::INFO, 13., theme::accent()))
@@ -3049,12 +3061,10 @@ impl Render for ExplorerApp {
                                         .justify_center()
                                         .cursor_pointer()
                                         .hover(|style| style.bg(rgba(theme::hover_strong())))
-                                        .on_click(cx.listener(
-                                            |this, _: &ClickEvent, _, cx| {
-                                                this.notice = None;
-                                                cx.notify();
-                                            },
-                                        ))
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.notice = None;
+                                            cx.notify();
+                                        }))
                                         .child(icons::icon(icons::X, 11., theme::muted())),
                                 ),
                         ),
@@ -3228,6 +3238,18 @@ fn split_words(text: &str) -> Vec<String> {
 
 fn menu_divider() -> Div {
     div().my_1().h(px(1.)).bg(rgba(theme::border_soft()))
+}
+
+/// Send a path to the Recycle Bin; when the shell refuses (protected files,
+/// no Recycle Bin on the volume, a broken shell handler), delete it for real
+/// with the fast parallel remover. Returns true when it was recycled.
+pub(crate) fn trash_or_delete(path: &str) -> Result<bool, String> {
+    match trash::delete(path) {
+        Ok(()) => Ok(true),
+        Err(trash_error) => dfe_vfs::remove_path(Path::new(path))
+            .map(|()| false)
+            .map_err(|error| format!("{trash_error}; {error}")),
+    }
 }
 
 fn group_label(label: &'static str) -> Div {

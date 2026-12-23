@@ -2,11 +2,16 @@
 
 use gpui::{Context, KeyDownEvent, Window};
 
-use crate::app::{AppChip, AppPage, ExplorerApp};
 use crate::app::media_engine;
+use crate::app::{AppChip, AppPage, ExplorerApp};
 
 impl ExplorerApp {
-    pub(crate) fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn on_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
         let modifiers = keystroke.modifiers;
@@ -180,7 +185,9 @@ impl ExplorerApp {
             if key == "escape" {
                 let running = self.convert.as_ref().is_some_and(|state| state.running);
                 if running {
-                    if let Some(cancel) = self.convert.as_ref().and_then(|state| state.cancel.clone()) {
+                    if let Some(cancel) =
+                        self.convert.as_ref().and_then(|state| state.cancel.clone())
+                    {
                         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
                 } else {
@@ -303,24 +310,27 @@ impl ExplorerApp {
                     self.settings.player.muted = false;
                     self.settings.player.volume =
                         (self.settings.player.volume + 0.1).clamp(0.0, 1.0);
-                    media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
+                    media_engine::set_sound(
+                        self.settings.player.volume,
+                        self.settings.player.muted,
+                    );
                     dfe_vfs::settings::save(&self.settings);
                     cx.notify();
                 }
                 "down" => {
                     self.settings.player.volume =
                         (self.settings.player.volume - 0.1).clamp(0.0, 1.0);
-                    media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
+                    media_engine::set_sound(
+                        self.settings.player.volume,
+                        self.settings.player.muted,
+                    );
                     dfe_vfs::settings::save(&self.settings);
                     cx.notify();
                 }
                 "p" => self.media_enter_pip(cx),
                 "f" => self.toggle_media_fullscreen(cx),
                 "escape" => {
-                    let fullscreen = self
-                        .media
-                        .as_ref()
-                        .is_some_and(|media| media.fullscreen);
+                    let fullscreen = self.media.as_ref().is_some_and(|media| media.fullscreen);
                     if fullscreen {
                         self.toggle_media_fullscreen(cx);
                     } else {
@@ -396,6 +406,7 @@ impl ExplorerApp {
         if self.view_menu_open {
             if key == "escape" {
                 self.view_menu_open = false;
+                self.view_group_open = false;
                 cx.notify();
             }
             return;
@@ -484,10 +495,7 @@ impl ExplorerApp {
                     }
                     "v" => {
                         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                            let cleaned = text
-                                .trim()
-                                .trim_matches('"')
-                                .replace(['\r', '\n'], "");
+                            let cleaned = text.trim().trim_matches('"').replace(['\r', '\n'], "");
                             let pane = self.pane_mut();
                             if pane.path_selected {
                                 pane.path_draft.clear();
@@ -678,4 +686,3 @@ impl ExplorerApp {
         }
     }
 }
-

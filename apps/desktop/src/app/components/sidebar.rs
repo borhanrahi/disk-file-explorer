@@ -133,20 +133,26 @@ impl ExplorerApp {
                 pill.hover(|style| style.bg(rgba(theme::hover())))
             })
             .active(|style| style.opacity(0.85))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| match action {
-                NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
-                NavAction::Dashboard => this.open_dashboard(cx),
-                NavAction::Disk => this.open_disk_analyzer_from_sidebar(cx),
-                NavAction::Storage => this.open_storage(cx),
-                NavAction::JunkCleaner => this.open_junk_cleaner(cx),
-                NavAction::Media => this.open_media_page(cx),
-                NavAction::Uninstaller => this.open_uninstaller(cx),
-                NavAction::Settings => this.open_settings(cx),
-            }))
+            .on_click(
+                cx.listener(move |this, _: &ClickEvent, _, cx| match action {
+                    NavAction::Explorer => this.set_page(AppPage::Explorer, cx),
+                    NavAction::Dashboard => this.open_dashboard(cx),
+                    NavAction::Disk => this.open_disk_analyzer_from_sidebar(cx),
+                    NavAction::Storage => this.open_storage(cx),
+                    NavAction::JunkCleaner => this.open_junk_cleaner(cx),
+                    NavAction::Media => this.open_media_page(cx),
+                    NavAction::Uninstaller => this.open_uninstaller(cx),
+                    NavAction::Settings => this.open_settings(cx),
+                }),
+            )
             .child(icons::icon(
                 icon,
                 16.,
-                if active { theme::accent() } else { theme::slate() },
+                if active {
+                    theme::accent()
+                } else {
+                    theme::slate()
+                },
             ))
             .child(div().flex_1().min_w_0().truncate().child(label))
             .when_some(badge.filter(|_| !narrow), |pill, badge| {
@@ -177,7 +183,8 @@ impl ExplorerApp {
             .id("sidebar-scroll")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll().scrollbar_width(px(8.))
+            .overflow_y_scroll()
+            .scrollbar_width(px(8.))
             .px_2()
             .pb_2();
 
@@ -287,20 +294,20 @@ impl ExplorerApp {
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                                if this.page == AppPage::DiskAnalyzer {
-                                    this.navigate_keep_page(menu_mount.clone(), cx);
-                                } else {
-                                    this.navigate(menu_mount.clone(), cx);
-                                    this.set_page(AppPage::Explorer, cx);
-                                }
-                                this.context_menu = Some(ContextMenuState::new(
-                                    f32::from(event.position.x),
-                                    f32::from(event.position.y),
-                                    false,
-                                    None,
-                                ));
-                                cx.stop_propagation();
-                                cx.notify();
+                            if this.page == AppPage::DiskAnalyzer {
+                                this.navigate_keep_page(menu_mount.clone(), cx);
+                            } else {
+                                this.navigate(menu_mount.clone(), cx);
+                                this.set_page(AppPage::Explorer, cx);
+                            }
+                            this.context_menu = Some(ContextMenuState::new(
+                                f32::from(event.position.x),
+                                f32::from(event.position.y),
+                                false,
+                                None,
+                            ));
+                            cx.stop_propagation();
+                            cx.notify();
                         }),
                     )
                     .child(icons::icon(
@@ -427,11 +434,18 @@ impl ExplorerApp {
                 let active = same_path(&current, &target);
                 let label = host.name.clone();
                 network_panel = network_panel.child(
-                    sidebar_item(("network-host", index), &label, icons::EXTERNAL_LINK, active)
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    sidebar_item(
+                        ("network-host", index),
+                        &label,
+                        icons::EXTERNAL_LINK,
+                        active,
+                    )
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
                             this.navigate(target.clone(), cx);
                             this.set_page(AppPage::Explorer, cx);
-                        })),
+                        },
+                    )),
                 );
             }
             scroll = scroll.child(network_panel);

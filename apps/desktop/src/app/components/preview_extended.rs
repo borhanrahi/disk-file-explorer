@@ -26,7 +26,8 @@ pub(crate) fn csv_body(table: &CsvTable, id_base: &'static str) -> AnyElement {
     for row in table.rows.iter().take(200) {
         for (index, field) in row.iter().enumerate() {
             if index < widths.len() {
-                widths[index] = widths[index].max((field.chars().count() as f32 * 7.5 + 20.).min(240.));
+                widths[index] =
+                    widths[index].max((field.chars().count() as f32 * 7.5 + 20.).min(240.));
             }
         }
     }
@@ -42,7 +43,11 @@ pub(crate) fn csv_body(table: &CsvTable, id_base: &'static str) -> AnyElement {
             .when(header, |row| row.bg(rgba(theme::border_soft())))
             .text_size(px(theme::FONT_META))
             .when(header, |row| row.font_weight(FontWeight::SEMIBOLD))
-            .text_color(rgb(if header { theme::text() } else { theme::text_soft() }));
+            .text_color(rgb(if header {
+                theme::text()
+            } else {
+                theme::text_soft()
+            }));
         for index in 0..columns {
             let value = cells.get(index).cloned().unwrap_or_default();
             row = row.child(
@@ -174,7 +179,8 @@ pub(crate) fn hex_body(bytes: Arc<Vec<u8>>, total: u64, id_base: &'static str) -
     if bytes.is_empty() {
         return note("This file is empty.");
     }
-    let rows = (bytes.len() + dfe_vfs::preview_extra::HEX_ROW - 1) / dfe_vfs::preview_extra::HEX_ROW;
+    let rows =
+        (bytes.len() + dfe_vfs::preview_extra::HEX_ROW - 1) / dfe_vfs::preview_extra::HEX_ROW;
     let data = bytes.clone();
     let list = uniform_list(
         format!("{id_base}-hex"),
@@ -191,9 +197,24 @@ pub(crate) fn hex_body(bytes: Arc<Vec<u8>>, total: u64, id_base: &'static str) -
                         .font_family(theme::MONO_FONT)
                         .text_size(px(theme::FONT_TINY))
                         .whitespace_nowrap()
-                        .child(div().flex_none().text_color(rgb(theme::faint())).child(offset))
-                        .child(div().flex_none().text_color(rgb(theme::text_soft())).child(hex))
-                        .child(div().flex_none().text_color(rgb(theme::accent_soft())).child(ascii))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(rgb(theme::faint()))
+                                .child(offset),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(rgb(theme::text_soft()))
+                                .child(hex),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(rgb(theme::accent_soft()))
+                                .child(ascii),
+                        )
                         .into_any_element()
                 })
                 .collect::<Vec<_>>()
@@ -241,11 +262,23 @@ pub(crate) fn archive_body(entries: &[ArchiveEntryInfo], id_base: &'static str) 
                         .pl(px(8. + depth as f32 * 14.))
                         .pr(px(8.))
                         .text_size(px(theme::FONT_META))
-                        .text_color(rgb(if entry.is_dir { theme::text() } else { theme::text_soft() }))
+                        .text_color(rgb(if entry.is_dir {
+                            theme::text()
+                        } else {
+                            theme::text_soft()
+                        }))
                         .child(icons::icon(
-                            if entry.is_dir { icons::FOLDER } else { icons::FILE },
+                            if entry.is_dir {
+                                icons::FOLDER
+                            } else {
+                                icons::FILE
+                            },
                             13.,
-                            if entry.is_dir { theme::amber() } else { theme::faint() },
+                            if entry.is_dir {
+                                theme::amber()
+                            } else {
+                                theme::faint()
+                            },
                         ))
                         .child(div().flex_1().min_w_0().truncate().child(name.to_string()))
                         .when(!entry.is_dir, |row| {
@@ -327,4 +360,3 @@ fn note(message: &str) -> AnyElement {
         .child(message.to_string())
         .into_any_element()
 }
-

@@ -175,7 +175,11 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
-        if self.media.as_ref().is_some_and(|media| media.track_menu.is_some()) {
+        if self
+            .media
+            .as_ref()
+            .is_some_and(|media| media.track_menu.is_some())
+        {
             media_engine::set_menu_open(false);
         }
         self.save_media_position();
@@ -199,15 +203,8 @@ impl ExplorerApp {
         };
         let volume = settings.volume;
         let muted = settings.muted;
-        let settings_open = self
-            .media
-            .as_ref()
-            .is_some_and(|media| media.settings_open);
-        let fullscreen = is_video
-            && self
-                .media
-                .as_ref()
-                .is_some_and(|media| media.fullscreen);
+        let settings_open = self.media.as_ref().is_some_and(|media| media.settings_open);
+        let fullscreen = is_video && self.media.as_ref().is_some_and(|media| media.fullscreen);
         let autoplay = self.settings.player.autoplay;
         let result = media_engine::play(&disk_path, start_at, volume, muted);
         let (mut state, error) = match result {
@@ -251,7 +248,8 @@ impl ExplorerApp {
             state,
             track_menu: None,
         });
-        self.settings.remember_media(&self.media.as_ref().unwrap().path);
+        self.settings
+            .remember_media(&self.media.as_ref().unwrap().path);
         dfe_vfs::settings::save(&self.settings);
         if self.page != crate::app::AppPage::Media {
             self.set_page(crate::app::AppPage::Media, cx);
@@ -327,113 +325,114 @@ impl ExplorerApp {
     fn start_media_tick(&mut self, cx: &mut Context<Self>) {
         self.media_generation += 1;
         let generation = self.media_generation;
-        self.media_tick = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(Duration::from_millis(100))
-                .await;
-            let alive = this.update(cx, |this, cx| {
-                if this.media_generation != generation {
-                    return false;
-                }
-                let step = this.settings.player.wheel_step();
-                let loop_file = this.settings.player.loop_file;
-                let mut changed = false;
-                for event in media_engine::take_events() {
-                    match event {
-                        MediaEvent::TogglePlay => this.media_toggle_play(cx),
-                        MediaEvent::WheelBack => {
-                            media_engine::seek_by(-step);
-                            changed = true;
-                        }
-                        MediaEvent::WheelForward => {
-                            media_engine::seek_by(step);
-                            changed = true;
-                        }
-                        MediaEvent::PipRestore => {
-                            media_engine::exit_pip();
-                            changed = true;
-                        }
-                        MediaEvent::PipClose => {
-                            media_engine::exit_pip();
-                            if this.page == crate::app::AppPage::Media {
+        self.media_tick = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let alive = this.update(cx, |this, cx| {
+                    if this.media_generation != generation {
+                        return false;
+                    }
+                    let step = this.settings.player.wheel_step();
+                    let loop_file = this.settings.player.loop_file;
+                    let mut changed = false;
+                    for event in media_engine::take_events() {
+                        match event {
+                            MediaEvent::TogglePlay => this.media_toggle_play(cx),
+                            MediaEvent::WheelBack => {
+                                media_engine::seek_by(-step);
                                 changed = true;
-                            } else {
+                            }
+                            MediaEvent::WheelForward => {
+                                media_engine::seek_by(step);
+                                changed = true;
+                            }
+                            MediaEvent::PipRestore => {
+                                media_engine::exit_pip();
+                                changed = true;
+                            }
+                            MediaEvent::PipClose => {
+                                media_engine::exit_pip();
+                                if this.page == crate::app::AppPage::Media {
+                                    changed = true;
+                                } else {
+                                    this.stop_media_playback();
+                                    cx.notify();
+                                    return false;
+                                }
+                            }
+                            MediaEvent::FullscreenExit => {
+                                media_engine::exit_fullscreen();
+                                if let Some(media) = this.media.as_mut() {
+                                    media.fullscreen = false;
+                                }
+                                changed = true;
+                            }
+                            MediaEvent::StopPlayback => {
+                                media_engine::exit_fullscreen();
                                 this.stop_media_playback();
                                 cx.notify();
                                 return false;
                             }
+                            MediaEvent::Previous => this.media_step(false, cx),
+                            MediaEvent::Next => this.media_step(true, cx),
+                            MediaEvent::VolumeChanged(volume, muted) => {
+                                this.settings.player.volume = volume;
+                                this.settings.player.muted = muted;
+                                dfe_vfs::settings::save(&this.settings);
+                                changed = true;
+                            }
+                            MediaEvent::DropPaths(paths) => {
+                                this.handle_media_drop(paths, cx);
+                                changed = true;
+                            }
+                            MediaEvent::ContextMenu { screen_x, screen_y } => {
+                                let (ox, oy, scale) = WINDOW_METRICS
+                                    .lock()
+                                    .map(|guard| *guard)
+                                    .unwrap_or((0., 0., 1.));
+                                let x = (screen_x as f32 - ox) / scale.max(0.1);
+                                let y = (screen_y as f32 - oy) / scale.max(0.1);
+                                this.open_track_menu(x, y, TrackMenuPage::Root, true, cx);
+                                changed = true;
+                            }
                         }
-                        MediaEvent::FullscreenExit => {
-                            media_engine::exit_fullscreen();
-                            if let Some(media) = this.media.as_mut() {
-                                media.fullscreen = false;
+                    }
+                    let new_state = media_engine::state();
+                    let Some(media) = this.media.as_mut() else {
+                        return false;
+                    };
+                    if let Some(state) = new_state {
+                        if state.ended && media.state.playing {
+                            if loop_file {
+                                media_engine::seek(0.0);
+                                media_engine::set_playing(true);
+                            } else {
+                                media_engine::set_playing(false);
+                                this.settings.set_media_position(&media.path, None);
+                                dfe_vfs::settings::save(&this.settings);
                             }
                             changed = true;
                         }
-                        MediaEvent::StopPlayback => {
-                            media_engine::exit_fullscreen();
-                            this.stop_media_playback();
-                            cx.notify();
-                            return false;
-                        }
-                        MediaEvent::Previous => this.media_step(false, cx),
-                        MediaEvent::Next => this.media_step(true, cx),
-                        MediaEvent::VolumeChanged(volume, muted) => {
-                            this.settings.player.volume = volume;
-                            this.settings.player.muted = muted;
-                            dfe_vfs::settings::save(&this.settings);
-                            changed = true;
-                        }
-                        MediaEvent::DropPaths(paths) => {
-                            this.handle_media_drop(paths, cx);
-                            changed = true;
-                        }
-                        MediaEvent::ContextMenu { screen_x, screen_y } => {
-                            let (ox, oy, scale) = WINDOW_METRICS
-                                .lock()
-                                .map(|guard| *guard)
-                                .unwrap_or((0., 0., 1.));
-                            let x = (screen_x as f32 - ox) / scale.max(0.1);
-                            let y = (screen_y as f32 - oy) / scale.max(0.1);
-                            this.open_track_menu(x, y, TrackMenuPage::Root, true, cx);
+                        let moved = (state.position - media.state.position).abs() > 0.04;
+                        let switched = state.playing != media.state.playing
+                            || state.pip != media.state.pip
+                            || state.ended != media.state.ended
+                            || (state.duration - media.state.duration).abs() > 0.5;
+                        media.state = state;
+                        if moved || switched {
                             changed = true;
                         }
                     }
-                }
-                let new_state = media_engine::state();
-                let Some(media) = this.media.as_mut() else {
-                    return false;
-                };
-                if let Some(state) = new_state {
-                    if state.ended && media.state.playing {
-                        if loop_file {
-                            media_engine::seek(0.0);
-                            media_engine::set_playing(true);
-                        } else {
-                            media_engine::set_playing(false);
-                            this.settings
-                                .set_media_position(&media.path, None);
-                            dfe_vfs::settings::save(&this.settings);
-                        }
-                        changed = true;
+                    if changed {
+                        cx.notify();
                     }
-                    let moved = (state.position - media.state.position).abs() > 0.04;
-                    let switched = state.playing != media.state.playing
-                        || state.pip != media.state.pip
-                        || state.ended != media.state.ended
-                        || (state.duration - media.state.duration).abs() > 0.5;
-                    media.state = state;
-                    if moved || switched {
-                        changed = true;
-                    }
+                    true
+                });
+                if !alive.unwrap_or(false) {
+                    break;
                 }
-                if changed {
-                    cx.notify();
-                }
-                true
-            });
-            if !alive.unwrap_or(false) {
-                break;
             }
         }));
     }
@@ -581,7 +580,11 @@ impl ExplorerApp {
         cx.notify();
     }
 
-    fn change_player_setting(&mut self, _cx: &mut Context<Self>, change: impl FnOnce(&mut dfe_vfs::settings::PlayerSettings)) {
+    fn change_player_setting(
+        &mut self,
+        _cx: &mut Context<Self>,
+        change: impl FnOnce(&mut dfe_vfs::settings::PlayerSettings),
+    ) {
         change(&mut self.settings.player);
         dfe_vfs::settings::save(&self.settings);
         media_engine::set_sound(self.settings.player.volume, self.settings.player.muted);
@@ -604,10 +607,7 @@ impl ExplorerApp {
                 .extension()
                 .map(|ext| ext.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            let is_subtitle = matches!(
-                ext.as_str(),
-                "srt" | "ass" | "ssa" | "vtt" | "sub" | "lrc"
-            );
+            let is_subtitle = matches!(ext.as_str(), "srt" | "ass" | "ssa" | "vtt" | "sub" | "lrc");
             if is_subtitle {
                 if self.media.is_none() {
                     self.notice = Some("Open a video before adding subtitles".to_string());
@@ -687,7 +687,11 @@ impl ExplorerApp {
     }
 
     fn set_track_menu_page(&mut self, page: TrackMenuPage, cx: &mut Context<Self>) {
-        if let Some(menu) = self.media.as_mut().and_then(|media| media.track_menu.as_mut()) {
+        if let Some(menu) = self
+            .media
+            .as_mut()
+            .and_then(|media| media.track_menu.as_mut())
+        {
             menu.page = page;
         }
         cx.notify();
@@ -750,7 +754,11 @@ impl ExplorerApp {
 
     /// The app-styled right-click menu for the player (audio/subtitle tracks).
     pub(crate) fn media_track_menu_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let Some(menu) = self.media.as_ref().and_then(|media| media.track_menu.clone()) else {
+        let Some(menu) = self
+            .media
+            .as_ref()
+            .and_then(|media| media.track_menu.clone())
+        else {
             return div().id("media-track-empty");
         };
         let page = menu.page;
@@ -891,11 +899,7 @@ impl ExplorerApp {
                 .gap_0p5()
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
             if menu.root_visible {
-                submenu = submenu
-                    .absolute()
-                    .left(px(226.))
-                    .top(px(-4.))
-                    .w(px(296.));
+                submenu = submenu.absolute().left(px(226.)).top(px(-4.)).w(px(296.));
             }
             wrap = wrap.child(submenu.child(list));
         }
@@ -990,14 +994,8 @@ impl ExplorerApp {
                     ),
             )
             .when(self.media.is_some(), |header| {
-                let settings_open = self
-                    .media
-                    .as_ref()
-                    .is_some_and(|media| media.settings_open);
-                let fullscreen = self
-                    .media
-                    .as_ref()
-                    .is_some_and(|media| media.fullscreen);
+                let settings_open = self.media.as_ref().is_some_and(|media| media.settings_open);
+                let fullscreen = self.media.as_ref().is_some_and(|media| media.fullscreen);
                 let pip = self.media.as_ref().is_some_and(|media| media.state.pip)
                     || media_engine::is_pip();
                 let is_video = self.media.as_ref().is_some_and(|media| media.is_video);
@@ -1005,7 +1003,9 @@ impl ExplorerApp {
                 header
                     .child(
                         ui_pill("media-playlist-toggle", "Playlist", icons::PANEL_RIGHT)
-                            .when(show_playlist, |button| button.bg(rgba(theme::accent_wash())))
+                            .when(show_playlist, |button| {
+                                button.bg(rgba(theme::accent_wash()))
+                            })
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.settings.player.show_playlist =
                                     !this.settings.player.show_playlist;
@@ -1035,7 +1035,9 @@ impl ExplorerApp {
                     )
                     .child(
                         ui_pill("media-settings-toggle", "Settings", icons::LIST)
-                            .when(settings_open, |button| button.bg(rgba(theme::accent_wash())))
+                            .when(settings_open, |button| {
+                                button.bg(rgba(theme::accent_wash()))
+                            })
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 let open = if let Some(media) = this.media.as_mut() {
                                     media.settings_open = !media.settings_open;
@@ -1055,13 +1057,19 @@ impl ExplorerApp {
                         header.child(
                             ui_pill(
                                 "media-fullscreen",
-                                if fullscreen { "Exit full" } else { "Fullscreen" },
+                                if fullscreen {
+                                    "Exit full"
+                                } else {
+                                    "Fullscreen"
+                                },
                                 icons::MONITOR,
                             )
                             .when(fullscreen, |button| button.bg(rgba(theme::accent_wash())))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.toggle_media_fullscreen(cx);
-                            })),
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| {
+                                    this.toggle_media_fullscreen(cx);
+                                },
+                            )),
                         )
                     })
                     .child(
@@ -1073,9 +1081,7 @@ impl ExplorerApp {
                     )
                     .child(
                         ui_pill("media-stop", "Stop", icons::X).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.media_stop(cx)
-                            }),
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.media_stop(cx)),
                         ),
                     )
             })
@@ -1152,7 +1158,12 @@ impl ExplorerApp {
             }
             column = column.child(list);
         }
-        div().flex_1().min_h_0().flex().child(column).into_any_element()
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(column)
+            .into_any_element()
     }
 
     fn media_body(&mut self, pip: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -1354,8 +1365,7 @@ impl ExplorerApp {
                     if current_duration <= 0.0 {
                         return;
                     }
-                    let relative =
-                        ((f32::from(event.position.x) - left) / width).clamp(0.0, 1.0);
+                    let relative = ((f32::from(event.position.x) - left) / width).clamp(0.0, 1.0);
                     media_engine::seek(f64::from(relative) * current_duration);
                     if let Some(state) = media_engine::state() {
                         if let Some(media) = this.media.as_mut() {
@@ -1407,15 +1417,20 @@ impl ExplorerApp {
             .flex()
             .items_center()
             .gap_2()
-            .child(ui_pill("media-prev", "⏮", icons::ARROW_LEFT).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.media_step(false, cx)),
-            ))
             .child(
-                ui_pill("media-back", &format!("-{}s", format_step(step_of(&self.settings.player))), icons::ROTATE_CW).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.media_seek_by(-step_of(&this.settings.player), cx)
-                    }),
+                ui_pill("media-prev", "⏮", icons::ARROW_LEFT).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.media_step(false, cx)),
                 ),
+            )
+            .child(
+                ui_pill(
+                    "media-back",
+                    &format!("-{}s", format_step(step_of(&self.settings.player))),
+                    icons::ROTATE_CW,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.media_seek_by(-step_of(&this.settings.player), cx)
+                })),
             )
             .child(
                 ui_pill(
@@ -1426,15 +1441,19 @@ impl ExplorerApp {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.media_toggle_play(cx))),
             )
             .child(
-                ui_pill("media-forward", &format!("+{}s", format_step(step_of(&self.settings.player))), icons::ROTATE_CW).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.media_seek_by(step_of(&this.settings.player), cx)
-                    }),
-                ),
+                ui_pill(
+                    "media-forward",
+                    &format!("+{}s", format_step(step_of(&self.settings.player))),
+                    icons::ROTATE_CW,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.media_seek_by(step_of(&this.settings.player), cx)
+                })),
             )
-            .child(ui_pill("media-next", "⏭", icons::ARROW_RIGHT).on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.media_step(true, cx)),
-            ))
+            .child(
+                ui_pill("media-next", "⏭", icons::ARROW_RIGHT)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.media_step(true, cx))),
+            )
             .child(
                 div()
                     .text_size(px(theme::FONT_META))
@@ -1479,14 +1498,17 @@ impl ExplorerApp {
                 )),
             )
             .child(
-                ui_pill("media-mute", if muted { "Unmute" } else { "Mute" }, icons::MUSIC).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.change_player_setting(cx, |settings| {
-                            settings.muted = !settings.muted;
-                        });
-                        cx.notify();
-                    }),
-                ),
+                ui_pill(
+                    "media-mute",
+                    if muted { "Unmute" } else { "Mute" },
+                    icons::MUSIC,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.change_player_setting(cx, |settings| {
+                        settings.muted = !settings.muted;
+                    });
+                    cx.notify();
+                })),
             );
         column = column.child(transport);
 
@@ -1531,9 +1553,7 @@ impl ExplorerApp {
                             .unwrap_or_else(|| item.clone());
                         let current = index == playlist_index;
                         div()
-                            .id(gpui::ElementId::Name(
-                                format!("media-item-{index}").into(),
-                            ))
+                            .id(gpui::ElementId::Name(format!("media-item-{index}").into()))
                             .h(px(28.))
                             .px_2()
                             .rounded(px(theme::RADIUS_SM))
@@ -1542,16 +1562,26 @@ impl ExplorerApp {
                             .gap_2()
                             .cursor_pointer()
                             .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(if current { theme::accent_soft() } else { theme::text_soft() }))
+                            .text_color(rgb(if current {
+                                theme::accent_soft()
+                            } else {
+                                theme::text_soft()
+                            }))
                             .when(current, |row| row.bg(rgba(theme::accent_wash())))
-                            .when(!current, |row| row.hover(|style| style.bg(rgba(theme::hover()))))
+                            .when(!current, |row| {
+                                row.hover(|style| style.bg(rgba(theme::hover())))
+                            })
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.media_play_index(index, cx);
                             }))
                             .child(icons::icon(
                                 if current { icons::VIDEO } else { icons::MUSIC },
                                 12.,
-                                if current { theme::accent() } else { theme::faint() },
+                                if current {
+                                    theme::accent()
+                                } else {
+                                    theme::faint()
+                                },
                             ))
                             .child(div().flex_1().min_w_0().truncate().child(label))
                     })),
@@ -1581,79 +1611,112 @@ impl ExplorerApp {
             .max_w(px(760.));
 
         // Wheel seek step
-        column = column.child(
-            setting_row(
-                "Mouse wheel seek",
-                "Scroll up rewinds, scroll down forwards. Default 5 seconds.",
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(chip_button("media-step-1", "1s", player.wheel_seek_seconds == 1.0, cx, |settings| {
-                        settings.wheel_seek_seconds = 1.0;
-                    }))
-                    .child(chip_button("media-step-3", "3s", player.wheel_seek_seconds == 3.0, cx, |settings| {
-                        settings.wheel_seek_seconds = 3.0;
-                    }))
-                    .child(chip_button("media-step-5", "5s", player.wheel_seek_seconds == 5.0, cx, |settings| {
-                        settings.wheel_seek_seconds = 5.0;
-                    }))
-                    .child(chip_button("media-step-10", "10s", player.wheel_seek_seconds == 10.0, cx, |settings| {
-                        settings.wheel_seek_seconds = 10.0;
-                    }))
-                    .child(chip_button("media-step-30", "30s", player.wheel_seek_seconds == 30.0, cx, |settings| {
-                        settings.wheel_seek_seconds = 30.0;
-                    }))
-                    .child(
-                        div()
-                            .text_size(px(theme::FONT_TINY))
-                            .text_color(rgb(theme::muted()))
-                            .child(format!("Current: {step}s")),
-                    )
-                    .into_any_element(),
-            ),
-        );
-
-        // Volume
         column = column.child(setting_row(
-            "Volume",
-            "Shared audio device, applied live.",
+            "Mouse wheel seek",
+            "Scroll up rewinds, scroll down forwards. Default 5 seconds.",
             div()
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(
-                    ui_pill("media-set-vol-down", "− 10%", icons::MUSIC).on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.change_player_setting(cx, |settings| {
-                                settings.volume = (settings.volume - 0.1).clamp(0.0, 1.0);
-                            });
-                            cx.notify();
-                        }),
-                    ),
-                )
+                .child(chip_button(
+                    "media-step-1",
+                    "1s",
+                    player.wheel_seek_seconds == 1.0,
+                    cx,
+                    |settings| {
+                        settings.wheel_seek_seconds = 1.0;
+                    },
+                ))
+                .child(chip_button(
+                    "media-step-3",
+                    "3s",
+                    player.wheel_seek_seconds == 3.0,
+                    cx,
+                    |settings| {
+                        settings.wheel_seek_seconds = 3.0;
+                    },
+                ))
+                .child(chip_button(
+                    "media-step-5",
+                    "5s",
+                    player.wheel_seek_seconds == 5.0,
+                    cx,
+                    |settings| {
+                        settings.wheel_seek_seconds = 5.0;
+                    },
+                ))
+                .child(chip_button(
+                    "media-step-10",
+                    "10s",
+                    player.wheel_seek_seconds == 10.0,
+                    cx,
+                    |settings| {
+                        settings.wheel_seek_seconds = 10.0;
+                    },
+                ))
+                .child(chip_button(
+                    "media-step-30",
+                    "30s",
+                    player.wheel_seek_seconds == 30.0,
+                    cx,
+                    |settings| {
+                        settings.wheel_seek_seconds = 30.0;
+                    },
+                ))
                 .child(
                     div()
-                        .min_w(px(64.))
-                        .text_size(px(theme::FONT_META))
-                        .text_color(rgb(theme::text_soft()))
-                        .child(format!("{:.0}%", player.volume * 100.0)),
+                        .text_size(px(theme::FONT_TINY))
+                        .text_color(rgb(theme::muted()))
+                        .child(format!("Current: {step}s")),
                 )
-                .child(
-                    ui_pill("media-set-vol-up", "+ 10%", icons::MUSIC).on_click(
+                .into_any_element(),
+        ));
+
+        // Volume
+        column =
+            column.child(setting_row(
+                "Volume",
+                "Shared audio device, applied live.",
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        ui_pill("media-set-vol-down", "− 10%", icons::MUSIC).on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
+                                this.change_player_setting(cx, |settings| {
+                                    settings.volume = (settings.volume - 0.1).clamp(0.0, 1.0);
+                                });
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        div()
+                            .min_w(px(64.))
+                            .text_size(px(theme::FONT_META))
+                            .text_color(rgb(theme::text_soft()))
+                            .child(format!("{:.0}%", player.volume * 100.0)),
+                    )
+                    .child(ui_pill("media-set-vol-up", "+ 10%", icons::MUSIC).on_click(
                         cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.change_player_setting(cx, |settings| {
                                 settings.volume = (settings.volume + 0.1).clamp(0.0, 1.0);
                             });
                             cx.notify();
                         }),
-                    ),
-                )
-                .child(chip_button("media-set-mute", if player.muted { "Muted" } else { "Mute" }, player.muted, cx, |settings| {
-                    settings.muted = !settings.muted;
-                }))
-                .into_any_element(),
-        ));
+                    ))
+                    .child(chip_button(
+                        "media-set-mute",
+                        if player.muted { "Muted" } else { "Mute" },
+                        player.muted,
+                        cx,
+                        |settings| {
+                            settings.muted = !settings.muted;
+                        },
+                    ))
+                    .into_any_element(),
+            ));
 
         // Subtitles
         column = column.child(setting_row(
@@ -1676,7 +1739,10 @@ impl ExplorerApp {
                     "A−",
                     false,
                     cx,
-                    |settings| settings.subtitle_size = settings.subtitle_size.saturating_sub(2).clamp(12, 44),
+                    |settings| {
+                        settings.subtitle_size =
+                            settings.subtitle_size.saturating_sub(2).clamp(12, 44)
+                    },
                 ))
                 .child(
                     div()
@@ -1889,14 +1955,22 @@ fn chip_button(
         .px_2()
         .rounded_full()
         .border_1()
-        .border_color(rgba(if active { theme::accent() } else { theme::border() }))
+        .border_color(rgba(if active {
+            theme::accent()
+        } else {
+            theme::border()
+        }))
         .when(active, |chip| chip.bg(rgba(theme::accent_wash())))
         .flex()
         .items_center()
         .cursor_pointer()
         .text_size(px(theme::FONT_TINY))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(rgb(if active { theme::accent_soft() } else { theme::text_soft() }))
+        .text_color(rgb(if active {
+            theme::accent_soft()
+        } else {
+            theme::text_soft()
+        }))
         .hover(|style| style.bg(rgba(theme::hover())))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.change_player_setting(cx, change);

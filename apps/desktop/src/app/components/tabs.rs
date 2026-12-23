@@ -281,13 +281,7 @@ impl ExplorerApp {
                 cx,
             ))
             .child(div().my_1().h(px(1.)).bg(rgba(theme::border_soft())))
-            .child(self.tab_menu_item(
-                "tab-close",
-                "Close tab",
-                icons::X,
-                TabAction::Close,
-                cx,
-            ))
+            .child(self.tab_menu_item("tab-close", "Close tab", icons::X, TabAction::Close, cx))
             .child(self.tab_menu_item(
                 "tab-close-others",
                 "Close other tabs",
