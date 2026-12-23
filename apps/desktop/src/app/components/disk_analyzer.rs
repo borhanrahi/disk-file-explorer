@@ -930,7 +930,8 @@ impl ExplorerApp {
                     match (scan.cached, scan.index_age) {
                         (true, Some(age)) => format!(" \u{b7} index {} old", age_label(age)),
                         (true, None) => " \u{b7} from index".to_string(),
-                        _ => String::new(),
+                        (false, _) if scan.source_mft => " \u{b7} from the NTFS index".to_string(),
+                        (false, _) => " \u{b7} folder walk".to_string(),
                     }
                 ),
                 theme::folder_periwinkle(),

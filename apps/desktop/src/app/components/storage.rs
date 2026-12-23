@@ -19,8 +19,13 @@ use crate::{theme, ui};
 impl ExplorerApp {
     pub(crate) fn open_storage(&mut self, cx: &mut Context<Self>) {
         self.set_page(AppPage::Storage, cx);
-        self.start_scan(cx);
         self.start_health_scan(cx);
+        // Only start the folder read where it is cheap: a drive root is
+        // answered by the NTFS index, a random profile folder means walking
+        // millions of files. Elsewhere the Scan button starts it on demand.
+        if dfe_vfs::is_drive_root(&self.current_path()) {
+            self.start_scan(cx);
+        }
     }
 
     pub(crate) fn start_health_scan(&mut self, cx: &mut Context<Self>) {
