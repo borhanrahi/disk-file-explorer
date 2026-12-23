@@ -63,8 +63,7 @@ impl ExplorerApp {
 
     pub(crate) fn open_quick_search(&mut self, cx: &mut Context<Self>) {
         if self.quick_search.is_some() {
-            self.quick_search = None;
-            cx.notify();
+            self.close_quick_search(cx);
             return;
         }
         self.quick_search = Some(QuickSearchState {
@@ -84,6 +83,9 @@ impl ExplorerApp {
 
     pub(crate) fn close_quick_search(&mut self, cx: &mut Context<Self>) {
         self.quick_search = None;
+        // The per-drive name indexes are big; reload them from disk next time.
+        self.search_indexes.clear();
+        self.search_tasks.clear();
         cx.notify();
     }
 
@@ -114,9 +116,12 @@ impl ExplorerApp {
                 this.update(cx, |this, cx| {
                     this.search_building.remove(&build_root);
                     this.search_progress.remove(&build_root);
-                    this.search_indexes
-                        .insert(build_root.clone(), Arc::new(built));
-                    this.quick_search_changed(cx);
+                    // A closed panel must not keep the drive index alive.
+                    if this.quick_search.is_some() {
+                        this.search_indexes
+                            .insert(build_root.clone(), Arc::new(built));
+                        this.quick_search_changed(cx);
+                    }
                     cx.notify();
                 })
                 .ok();

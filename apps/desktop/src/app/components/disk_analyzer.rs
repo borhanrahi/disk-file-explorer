@@ -515,7 +515,7 @@ impl ExplorerApp {
                             && same_path(&this.current_path(), &target)
                             && same_path(&scan.root.path, &target)
                         {
-                            this.scan = Some(scan);
+                            this.scan = Some(std::sync::Arc::new(scan));
                             this.refresh_analyzer_changes(&target);
                         }
                         this.notice = Some(format!("{cached_name} read with administrator rights"));

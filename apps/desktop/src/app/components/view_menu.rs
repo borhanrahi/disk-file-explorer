@@ -220,7 +220,7 @@ impl ExplorerApp {
         flyout
     }
 
-    pub(crate) fn view_menu(&mut self, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn view_menu(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let view = self.pane().view;
         let columns = self.pane().detail_columns.clone();
         let hidden = self.pane().show_hidden;

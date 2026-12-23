@@ -120,7 +120,7 @@ impl ExplorerApp {
                             {
                                 return false;
                             }
-                            this.scan = Some(stored);
+                            this.scan = Some(Arc::new(stored));
                             this.scan_running = false;
                             this.refresh_analyzer_changes(&key);
                             cx.notify();
@@ -171,7 +171,7 @@ impl ExplorerApp {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if this.scan_cache.len() >= 6 {
+                if this.scan_cache.len() >= 2 {
                     // Bounded cache: evict an arbitrary other entry.
                     if let Some(oldest) = this
                         .scan_cache
@@ -182,6 +182,7 @@ impl ExplorerApp {
                         this.scan_cache.remove(&oldest);
                     }
                 }
+                let result = Arc::new(result);
                 this.scan_cache.insert(cache_key, result.clone());
                 if this.scan_generation != generation {
                     // Cancelled or replaced: keep the tree in the cache for
@@ -226,9 +227,9 @@ impl ExplorerApp {
             .is_some_and(|scanning| same_path(scanning, &path));
         let scan = self
             .scan
-            .clone()
+            .as_ref()
             .filter(|scan| same_path(&scan.root.path, &path));
-        let body: AnyElement = if let Some(scan) = scan.as_ref() {
+        let body: AnyElement = if let Some(scan) = scan {
             disk_usage_body(scan, cx)
         } else if scanning {
             div()

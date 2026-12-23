@@ -482,6 +482,14 @@ pub struct ExplorerApp {
     side_preview: Option<QuickLook>,
     side_preview_task: Option<Task<()>>,
     side_preview_token: u64,
+    /// Downscaled card previews, keyed by path. Bounded on purpose: gpui's
+    /// own image cache would keep the full-size decode of every picture.
+    thumbnails: HashMap<String, Arc<RenderImage>>,
+    /// Paths being decoded right now.
+    thumbnail_pending: HashSet<String>,
+    /// Paths with no preview; not retried every frame.
+    thumbnail_failed: HashSet<String>,
+    thumbnail_task: Option<Task<()>>,
     context_menu: Option<ContextMenuState>,
     page: AppPage,
     analyzer_view: AnalyzerView,
@@ -556,7 +564,7 @@ pub struct ExplorerApp {
     install_monitor_action_task: Option<Task<()>>,
     scan_open: bool,
     scan_running: bool,
-    scan: Option<ScanResult>,
+    scan: Option<Arc<ScanResult>>,
     scan_task: Option<Task<()>>,
     /// Bumped whenever a scan starts or is cancelled so a late result from an
     /// old task can never overwrite the current tree.
@@ -564,7 +572,7 @@ pub struct ExplorerApp {
     scanning_path: Option<String>,
     scan_progress: Option<Arc<dfe_vfs::ScanProgress>>,
     scan_progress_view: Option<(u64, u64, u64)>,
-    scan_cache: HashMap<String, ScanResult>,
+    scan_cache: HashMap<String, Arc<ScanResult>>,
     elevate_prompt: bool,
     elevate_asked: bool,
     /// True while an elevated restart is starting, so a second click cannot
@@ -760,6 +768,10 @@ impl ExplorerApp {
             side_preview: None,
             side_preview_task: None,
             side_preview_token: 0,
+            thumbnails: HashMap::new(),
+            thumbnail_pending: HashSet::new(),
+            thumbnail_failed: HashSet::new(),
+            thumbnail_task: None,
             context_menu: None,
             page: AppPage::Dashboard,
             analyzer_view: AnalyzerView::Treemap,
@@ -1585,6 +1597,9 @@ impl ExplorerApp {
             // shorter listing scrolled past its end and looking empty.
             pane.scroll = UniformListScrollHandle::new();
         }
+        // Card previews belong to the folder that was left.
+        self.thumbnails.clear();
+        self.thumbnail_failed.clear();
         self.sort_menu_open = false;
         self.view_menu_open = false;
         self.notice = None;

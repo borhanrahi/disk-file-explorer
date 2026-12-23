@@ -2,18 +2,24 @@
 //! headings, the card grids and their empty states.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use dfe_core::{EntryInfo, EntryKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ObjectFit, ParentElement, Stateful, StatefulInteractiveElement, Styled, div, img, prelude::*,
-    px, rgb, rgba, uniform_list,
+    ObjectFit, ParentElement, RenderImage, Stateful, StatefulInteractiveElement, Styled, div, img,
+    prelude::*, px, rgb, rgba, uniform_list,
 };
 
 use crate::app::{ContextMenuState, ExplorerApp};
 use crate::icons;
 use crate::state::{Column, Row, SortKey, ViewMode, format_bytes, format_date};
 use crate::{theme, ui};
+
+/// Box the card previews are decoded into; the photos wall is 220 wide.
+const THUMBNAIL_SIDE: u32 = 256;
+/// How many decoded previews the grid keeps before it stops caching.
+const THUMBNAIL_CACHE: usize = 512;
 
 impl ExplorerApp {
     pub(crate) fn file_header(&mut self, cx: &mut Context<Self>) -> Div {
@@ -356,8 +362,16 @@ impl ExplorerApp {
                     None => format_bytes(entry.size),
                 }
             };
-            let preview = if is_image {
-                img(std::path::PathBuf::from(&entry.path))
+            let thumb = if is_image {
+                self.thumbnails.get(&entry.path).cloned()
+            } else {
+                None
+            };
+            if is_image && thumb.is_none() {
+                self.request_thumbnail(entry.path.clone(), cx);
+            }
+            let preview = if let Some(image) = thumb.clone() {
+                img(image)
                     .size_full()
                     .object_fit(ObjectFit::Cover)
                     .into_any_element()
@@ -462,11 +476,14 @@ impl ExplorerApp {
                                 .justify_center()
                                 .bg(rgba((ink << 8) | 0x24))
                                 .when(is_image, |tile| {
-                                    tile.child(
-                                        img(std::path::PathBuf::from(&entry.path))
+                                    tile.child(match thumb.clone() {
+                                        Some(image) => img(image)
                                             .size_full()
-                                            .object_fit(ObjectFit::Cover),
-                                    )
+                                            .object_fit(ObjectFit::Cover)
+                                            .into_any_element(),
+                                        None => icons::icon(ui::entry_icon(&entry), 18., ink)
+                                            .into_any_element(),
+                                    })
                                 })
                                 .when(!is_image, |tile| {
                                     tile.child(icons::icon(ui::entry_icon(&entry), 18., ink))
@@ -535,6 +552,77 @@ impl ExplorerApp {
             grid = grid.child(card);
         }
         div().flex_1().min_h_0().flex().child(grid)
+    }
+
+    /// Decode small previews off the UI thread, a few at a time, and keep a
+    /// bounded number of them. Feeding full-size pictures to gpui's image cache
+    /// would keep every decoded bitmap of the folder alive.
+    fn request_thumbnail(&mut self, path: String, cx: &mut Context<Self>) {
+        if self.thumbnails.contains_key(&path)
+            || self.thumbnail_pending.contains(&path)
+            || self.thumbnail_failed.contains(&path)
+        {
+            return;
+        }
+        self.thumbnail_pending.insert(path);
+        if self.thumbnail_task.is_some() {
+            return;
+        }
+        self.thumbnail_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let batch: Vec<String> = match this.update(cx, |this, _| {
+                    this.thumbnail_pending
+                        .iter()
+                        .take(4)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                }) {
+                    Ok(batch) => batch,
+                    Err(_) => break,
+                };
+                if batch.is_empty() {
+                    break;
+                }
+                let decoded = cx
+                    .background_spawn(async move {
+                        batch
+                            .into_iter()
+                            .map(|path| {
+                                let image = dfe_vfs::decode_image_file(
+                                    std::path::Path::new(&path),
+                                    THUMBNAIL_SIDE,
+                                )
+                                .ok()
+                                .and_then(render_image);
+                                (path, image)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .await;
+                let keep_going = this
+                    .update(cx, |this, cx| {
+                        for (path, image) in decoded {
+                            this.thumbnail_pending.remove(&path);
+                            match image {
+                                Some(image) if this.thumbnails.len() < THUMBNAIL_CACHE => {
+                                    this.thumbnails.insert(path, image);
+                                }
+                                Some(_) => {}
+                                None => {
+                                    this.thumbnail_failed.insert(path);
+                                }
+                            }
+                        }
+                        cx.notify();
+                        !this.thumbnail_pending.is_empty()
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+            this.update(cx, |this, _| this.thumbnail_task = None).ok();
+        }));
     }
 
     /// Finder-style columns: every ancestor beside its child, ending at the
@@ -885,4 +973,14 @@ fn empty_state_inner(
         .when_some(action, |state, action| {
             state.child(div().mt_1().child(action))
         })
+}
+
+/// GPUI's RenderImage frames are straight-alpha BGRA; previews hand over
+/// straight-alpha RGBA, so swap red and blue before wrapping the pixels.
+fn render_image(mut image: dfe_vfs::PreviewImage) -> Option<Arc<RenderImage>> {
+    for pixel in image.rgba.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let buffer = image::RgbaImage::from_raw(image.width, image.height, image.rgba)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
