@@ -421,8 +421,14 @@ mod tests {
         fs::write(&b, b"b").unwrap();
         let journal = dir.join("journal.json");
         let pairs = vec![
-            (a.to_string_lossy().to_string(), b.to_string_lossy().to_string()),
-            (b.to_string_lossy().to_string(), a.to_string_lossy().to_string()),
+            (
+                a.to_string_lossy().to_string(),
+                b.to_string_lossy().to_string(),
+            ),
+            (
+                b.to_string_lossy().to_string(),
+                a.to_string_lossy().to_string(),
+            ),
         ];
         let outcome = apply_moves_to(&pairs, Some(&journal));
         assert_eq!(outcome.moved, 2);

@@ -82,9 +82,7 @@ pub fn product_family(name: &str) -> String {
         .to_lowercase()
         .split_whitespace()
         .flat_map(|token| match token.rsplit_once('-') {
-            Some((head, arch))
-                if matches!(arch, "x64" | "x86" | "amd64" | "arm64" | "win32") =>
-            {
+            Some((head, arch)) if matches!(arch, "x64" | "x86" | "amd64" | "arm64" | "win32") => {
                 vec![head.to_owned(), arch.to_owned()]
             }
             _ => vec![token.to_owned()],
@@ -152,7 +150,10 @@ pub fn generic_icon_ids(entries: &[IconEntry]) -> HashSet<String> {
     }
     let mut rejected = HashSet::new();
     for members in groups.values().filter(|members| members.len() >= 2) {
-        if !members.iter().all(|member| is_bootstrapper_path(member.path)) {
+        if !members
+            .iter()
+            .all(|member| is_bootstrapper_path(member.path))
+        {
             continue;
         }
         let families: HashSet<String> = members
@@ -235,11 +236,8 @@ pub fn mentions_msiexec(text: &str) -> bool {
     while let Some(at) = lower[from..].find("msiexec") {
         let start = from + at;
         let end = start + "msiexec".len();
-        let before_ok = start == 0
-            || matches!(
-                lower[..start].chars().next_back(),
-                Some('\\' | '/')
-            );
+        let before_ok =
+            start == 0 || matches!(lower[..start].chars().next_back(), Some('\\' | '/'));
         let after_ok = !lower[end..].chars().next().is_some_and(is_word);
         if before_ok && after_ok {
             return true;
@@ -305,9 +303,7 @@ pub fn product_code_from(uninstall_string: &str) -> Option<String> {
                 }
                 at += 1;
             }
-            if !(at + len <= bytes.len()
-                && bytes[at..at + len].iter().all(u8::is_ascii_hexdigit))
-            {
+            if !(at + len <= bytes.len() && bytes[at..at + len].iter().all(u8::is_ascii_hexdigit)) {
                 ok = false;
                 break;
             }
@@ -335,7 +331,10 @@ pub fn pack_product_code(code: &str) -> Option<String> {
     {
         return None;
     }
-    let up: Vec<String> = groups.iter().map(|group| group.to_ascii_uppercase()).collect();
+    let up: Vec<String> = groups
+        .iter()
+        .map(|group| group.to_ascii_uppercase())
+        .collect();
     let rev = |text: &str| text.chars().rev().collect::<String>();
     let swap = |text: &str| {
         text.as_bytes()
@@ -513,7 +512,8 @@ pub fn read_msi_product_icons(codes: &[String]) -> HashMap<String, IconSource> {
         let Ok(raw) = key.get_value::<String, _>("ProductIcon") else {
             continue;
         };
-        if let Some(source) = parse_product_icon(&raw).filter(|source| Path::new(&source.path).exists())
+        if let Some(source) =
+            parse_product_icon(&raw).filter(|source| Path::new(&source.path).exists())
         {
             found.insert(code.clone(), source);
         }
@@ -573,8 +573,8 @@ pub fn extract_icon(path: &str, index: i32) -> Option<IconImage> {
 #[cfg(windows)]
 fn hicon_to_image(icon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<IconImage> {
     use windows::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
-        GetObjectW, HBITMAP, ReleaseDC,
+        BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC,
+        GetDIBits, GetObjectW, HBITMAP, ReleaseDC,
     };
     use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, ICONINFO};
 
@@ -883,7 +883,9 @@ fn cache_load(dir: &Path, key: &str) -> Option<CachedIcon> {
     if age > CACHE_FRESH_SECONDS || width > 512 || height > 512 {
         return None;
     }
-    let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+    let expected = (width as usize)
+        .checked_mul(height as usize)?
+        .checked_mul(4)?;
     let rest = bytes.get(at..)?;
     if rest.len() != expected {
         return None;
@@ -955,10 +957,7 @@ pub fn app_icons(apps: &[InstalledApp]) -> HashMap<String, IconImage> {
     if apps.is_empty() {
         return HashMap::new();
     }
-    let codes: Vec<String> = apps
-        .iter()
-        .filter_map(product_code_for_app)
-        .collect();
+    let codes: Vec<String> = apps.iter().filter_map(product_code_for_app).collect();
     let msi = read_msi_product_icons(&codes);
     let cache_dir = crate::data_dir().map(|dir| dir.join("app-icons"));
 
@@ -976,9 +975,7 @@ pub fn app_icons(apps: &[InstalledApp]) -> HashMap<String, IconImage> {
     for app in apps {
         let plan = plan_for_app(app, &msi);
         let key = cache_key(app, &plan);
-        let cached = cache_dir
-            .as_deref()
-            .and_then(|dir| cache_load(dir, &key));
+        let cached = cache_dir.as_deref().and_then(|dir| cache_load(dir, &key));
         let (image, path) = match cached {
             Some(cached) => (cached.image, cached.path),
             None => {
@@ -1096,7 +1093,9 @@ mod tests {
             Some(r"C:\Program Files\Foo\unins000.exe")
         );
         assert!(!parsed.is_msi);
-        let msi = parse_uninstaller_path(r"C:\Windows\System32\msiexec.exe /I{11111111-2222-3333-4444-555555555555}");
+        let msi = parse_uninstaller_path(
+            r"C:\Windows\System32\msiexec.exe /I{11111111-2222-3333-4444-555555555555}",
+        );
         assert!(msi.is_msi);
         assert!(mentions_msiexec(r"C:\Windows\System32\msiexec.exe /x"));
         assert!(!mentions_msiexec("msiexecutor.exe"));
@@ -1132,8 +1131,14 @@ mod tests {
     #[test]
     fn product_family_strips_versions_and_architectures() {
         assert_eq!(product_family("Git 2.47.1 (x64)"), "git");
-        assert_eq!(product_family("Visual C++ 2015-2022 Redistributable - x64 14.38"), "visual c++ 2015-2022 redistributable");
-        assert_eq!(product_family("Microsoft .NET Runtime - 8.0.0"), "microsoft .net runtime");
+        assert_eq!(
+            product_family("Visual C++ 2015-2022 Redistributable - x64 14.38"),
+            "visual c++ 2015-2022 redistributable"
+        );
+        assert_eq!(
+            product_family("Microsoft .NET Runtime - 8.0.0"),
+            "microsoft .net runtime"
+        );
     }
 
     #[test]
@@ -1173,7 +1178,10 @@ mod tests {
 
     #[test]
     fn type_extensions_skip_binaries_and_bad_names() {
-        assert_eq!(type_icon_extension(r"C:\x\setup.cmd").as_deref(), Some(".cmd"));
+        assert_eq!(
+            type_icon_extension(r"C:\x\setup.cmd").as_deref(),
+            Some(".cmd")
+        );
         assert_eq!(type_icon_extension(r"C:\x\app.exe"), None);
         assert_eq!(type_icon_extension(r"C:\x\hosts"), None);
     }

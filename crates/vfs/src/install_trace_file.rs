@@ -181,7 +181,10 @@ pub fn new_trace_id() -> String {
 }
 
 pub fn is_trace_id(value: &str) -> bool {
-    value.len() == 16 && value.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    value.len() == 16
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 pub fn trace_root() -> Option<PathBuf> {
@@ -252,12 +255,20 @@ fn summary_of(trace: &InstallTrace) -> TraceSummary {
         created_at: trace.created_at,
         installer: trace.installer.clone(),
         program_name: trace.program.as_ref().map(|program| program.name.clone()),
-        publisher: trace.program.as_ref().and_then(|program| program.publisher.clone()),
-        version: trace.program.as_ref().and_then(|program| program.version.clone()),
-        registry_key: trace
+        publisher: trace
             .program
             .as_ref()
-            .and_then(|program| program.registry_key.clone().or_else(|| Some(program.key.clone()))),
+            .and_then(|program| program.publisher.clone()),
+        version: trace
+            .program
+            .as_ref()
+            .and_then(|program| program.version.clone()),
+        registry_key: trace.program.as_ref().and_then(|program| {
+            program
+                .registry_key
+                .clone()
+                .or_else(|| Some(program.key.clone()))
+        }),
         also_installed: trace.also_installed.clone(),
         file_count: trace.files.len(),
         registry_count: trace.registry.len(),
@@ -335,7 +346,9 @@ pub fn installed_app_registry_key(app: &InstalledApp) -> Option<String> {
         Some(format!("HKEY_LOCAL_MACHINE\\{rest}"))
     } else if let Some(rest) = app.id.strip_prefix("HKCU\\") {
         Some(format!("HKEY_CURRENT_USER\\{rest}"))
-    } else if app.id.starts_with("HKEY_LOCAL_MACHINE\\") || app.id.starts_with("HKEY_CURRENT_USER\\") {
+    } else if app.id.starts_with("HKEY_LOCAL_MACHINE\\")
+        || app.id.starts_with("HKEY_CURRENT_USER\\")
+    {
         Some(app.id.clone())
     } else {
         None
@@ -374,7 +387,10 @@ fn same_text(a: Option<&str>, b: Option<&str>) -> bool {
 /// unique name (and publisher, when the name is ambiguous). The bool is
 /// `None` for a portable trace naming no program, otherwise whether it is
 /// installed here.
-pub fn relink_trace(trace: &InstallTrace, programs: &[InstalledApp]) -> (InstallTrace, Option<bool>) {
+pub fn relink_trace(
+    trace: &InstallTrace,
+    programs: &[InstalledApp],
+) -> (InstallTrace, Option<bool>) {
     let Some(program) = &trace.program else {
         return (trace.clone(), None);
     };
@@ -445,7 +461,11 @@ pub fn trace_installed_here(
         }));
     }
     let name = program_name.unwrap_or("");
-    Some(programs.iter().any(|app| same_text(Some(&app.name), Some(name))))
+    Some(
+        programs
+            .iter()
+            .any(|app| same_text(Some(&app.name), Some(name))),
+    )
 }
 
 /* ----------------------------------------------------------- fingerprints */
@@ -639,7 +659,11 @@ fn count_value(value: &Value) -> Option<u64> {
         return Some(number);
     }
     let number = value.as_f64()?;
-    if number.is_finite() && number >= 0.0 && number <= 9_007_199_254_740_991.0 && number.fract() == 0.0 {
+    if number.is_finite()
+        && number >= 0.0
+        && number <= 9_007_199_254_740_991.0
+        && number.fract() == 0.0
+    {
         Some(number as u64)
     } else {
         None
@@ -656,11 +680,7 @@ pub fn is_local_path(value: &str) -> bool {
         return false;
     }
     let bytes = value.as_bytes();
-    if bytes.len() < 3
-        || !bytes[0].is_ascii_alphabetic()
-        || bytes[1] != b':'
-        || bytes[2] != b'\\'
-    {
+    if bytes.len() < 3 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' || bytes[2] != b'\\' {
         return false;
     }
     let rest = &value[3..];
@@ -859,10 +879,18 @@ pub fn parse_trace_file(content: &str) -> Result<Vec<Value>, TraceFileError> {
         ));
     }
     let text = content.strip_prefix('\u{feff}').unwrap_or(content);
-    let parsed: Value = serde_json::from_str(text)
-        .map_err(|_| TraceFileError::new("notJson", "The file is not an install trace file (it is not JSON)."))?;
+    let parsed: Value = serde_json::from_str(text).map_err(|_| {
+        TraceFileError::new(
+            "notJson",
+            "The file is not an install trace file (it is not JSON).",
+        )
+    })?;
     let object = parsed.as_object();
-    if object.and_then(|object| object.get("format")).and_then(Value::as_str) != Some(TRACE_FILE_FORMAT) {
+    if object
+        .and_then(|object| object.get("format"))
+        .and_then(Value::as_str)
+        != Some(TRACE_FILE_FORMAT)
+    {
         return Err(TraceFileError::new(
             "notTraceFile",
             "The file is not an install trace file.",
@@ -886,7 +914,9 @@ pub fn parse_trace_file(content: &str) -> Result<Vec<Value>, TraceFileError> {
     let traces = object
         .and_then(|object| object.get("traces"))
         .and_then(Value::as_array)
-        .ok_or_else(|| TraceFileError::new("notTraceFile", "The file is not an install trace file."))?;
+        .ok_or_else(|| {
+            TraceFileError::new("notTraceFile", "The file is not an install trace file.")
+        })?;
     if traces.len() > MAX_TRACES_PER_FILE {
         return Err(TraceFileError::new(
             "tooMany",
@@ -1005,7 +1035,12 @@ pub fn build_trace_file_in(id: Option<&str>, root: Option<&Path>, date_ms: u64) 
 }
 
 pub fn import_trace_file(content: &str) -> Result<TraceImportSummary, TraceFileError> {
-    import_trace_file_in(content, trace_root().as_deref(), Some(&crate::installed_apps()), now_ms())
+    import_trace_file_in(
+        content,
+        trace_root().as_deref(),
+        Some(&crate::installed_apps()),
+        now_ms(),
+    )
 }
 
 pub fn import_trace_file_in(
@@ -1060,7 +1095,10 @@ pub fn import_trace_file_in(
         trace.id = id;
         trace.imported_at = Some(date_ms);
         save_trace_in(root, &trace).map_err(|error| {
-            TraceFileError::new("importFailed", format!("The trace could not be saved: {error}"))
+            TraceFileError::new(
+                "importFailed",
+                format!("The trace could not be saved: {error}"),
+            )
         })?;
         summary.imported += 1;
         if installed == Some(false) {
@@ -1077,13 +1115,17 @@ pub fn import_trace_file_in(
 /// Converts a trace registry path to the spelling the leftover scanner and
 /// registry removal use: `HKLM\...` / `HKCU\...`.
 pub fn scanner_registry_path(path: &str) -> String {
-    if let Some(rest) = path.strip_prefix("HKEY_LOCAL_MACHINE\\")
-        .or_else(|| path.get(.."HKEY_LOCAL_MACHINE\\".len()).filter(|head| head.eq_ignore_ascii_case("HKEY_LOCAL_MACHINE\\")).and_then(|_| path.get("HKEY_LOCAL_MACHINE\\".len()..)))
-    {
+    if let Some(rest) = path.strip_prefix("HKEY_LOCAL_MACHINE\\").or_else(|| {
+        path.get(.."HKEY_LOCAL_MACHINE\\".len())
+            .filter(|head| head.eq_ignore_ascii_case("HKEY_LOCAL_MACHINE\\"))
+            .and_then(|_| path.get("HKEY_LOCAL_MACHINE\\".len()..))
+    }) {
         format!("HKLM\\{rest}")
-    } else if let Some(rest) = path.strip_prefix("HKEY_CURRENT_USER\\")
-        .or_else(|| path.get(.."HKEY_CURRENT_USER\\".len()).filter(|head| head.eq_ignore_ascii_case("HKEY_CURRENT_USER\\")).and_then(|_| path.get("HKEY_CURRENT_USER\\".len()..)))
-    {
+    } else if let Some(rest) = path.strip_prefix("HKEY_CURRENT_USER\\").or_else(|| {
+        path.get(.."HKEY_CURRENT_USER\\".len())
+            .filter(|head| head.eq_ignore_ascii_case("HKEY_CURRENT_USER\\"))
+            .and_then(|_| path.get("HKEY_CURRENT_USER\\".len()..))
+    }) {
         format!("HKCU\\{rest}")
     } else {
         path.to_string()
@@ -1188,7 +1230,10 @@ pub fn load_trace_findings(trace: &InstallTrace) -> TraceFindings {
         .services
         .iter()
         .filter(|service| {
-            let path = format!("HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\{}", service.name);
+            let path = format!(
+                "HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\{}",
+                service.name
+            );
             registry_exists(&path, None)
         })
         .cloned()
@@ -1319,7 +1364,9 @@ mod tests {
         assert!(!is_trace_id("ABCDEF0123456789"));
         assert_eq!(
             canonical_key(r"HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Acme"),
-            canonical_key(r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Acme\")
+            canonical_key(
+                r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Acme\"
+            )
         );
     }
 
@@ -1340,15 +1387,24 @@ mod tests {
         assert_eq!(parse_trace_file("   ").unwrap_err().code, "notTraceFile");
         assert_eq!(parse_trace_file("not json").unwrap_err().code, "notJson");
         let wrong = json!({ "format": "something-else", "version": 1, "traces": [] });
-        assert_eq!(parse_trace_file(&wrong.to_string()).unwrap_err().code, "notTraceFile");
+        assert_eq!(
+            parse_trace_file(&wrong.to_string()).unwrap_err().code,
+            "notTraceFile"
+        );
         let newer = json!({ "format": TRACE_FILE_FORMAT, "version": 2, "traces": [] });
-        assert_eq!(parse_trace_file(&newer.to_string()).unwrap_err().code, "newerVersion");
+        assert_eq!(
+            parse_trace_file(&newer.to_string()).unwrap_err().code,
+            "newerVersion"
+        );
         let many = json!({
             "format": TRACE_FILE_FORMAT,
             "version": 1,
             "traces": vec![Value::Null; MAX_TRACES_PER_FILE + 1],
         });
-        assert_eq!(parse_trace_file(&many.to_string()).unwrap_err().code, "tooMany");
+        assert_eq!(
+            parse_trace_file(&many.to_string()).unwrap_err().code,
+            "tooMany"
+        );
     }
 
     #[test]
@@ -1387,7 +1443,8 @@ mod tests {
         let root_b = temp_root("b");
         let trace = sample_trace();
         save_trace_in(&root_a, &trace).unwrap();
-        let exported = build_trace_file_in(Some(&trace.id), Some(&root_a), 1_700_000_000_000).unwrap();
+        let exported =
+            build_trace_file_in(Some(&trace.id), Some(&root_a), 1_700_000_000_000).unwrap();
         let parsed: Value = serde_json::from_str(&exported).unwrap();
         assert_eq!(parsed["format"], TRACE_FILE_FORMAT);
         assert_eq!(parsed["version"], 1);
@@ -1397,7 +1454,9 @@ mod tests {
             "Acme Tool",
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Acme",
         )];
-        let summary = import_trace_file_in(&exported, Some(&root_b), Some(&programs), 1_700_000_100_000).unwrap();
+        let summary =
+            import_trace_file_in(&exported, Some(&root_b), Some(&programs), 1_700_000_100_000)
+                .unwrap();
         assert_eq!(summary.imported, 1);
         assert_eq!(summary.skipped, 0);
         assert_eq!(summary.rejected, 0);
@@ -1407,13 +1466,18 @@ mod tests {
         assert_ne!(stored[0].id, trace.id);
         assert_eq!(stored[0].imported_at, Some(1_700_000_100_000));
         let linked = stored[0].program.as_ref().unwrap();
-        assert_eq!(linked.key, r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\Acme");
+        assert_eq!(
+            linked.key,
+            r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\Acme"
+        );
         assert_eq!(
             stored[0].registry[0].path,
             r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall\Acme"
         );
 
-        let again = import_trace_file_in(&exported, Some(&root_b), Some(&programs), 1_700_000_200_000).unwrap();
+        let again =
+            import_trace_file_in(&exported, Some(&root_b), Some(&programs), 1_700_000_200_000)
+                .unwrap();
         assert_eq!(again.imported, 0);
         assert_eq!(again.skipped, 1);
         let _ = std::fs::remove_dir_all(root_a);

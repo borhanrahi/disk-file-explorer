@@ -607,7 +607,11 @@ mod tests {
     fn invalid_low_disk_values_become_the_default_never_off() {
         let path = temp_file("lowdisk-invalid");
         for raw in ["7", "100", "\"10\"", "\"off\"", "null", "-3", "true"] {
-            std::fs::write(&path, format!(r#"{{"lowDiskWarning":{raw},"theme":"dark"}}"#)).unwrap();
+            std::fs::write(
+                &path,
+                format!(r#"{{"lowDiskWarning":{raw},"theme":"dark"}}"#),
+            )
+            .unwrap();
             let loaded = load_from(&path);
             assert_eq!(loaded.low_disk_warning, 10, "raw value {raw}");
         }

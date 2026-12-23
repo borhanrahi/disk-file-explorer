@@ -139,7 +139,9 @@ fn read_items(archive: &Path, kind: ArchiveKind) -> Result<Vec<ArchiveItem>, Str
         ArchiveKind::Zip => read_zip_items(archive),
         ArchiveKind::Rar => read_rar_items(archive),
         ArchiveKind::SevenZ => read_sevenz_items(archive),
-        ArchiveKind::Tar | ArchiveKind::TarGz | ArchiveKind::TarZst => read_tar_items(archive, kind),
+        ArchiveKind::Tar | ArchiveKind::TarGz | ArchiveKind::TarZst => {
+            read_tar_items(archive, kind)
+        }
         ArchiveKind::Iso => {
             let mut file = File::open(archive).map_err(|error| error.to_string())?;
             let map = iso_entries(&mut file)?;
@@ -477,8 +479,7 @@ fn read_entry_in(archive: &str, inner: &str, kind: ArchiveKind) -> Result<Vec<u8
         }
         ArchiveKind::Rar => {
             let file = File::open(archive).map_err(|error| error.to_string())?;
-            let mut rar =
-                unrar_rs::RarArchive::open(file).map_err(|error| error.to_string())?;
+            let mut rar = unrar_rs::RarArchive::open(file).map_err(|error| error.to_string())?;
             let names: Vec<String> = rar.entries().map(|member| member.name).collect();
             let index = names
                 .iter()
@@ -578,7 +579,11 @@ pub fn materialize(path: &str) -> Result<PathBuf, String> {
     let target = dir.join(file_name);
     if !target.is_file() {
         fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-        let bytes = read_entry_in(&archive, &inner, archive_kind(&archive).ok_or("Unsupported archive type")?)?;
+        let bytes = read_entry_in(
+            &archive,
+            &inner,
+            archive_kind(&archive).ok_or("Unsupported archive type")?,
+        )?;
         fs::write(&target, bytes).map_err(|error| error.to_string())?;
     }
     Ok(target)
@@ -785,9 +790,10 @@ struct SourceEntry {
 }
 
 fn collect_source(source: &Path, name: &str, out: &mut Vec<SourceEntry>) -> Result<(), String> {
-    let clean = normalize_entry_name(name)
-        .ok_or_else(|| format!("Unsafe archive entry name: {name}"))?;
-    let metadata = fs::metadata(source).map_err(|error| format!("{}: {error}", source.display()))?;
+    let clean =
+        normalize_entry_name(name).ok_or_else(|| format!("Unsafe archive entry name: {name}"))?;
+    let metadata =
+        fs::metadata(source).map_err(|error| format!("{}: {error}", source.display()))?;
     let is_dir = metadata.is_dir();
     out.push(SourceEntry {
         path: source.to_path_buf(),
@@ -864,16 +870,15 @@ fn write_entries(
                 } else {
                     zip.start_file(entry.name.as_str(), options)
                         .map_err(|error| error.to_string())?;
-                    let mut input =
-                        File::open(&entry.path).map_err(|error| error.to_string())?;
+                    let mut input = File::open(&entry.path).map_err(|error| error.to_string())?;
                     std::io::copy(&mut input, &mut zip).map_err(|error| error.to_string())?;
                 }
             }
             zip.finish().map_err(|error| error.to_string())?;
         }
         ArchiveFormat::SevenZ => {
-            let mut writer = sevenz_rust2::ArchiveWriter::create(target)
-                .map_err(|error| error.to_string())?;
+            let mut writer =
+                sevenz_rust2::ArchiveWriter::create(target).map_err(|error| error.to_string())?;
             for entry in entries {
                 let archive_entry =
                     sevenz_rust2::ArchiveEntry::from_path(&entry.path, entry.name.clone());
@@ -904,8 +909,8 @@ fn write_entries(
         }
         ArchiveFormat::TarZst => {
             let file = File::create(target).map_err(|error| error.to_string())?;
-            let encoder = zstd::stream::write::Encoder::new(file, 3)
-                .map_err(|error| error.to_string())?;
+            let encoder =
+                zstd::stream::write::Encoder::new(file, 3).map_err(|error| error.to_string())?;
             let encoder = write_tar(encoder, entries)?;
             let mut file = encoder.finish().map_err(|error| error.to_string())?;
             file.flush().map_err(|error| error.to_string())?;
@@ -951,9 +956,8 @@ pub fn can_create_rar() -> bool {
 }
 
 fn write_rar(target: &Path, sources: &[PathBuf]) -> Result<(), String> {
-    let rar = rar_program().ok_or_else(|| {
-        "Creating RAR archives needs WinRAR (Rar.exe) installed".to_string()
-    })?;
+    let rar = rar_program()
+        .ok_or_else(|| "Creating RAR archives needs WinRAR (Rar.exe) installed".to_string())?;
     let parent = sources
         .first()
         .and_then(|source| source.parent())
@@ -1052,7 +1056,10 @@ pub fn create_archive(
     if sources.is_empty() {
         return Err("Choose files or folders to archive".to_string());
     }
-    if let Some(parent) = dest.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+    if let Some(parent) = dest
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let entries = collect_sources(sources)?;
@@ -1229,7 +1236,8 @@ pub fn edit_archive(archive: &str, changes: &[ArchiveChange]) -> Result<usize, S
 }
 
 fn same_entry(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
+    a.to_string_lossy()
+        .eq_ignore_ascii_case(&b.to_string_lossy())
 }
 
 // --- VfsProvider ------------------------------------------------------------
@@ -1290,8 +1298,8 @@ pub fn list_archive_entries(path: &str, limit: usize) -> Result<Vec<ArchiveEntry
 }
 
 pub fn list_archive(path: &str) -> Result<DirListing, VfsError> {
-    let (archive, inner) =
-        split_archive_path(path).ok_or_else(|| VfsError::Unsupported("Not an archive path".into()))?;
+    let (archive, inner) = split_archive_path(path)
+        .ok_or_else(|| VfsError::Unsupported("Not an archive path".into()))?;
     let kind = archive_kind(&archive)
         .ok_or_else(|| VfsError::Unsupported(format!("Unsupported archive: {archive}")))?;
     let items = read_items(Path::new(&archive), kind).map_err(VfsError::Unsupported)?;
@@ -1418,10 +1426,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "dfe-archive-{name}-{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("dfe-archive-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -1506,8 +1511,14 @@ mod tests {
         assert_eq!(read_entry(&inner).unwrap(), b"hello zip");
         assert_eq!(docs.parent, Some(archive.to_string_lossy().to_string()));
         let dest = dir.join("out");
-        assert_eq!(extract_archive(archive.to_str().unwrap(), &dest).unwrap(), 2);
-        assert_eq!(fs::read(dest.join("docs").join("hello.txt")).unwrap(), b"hello zip");
+        assert_eq!(
+            extract_archive(archive.to_str().unwrap(), &dest).unwrap(),
+            2
+        );
+        assert_eq!(
+            fs::read(dest.join("docs").join("hello.txt")).unwrap(),
+            b"hello zip"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1521,8 +1532,14 @@ mod tests {
         let inner = join_archive_path(archive.to_str().unwrap(), "inner/note.txt");
         assert_eq!(read_entry(&inner).unwrap(), b"hello tar");
         let dest = dir.join("out");
-        assert_eq!(extract_archive(archive.to_str().unwrap(), &dest).unwrap(), 1);
-        assert_eq!(fs::read(dest.join("inner").join("note.txt")).unwrap(), b"hello tar");
+        assert_eq!(
+            extract_archive(archive.to_str().unwrap(), &dest).unwrap(),
+            1
+        );
+        assert_eq!(
+            fs::read(dest.join("inner").join("note.txt")).unwrap(),
+            b"hello tar"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1536,7 +1553,10 @@ mod tests {
         let inner = join_archive_path(archive.to_str().unwrap(), "HELLO.TXT");
         assert_eq!(read_entry(&inner).unwrap(), b"hello");
         let dest = dir.join("out");
-        assert_eq!(extract_archive(archive.to_str().unwrap(), &dest).unwrap(), 1);
+        assert_eq!(
+            extract_archive(archive.to_str().unwrap(), &dest).unwrap(),
+            1
+        );
         assert_eq!(fs::read(dest.join("HELLO.TXT")).unwrap(), b"hello");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1554,8 +1574,14 @@ mod tests {
         let inner = join_archive_path(archive.to_str().unwrap(), "sub/a.txt");
         assert_eq!(read_entry(&inner).unwrap(), b"hello 7z");
         let dest = dir.join("out");
-        assert_eq!(extract_archive(archive.to_str().unwrap(), &dest).unwrap(), 1);
-        assert_eq!(fs::read(dest.join("sub").join("a.txt")).unwrap(), b"hello 7z");
+        assert_eq!(
+            extract_archive(archive.to_str().unwrap(), &dest).unwrap(),
+            1
+        );
+        assert_eq!(
+            fs::read(dest.join("sub").join("a.txt")).unwrap(),
+            b"hello 7z"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1582,8 +1608,14 @@ mod tests {
         let inner = join_archive_path(archive.to_str().unwrap(), "gz/data.txt");
         assert_eq!(read_entry(&inner).unwrap(), b"hello gz");
         let dest = dir.join("out");
-        assert_eq!(extract_archive(archive.to_str().unwrap(), &dest).unwrap(), 1);
-        assert_eq!(fs::read(dest.join("gz").join("data.txt")).unwrap(), b"hello gz");
+        assert_eq!(
+            extract_archive(archive.to_str().unwrap(), &dest).unwrap(),
+            1
+        );
+        assert_eq!(
+            fs::read(dest.join("gz").join("data.txt")).unwrap(),
+            b"hello gz"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1606,7 +1638,11 @@ mod tests {
             assert_eq!(files, 2, "{}", format.label());
 
             let root = list_archive(dest.to_str().unwrap()).unwrap();
-            let names: Vec<&str> = root.entries.iter().map(|entry| entry.name.as_str()).collect();
+            let names: Vec<&str> = root
+                .entries
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect();
             assert_eq!(names, vec!["project"], "{}", format.label());
             let inner = join_archive_path(dest.to_str().unwrap(), "project/docs/readme.txt");
             assert_eq!(read_entry(&inner).unwrap(), b"new archive");
@@ -1640,7 +1676,10 @@ mod tests {
         fs::write(source.join("docs").join("readme.txt"), b"new rar").unwrap();
         fs::write(source.join("root.txt"), b"root").unwrap();
         let dest = dir.join("bundle.rar");
-        assert_eq!(create_archive(&dest, &[source], ArchiveFormat::Rar).unwrap(), 2);
+        assert_eq!(
+            create_archive(&dest, &[source], ArchiveFormat::Rar).unwrap(),
+            2
+        );
         let root = list_archive(dest.to_str().unwrap()).unwrap();
         assert_eq!(root.entries[0].name, "project");
         let inner = join_archive_path(dest.to_str().unwrap(), "project/docs/readme.txt");
@@ -1702,7 +1741,11 @@ mod tests {
             )
             .unwrap();
             let listing = list_archive(&join_archive_path(&archive_str, "seed")).unwrap();
-            let names: Vec<&str> = listing.entries.iter().map(|entry| entry.name.as_str()).collect();
+            let names: Vec<&str> = listing
+                .entries
+                .iter()
+                .map(|entry| entry.name.as_str())
+                .collect();
             assert_eq!(names, vec!["renamed.txt"], "{label}");
 
             edit_archive(
@@ -1725,21 +1768,25 @@ mod tests {
 
             // Traversal and missing entries fail without touching the archive.
             let before = fs::read(&archive).unwrap();
-            assert!(edit_archive(
-                &archive_str,
-                &[ArchiveChange::Add {
-                    source: dir.join("extra.txt"),
-                    inner: "../escape.txt".to_string(),
-                }],
-            )
-            .is_err());
-            assert!(edit_archive(
-                &archive_str,
-                &[ArchiveChange::Delete {
-                    inner: "seed/missing.txt".to_string(),
-                }],
-            )
-            .is_err());
+            assert!(
+                edit_archive(
+                    &archive_str,
+                    &[ArchiveChange::Add {
+                        source: dir.join("extra.txt"),
+                        inner: "../escape.txt".to_string(),
+                    }],
+                )
+                .is_err()
+            );
+            assert!(
+                edit_archive(
+                    &archive_str,
+                    &[ArchiveChange::Delete {
+                        inner: "seed/missing.txt".to_string(),
+                    }],
+                )
+                .is_err()
+            );
             assert_eq!(fs::read(&archive).unwrap(), before, "{label}");
             let _ = fs::remove_dir_all(&dir);
         }

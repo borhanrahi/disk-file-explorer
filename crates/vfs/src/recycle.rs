@@ -83,18 +83,21 @@ pub fn original_path(entry_path: &str) -> Option<String> {
 /// Put the item back where it came from and drop its `$I` record.
 /// Returns the destination path, which may carry a `(2)` counter on a clash.
 pub fn restore_recycled(entry_path: &str) -> Result<String, String> {
-    let (drive, sid, suffix) = parse_entry(entry_path)
-        .ok_or_else(|| "That row is not a recycled item".to_string())?;
+    let (drive, sid, suffix) =
+        parse_entry(entry_path).ok_or_else(|| "That row is not a recycled item".to_string())?;
     let info = info_file(drive, &sid, &suffix);
-    let bytes = std::fs::read(&info).map_err(|error| format!("Could not read the record: {error}"))?;
-    let record = parse_record(&bytes)
-        .ok_or_else(|| "The Recycle Bin record is damaged".to_string())?;
+    let bytes =
+        std::fs::read(&info).map_err(|error| format!("Could not read the record: {error}"))?;
+    let record =
+        parse_record(&bytes).ok_or_else(|| "The Recycle Bin record is damaged".to_string())?;
     let original = record.original.trim_end_matches(['\\', '/']).to_string();
     if original.is_empty() || !Path::new(&original).is_absolute() {
         return Err(format!("The record points at an unsafe path: {original}"));
     }
     let data = data_file(drive, &sid, &suffix);
-    let is_dir = std::fs::metadata(&data).map(|meta| meta.is_dir()).unwrap_or(false);
+    let is_dir = std::fs::metadata(&data)
+        .map(|meta| meta.is_dir())
+        .unwrap_or(false);
     let destination = available_path(Path::new(&original), is_dir);
     if let Some(parent) = destination.parent() {
         std::fs::create_dir_all(parent)
@@ -108,8 +111,8 @@ pub fn restore_recycled(entry_path: &str) -> Result<String, String> {
 
 /// Delete one recycled item for good, both the data and its record.
 pub fn purge_recycled(entry_path: &str) -> Result<(), String> {
-    let (drive, sid, suffix) = parse_entry(entry_path)
-        .ok_or_else(|| "That row is not a recycled item".to_string())?;
+    let (drive, sid, suffix) =
+        parse_entry(entry_path).ok_or_else(|| "That row is not a recycled item".to_string())?;
     let data = data_file(drive, &sid, &suffix);
     let info = info_file(drive, &sid, &suffix);
     clear_readonly(&data);
@@ -152,7 +155,11 @@ fn scan_items() -> Vec<Item> {
             continue;
         };
         for sid_dir in sids.flatten() {
-            if !sid_dir.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            if !sid_dir
+                .file_type()
+                .map(|kind| kind.is_dir())
+                .unwrap_or(false)
+            {
                 continue;
             }
             let sid = sid_dir.file_name().to_string_lossy().to_string();
@@ -197,22 +204,10 @@ fn scan_items() -> Vec<Item> {
 }
 
 fn item_entry(item: &Item) -> EntryInfo {
-    entry_from(
-        item.drive,
-        &item.sid,
-        &item.suffix,
-        item.kind,
-        &item.record,
-    )
+    entry_from(item.drive, &item.sid, &item.suffix, item.kind, &item.record)
 }
 
-fn entry_from(
-    drive: char,
-    sid: &str,
-    suffix: &str,
-    kind: EntryKind,
-    record: &Record,
-) -> EntryInfo {
+fn entry_from(drive: char, sid: &str, suffix: &str, kind: EntryKind, record: &Record) -> EntryInfo {
     let trimmed = record.original.trim_end_matches(['\\', '/']);
     let name = trimmed
         .rsplit(['\\', '/'])
@@ -298,7 +293,8 @@ fn parse_record(bytes: &[u8]) -> Option<Record> {
         // Version 2 (Windows 8+): header 2, size, time, name length, path.
         let size = qword(8).max(0) as u64;
         let filetime = qword(16);
-        let name_len = i32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]).max(0) as usize;
+        let name_len =
+            i32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]).max(0) as usize;
         let end = bytes.len().min(28 + name_len * 2);
         (size, filetime, 28, end)
     } else {
@@ -351,7 +347,8 @@ fn available_path(path: &Path, is_dir: bool) -> PathBuf {
     let extension = if is_dir {
         None
     } else {
-        path.extension().map(|ext| ext.to_string_lossy().to_string())
+        path.extension()
+            .map(|ext| ext.to_string_lossy().to_string())
     };
     for counter in 2..10_000u32 {
         let name = match &extension {
@@ -423,7 +420,8 @@ mod tests {
 
     #[test]
     fn version_one_records_parse_the_old_layout() {
-        let record = parse_record(&v1_record(11, 116_444_736_000_000_000, "D:\\old\\file.bin")).unwrap();
+        let record =
+            parse_record(&v1_record(11, 116_444_736_000_000_000, "D:\\old\\file.bin")).unwrap();
         assert_eq!(record.size, 11);
         assert_eq!(record.deleted_ms, Some(0));
         assert_eq!(record.original, "D:\\old\\file.bin");
@@ -464,11 +462,11 @@ mod tests {
         let target = dir.join("note.txt");
         assert_eq!(available_path(&target, false), target);
         std::fs::write(&target, b"x").unwrap();
+        assert_eq!(available_path(&target, false), dir.join("note (2).txt"));
         assert_eq!(
-            available_path(&target, false),
-            dir.join("note (2).txt")
+            available_path(&dir.join("Folder"), true),
+            dir.join("Folder")
         );
-        assert_eq!(available_path(&dir.join("Folder"), true), dir.join("Folder"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

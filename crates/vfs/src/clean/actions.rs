@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+use super::RuleScan;
 use super::guards;
 use super::sqlite::{self, Db};
-use super::RuleScan;
 use crate::cleanup::CleanProgress;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -352,7 +352,14 @@ fn remove_entry(
         let mut freed = 0;
         if let Ok(entries) = std::fs::read_dir(path) {
             for entry in entries.flatten() {
-                freed += remove_entry(&entry.path(), exclusions, progress, cancel, failed, depth + 1);
+                freed += remove_entry(
+                    &entry.path(),
+                    exclusions,
+                    progress,
+                    cancel,
+                    failed,
+                    depth + 1,
+                );
             }
         }
         let _ = std::fs::remove_dir(path);
@@ -541,7 +548,8 @@ fn scan_sql(patterns: &[String], targets: &'static [SqlTarget], exclusions: &[St
             continue;
         }
         let Ok(db) = Db::open(&path) else {
-            scan.notes.push(format!("{}: could not open", path.display()));
+            scan.notes
+                .push(format!("{}: could not open", path.display()));
             continue;
         };
         for target in targets {
@@ -614,7 +622,9 @@ fn execute_sql(
         let delta = before.saturating_sub(after);
         freed += delta;
         progress.freed.fetch_add(delta, Ordering::Relaxed);
-        progress.processed.fetch_add(delta.max(1), Ordering::Relaxed);
+        progress
+            .processed
+            .fetch_add(delta.max(1), Ordering::Relaxed);
         progress.removed.fetch_add(deleted, Ordering::Relaxed);
     }
     (freed, failed)
@@ -668,7 +678,9 @@ fn execute_vacuum(
         let delta = before.saturating_sub(after);
         freed += delta;
         progress.freed.fetch_add(delta, Ordering::Relaxed);
-        progress.processed.fetch_add(delta.max(1), Ordering::Relaxed);
+        progress
+            .processed
+            .fetch_add(delta.max(1), Ordering::Relaxed);
         progress.removed.fetch_add(1, Ordering::Relaxed);
     }
     (freed, failed)
@@ -719,25 +731,25 @@ fn execute_winreg(keys: &[String], progress: &CleanProgress) -> (u64, u64) {
     {
         let mut failed = 0u64;
         for key in keys {
-        use winreg::enums::{KEY_READ, KEY_WRITE};
-        let Some((root, rest)) = split_hive(key) else {
-            failed += 1;
-            continue;
-        };
-        let Some((parent, leaf)) = rest.rsplit_once('\\') else {
-            failed += 1;
-            continue;
-        };
-        let removed = root
-            .open_subkey_with_flags(parent, KEY_READ | KEY_WRITE)
-            .and_then(|key| key.delete_subkey_all(leaf))
-            .is_ok();
-        if removed {
-            progress.removed.fetch_add(1, Ordering::Relaxed);
-        } else {
-            failed += 1;
-            progress.failed.fetch_add(1, Ordering::Relaxed);
-        }
+            use winreg::enums::{KEY_READ, KEY_WRITE};
+            let Some((root, rest)) = split_hive(key) else {
+                failed += 1;
+                continue;
+            };
+            let Some((parent, leaf)) = rest.rsplit_once('\\') else {
+                failed += 1;
+                continue;
+            };
+            let removed = root
+                .open_subkey_with_flags(parent, KEY_READ | KEY_WRITE)
+                .and_then(|key| key.delete_subkey_all(leaf))
+                .is_ok();
+            if removed {
+                progress.removed.fetch_add(1, Ordering::Relaxed);
+            } else {
+                failed += 1;
+                progress.failed.fetch_add(1, Ordering::Relaxed);
+            }
         }
         (0, failed)
     }
@@ -762,7 +774,11 @@ fn json_remove(root: &mut serde_json::Value, dotted: &str) -> bool {
                 Some(child) => child,
                 None => return false,
             },
-            serde_json::Value::Array(items) => match part.parse::<usize>().ok().and_then(|index| items.get_mut(index)) {
+            serde_json::Value::Array(items) => match part
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| items.get_mut(index))
+            {
                 Some(child) => child,
                 None => return false,
             },
@@ -844,7 +860,9 @@ fn execute_json(pattern: &str, delete: &[String], progress: &CleanProgress) -> (
         freed += delta;
         progress.freed.fetch_add(delta, Ordering::Relaxed);
         progress.removed.fetch_add(removed, Ordering::Relaxed);
-        progress.processed.fetch_add(delta.max(1), Ordering::Relaxed);
+        progress
+            .processed
+            .fetch_add(delta.max(1), Ordering::Relaxed);
     }
     (freed, failed)
 }
@@ -888,14 +906,7 @@ pub fn free_bytes(root: &Path) -> u64 {
         .chain(std::iter::once(0))
         .collect();
     let mut free = 0u64;
-    let ok = unsafe {
-        GetDiskFreeSpaceExW(
-            PCWSTR(wide.as_ptr()),
-            Some(&mut free),
-            None,
-            None,
-        )
-    };
+    let ok = unsafe { GetDiskFreeSpaceExW(PCWSTR(wide.as_ptr()), Some(&mut free), None, None) };
     if ok.is_ok() { free } else { 0 }
 }
 
@@ -1044,8 +1055,10 @@ mod tests {
         {
             // Build a database with a chrome-style cookies table.
             let db = create_db(&path);
-            db.exec("CREATE TABLE cookies (host_key TEXT, name TEXT, encrypted_value BLOB, value TEXT)")
-                .unwrap();
+            db.exec(
+                "CREATE TABLE cookies (host_key TEXT, name TEXT, encrypted_value BLOB, value TEXT)",
+            )
+            .unwrap();
             for index in 0..200 {
                 db.exec(&format!(
                     "INSERT INTO cookies VALUES ('.example.com', 'session{index}', zeroblob(400), '')"
@@ -1076,7 +1089,8 @@ mod tests {
         let path = root.join("places.sqlite");
         {
             let db = create_db(&path);
-            db.exec("CREATE TABLE moz_places (url TEXT, title TEXT)").unwrap();
+            db.exec("CREATE TABLE moz_places (url TEXT, title TEXT)")
+                .unwrap();
             for index in 0..100 {
                 db.exec(&format!(
                     "INSERT INTO moz_places VALUES ('https://example.com/{index}', 'A long enough page title {index}')"
@@ -1116,7 +1130,8 @@ mod tests {
             r#"{"type":"wipe.free_space","drives":["C:\\"]}"#,
         ];
         for case in cases {
-            let parsed: Action = serde_json::from_str(case).unwrap_or_else(|e| panic!("{case}: {e}"));
+            let parsed: Action =
+                serde_json::from_str(case).unwrap_or_else(|e| panic!("{case}: {e}"));
             let _ = parsed.scan(&[]);
         }
     }
@@ -1128,12 +1143,7 @@ mod tests {
         let mut handle: *mut libsqlite3_sys::sqlite3 = std::ptr::null_mut();
         let flags = libsqlite3_sys::SQLITE_OPEN_READWRITE | libsqlite3_sys::SQLITE_OPEN_CREATE;
         let code = unsafe {
-            libsqlite3_sys::sqlite3_open_v2(
-                text.as_ptr(),
-                &mut handle,
-                flags,
-                std::ptr::null(),
-            )
+            libsqlite3_sys::sqlite3_open_v2(text.as_ptr(), &mut handle, flags, std::ptr::null())
         };
         assert_eq!(code, libsqlite3_sys::SQLITE_OK);
         let _ = unsafe { libsqlite3_sys::sqlite3_close(handle) };

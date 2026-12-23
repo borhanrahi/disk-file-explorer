@@ -31,8 +31,7 @@ impl VfsProvider for LocalVfs {
 fn list_local(path: &str) -> Result<DirListing, VfsError> {
     let abs = normalize_path(path);
     #[cfg(windows)]
-    let (mut entries, read_errors) =
-        list_entries_win32(&abs).map_err(|e| VfsError::io(&abs, e))?;
+    let (mut entries, read_errors) = list_entries_win32(&abs).map_err(|e| VfsError::io(&abs, e))?;
     #[cfg(not(windows))]
     let (mut entries, read_errors) = {
         let read = fs::read_dir(&abs).map_err(|e| VfsError::io(&abs, e))?;
@@ -293,7 +292,8 @@ fn entry_from_find_data(
     }
     let path = dir.join(&name);
     // Links and junctions keep the careful path so they browse like folders.
-    if data.dwFileAttributes & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
+    if data.dwFileAttributes & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT.0
+        != 0
     {
         return entry_info(&path).map(Some);
     }
@@ -370,7 +370,11 @@ fn entry_info(path: &Path) -> std::io::Result<EntryInfo> {
         name,
         path: path_to_string(path),
         kind,
-        size: if kind == EntryKind::Directory { 0 } else { md.len() },
+        size: if kind == EntryKind::Directory {
+            0
+        } else {
+            md.len()
+        },
         modified_ms: timestamp_ms(md.modified()),
         created_ms: timestamp_ms(md.created()),
         accessed_ms: timestamp_ms(md.accessed()),
@@ -490,7 +494,13 @@ mod tests {
         assert_eq!(sizes, vec![2, 2, 1]);
         assert!(!batches[0].done);
         assert!(batches.last().unwrap().done);
-        assert_eq!(batches.iter().map(|batch| batch.entries.len()).sum::<usize>(), 5);
+        assert_eq!(
+            batches
+                .iter()
+                .map(|batch| batch.entries.len())
+                .sum::<usize>(),
+            5
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -44,11 +44,7 @@ pub fn decode_image_file(path: &Path, max_side: u32) -> Result<PreviewImage, Str
         .map_err(|error| format!("Could not decode the image: {error}"))?;
     let max_side = max_side.max(1);
     let image = if decoded.width() > max_side || decoded.height() > max_side {
-        decoded.resize(
-            max_side,
-            max_side,
-            image::imageops::FilterType::Lanczos3,
-        )
+        decoded.resize(max_side, max_side, image::imageops::FilterType::Lanczos3)
     } else {
         decoded
     };
@@ -117,12 +113,16 @@ mod imp {
             }
             Err(_) => return Err("This file could not be read as a PDF".to_string()),
         };
-        let pages = doc.PageCount().map_err(|_| "Could not read the PDF".to_string())?;
+        let pages = doc
+            .PageCount()
+            .map_err(|_| "Could not read the PDF".to_string())?;
         if pages == 0 {
             return Err("This PDF has no pages".to_string());
         }
         let page = page.min(pages - 1);
-        let pdf_page = doc.GetPage(page).map_err(|_| "Could not read this page".to_string())?;
+        let pdf_page = doc
+            .GetPage(page)
+            .map_err(|_| "Could not read this page".to_string())?;
         let stream = InMemoryRandomAccessStream::new()
             .map_err(|_| "Could not start the PDF renderer".to_string())?;
         let options = PdfPageRenderOptions::new()
@@ -192,9 +192,7 @@ mod imp {
             cx: THUMBNAIL_BOX as i32,
             cy: THUMBNAIL_BOX as i32,
         };
-        let flags = SIIGBF(
-            SIIGBF_THUMBNAILONLY.0 | SIIGBF_RESIZETOFIT.0 | SIIGBF_BIGGERSIZEOK.0,
-        );
+        let flags = SIIGBF(SIIGBF_THUMBNAILONLY.0 | SIIGBF_RESIZETOFIT.0 | SIIGBF_BIGGERSIZEOK.0);
         let bitmap = match unsafe { factory.GetImage(size, flags) } {
             Ok(bitmap) => bitmap,
             Err(_) => return Err("No preview available".to_string()),
@@ -319,7 +317,8 @@ mod imp {
 
         #[test]
         fn decodes_a_large_image_downscaled_with_aspect_ratio() {
-            let path = std::env::temp_dir().join(format!("dfe-preview-big-{}.png", std::process::id()));
+            let path =
+                std::env::temp_dir().join(format!("dfe-preview-big-{}.png", std::process::id()));
             let source = image::RgbaImage::from_pixel(200, 100, image::Rgba([0, 0, 255, 255]));
             source.save(&path).unwrap();
             let preview = decode_image_file(&path, 50).unwrap();
@@ -351,7 +350,9 @@ mod imp {
                 );
             }
             let xref = pdf.len();
-            pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+            pdf.extend_from_slice(
+                format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+            );
             for offset in offsets {
                 pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
             }

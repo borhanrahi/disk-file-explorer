@@ -4,13 +4,13 @@
 use std::path::Path;
 
 pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3",
-    "mka", "mid", "midi",
+    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aif", "aiff", "ac3", "mka",
+    "mid", "midi",
 ];
 
 pub const VIDEO_EXTENSIONS: &[&str] = &[
-    "mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "flv", "mpg", "mpeg", "3gp", "ts",
-    "mts", "m2ts", "ogv", "vob", "asf", "rm", "rmvb",
+    "mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "flv", "mpg", "mpeg", "3gp", "ts", "mts",
+    "m2ts", "ogv", "vob", "asf", "rm", "rmvb",
 ];
 
 pub fn is_audio_extension(extension: &str) -> bool {
@@ -171,9 +171,7 @@ fn sample_value(bytes: &[u8], bits: u16, float: bool) -> f32 {
     }
     match bits {
         8 => (bytes[0] as f32 - 128.0) / 128.0,
-        16 if bytes.len() >= 2 => {
-            i16::from_le_bytes([bytes[0], bytes[1]]) as f32 / 32768.0
-        }
+        16 if bytes.len() >= 2 => i16::from_le_bytes([bytes[0], bytes[1]]) as f32 / 32768.0,
         24 if bytes.len() >= 3 => {
             let value = i32::from_le_bytes([0, bytes[0], bytes[1], bytes[2]]) >> 8;
             value as f32 / 8_388_608.0
@@ -238,15 +236,15 @@ fn wav_waveform(path: &Path, bars: usize) -> Option<Vec<f32>> {
 
 #[cfg(windows)]
 fn mf_waveform(path: &Path, bars: usize) -> Option<Vec<f32>> {
-    use windows::core::PCWSTR;
     use windows::Win32::Media::MediaFoundation::{
-        IMFAttributes, IMFMediaType, MFAudioFormat_PCM, MFMediaType_Audio, MFCreateMediaType,
-        MFCreateSourceReaderFromURL, MFStartup, MFSTARTUP_FULL,
-        MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT, MF_MT_AUDIO_NUM_CHANNELS,
-        MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_SOURCE_READERF_ENDOFSTREAM,
-        MF_SOURCE_READER_ALL_STREAMS, MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_VERSION,
+        IMFAttributes, IMFMediaType, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT,
+        MF_MT_AUDIO_NUM_CHANNELS, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE, MF_SOURCE_READER_ALL_STREAMS,
+        MF_SOURCE_READER_FIRST_AUDIO_STREAM, MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION,
+        MFAudioFormat_PCM, MFCreateMediaType, MFCreateSourceReaderFromURL, MFMediaType_Audio,
+        MFSTARTUP_FULL, MFStartup,
     };
-    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+    use windows::core::PCWSTR;
 
     struct MfGuard;
     static STARTED: std::sync::Once = std::sync::Once::new();
@@ -264,19 +262,20 @@ fn mf_waveform(path: &Path, bars: usize) -> Option<Vec<f32>> {
         .chain(std::iter::once(0))
         .collect();
     unsafe {
-        let reader = MFCreateSourceReaderFromURL(PCWSTR(wide.as_ptr()), None::<&IMFAttributes>).ok()?;
+        let reader =
+            MFCreateSourceReaderFromURL(PCWSTR(wide.as_ptr()), None::<&IMFAttributes>).ok()?;
         let all = MF_SOURCE_READER_ALL_STREAMS.0 as u32;
         let audio = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
         reader.SetStreamSelection(all, false).ok()?;
         reader.SetStreamSelection(audio, true).ok()?;
         let media_type: IMFMediaType = MFCreateMediaType().ok()?;
-        media_type.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio).ok()?;
+        media_type
+            .SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)
+            .ok()?;
         media_type
             .SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM)
             .ok()?;
-        reader
-            .SetCurrentMediaType(audio, None, &media_type)
-            .ok()?;
+        reader.SetCurrentMediaType(audio, None, &media_type).ok()?;
         let current = reader.GetCurrentMediaType(audio).ok()?;
         let channels = current
             .GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS)
@@ -300,14 +299,7 @@ fn mf_waveform(path: &Path, bars: usize) -> Option<Vec<f32>> {
             let mut flags = 0u32;
             let mut sample: Option<windows::Win32::Media::MediaFoundation::IMFSample> = None;
             if reader
-                .ReadSample(
-                    audio,
-                    0,
-                    None,
-                    Some(&mut flags),
-                    None,
-                    Some(&mut sample),
-                )
+                .ReadSample(audio, 0, None, Some(&mut flags), None, Some(&mut sample))
                 .is_err()
             {
                 break;
@@ -323,10 +315,7 @@ fn mf_waveform(path: &Path, bars: usize) -> Option<Vec<f32>> {
             };
             let mut pointer: *mut u8 = std::ptr::null_mut();
             let mut length = 0u32;
-            if buffer
-                .Lock(&mut pointer, None, Some(&mut length))
-                .is_err()
-            {
+            if buffer.Lock(&mut pointer, None, Some(&mut length)).is_err() {
                 continue;
             }
             let bytes = std::slice::from_raw_parts(pointer, length as usize);

@@ -164,11 +164,17 @@ impl JobStatus {
     pub fn set_current(&self, index: u64, count: u64, name: &str) {
         self.rule_index.store(index, Ordering::Relaxed);
         self.rule_count.store(count, Ordering::Relaxed);
-        *self.current.lock().unwrap_or_else(|error| error.into_inner()) = Some(name.to_string());
+        *self
+            .current
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(name.to_string());
     }
 
     pub fn clear_current(&self) {
-        *self.current.lock().unwrap_or_else(|error| error.into_inner()) = None;
+        *self
+            .current
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
     }
 
     pub fn current_name(&self) -> Option<String> {
@@ -290,10 +296,7 @@ fn registry_present(_key: &str) -> bool {
 
 /// Rules whose software is installed, in file order.
 pub fn available_rules() -> Vec<Rule> {
-    load_all_rules()
-        .into_iter()
-        .filter(rule_present)
-        .collect()
+    load_all_rules().into_iter().filter(rule_present).collect()
 }
 
 // ---------------------------------------------------------------- user rules
@@ -456,7 +459,8 @@ pub fn import_bleachbit(xml: &str) -> Vec<Rule> {
         } else if name == "action" && !closing && in_option {
             let command = tag_attr(raw_tag, "command").unwrap_or_default();
             if command.eq_ignore_ascii_case("delete") || command.eq_ignore_ascii_case("shred") {
-                if let Some(path) = tag_attr(raw_tag, "path").and_then(|path| bleachbit_path(&path)) {
+                if let Some(path) = tag_attr(raw_tag, "path").and_then(|path| bleachbit_path(&path))
+                {
                     paths.push(path);
                 }
             }
@@ -590,11 +594,7 @@ pub struct WorkerJob {
     pub exclusions: Vec<String>,
 }
 
-pub fn write_worker_job(
-    path: &Path,
-    rules: &[Rule],
-    exclusions: &[String],
-) -> Result<(), String> {
+pub fn write_worker_job(path: &Path, rules: &[Rule], exclusions: &[String]) -> Result<(), String> {
     let job = WorkerJob {
         rules: rules.to_vec(),
         exclusions: exclusions.to_vec(),
@@ -682,7 +682,11 @@ mod tests {
     #[test]
     fn bundled_rules_parse_with_unique_ids_and_actions() {
         let rules = builtin_rules();
-        assert!(rules.len() >= 30, "expected a useful starter set, got {}", rules.len());
+        assert!(
+            rules.len() >= 30,
+            "expected a useful starter set, got {}",
+            rules.len()
+        );
         let mut ids: Vec<&str> = rules.iter().map(|rule| rule.id.as_str()).collect();
         ids.sort_unstable();
         ids.dedup();
@@ -828,7 +832,10 @@ mod tests {
         assert_eq!(rules[0].name, "Demo App: Cache files");
         match &rules[0].actions[0] {
             Action::Delete { paths } => {
-                assert_eq!(paths, &vec!["%USERPROFILE%/.cache/demo/cache/*".to_string()])
+                assert_eq!(
+                    paths,
+                    &vec!["%USERPROFILE%/.cache/demo/cache/*".to_string()]
+                )
             }
             other => panic!("unexpected action {other:?}"),
         }

@@ -63,9 +63,8 @@ pub fn load(root: &str) -> Option<Snapshot> {
 
 /// Save `snapshot`, replacing any earlier snapshot for the same root.
 pub fn save(snapshot: &Snapshot) -> io::Result<()> {
-    let path = snapshot_file(&snapshot.root).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::NotFound, "no local data directory")
-    })?;
+    let path = snapshot_file(&snapshot.root)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no local data directory"))?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -99,11 +98,7 @@ pub fn diff(before: &Snapshot, after: &Snapshot) -> Vec<FolderDelta> {
             after,
         })
         .collect();
-    deltas.sort_by(|a, b| {
-        b.delta()
-            .unsigned_abs()
-            .cmp(&a.delta().unsigned_abs())
-    });
+    deltas.sort_by(|a, b| b.delta().unsigned_abs().cmp(&a.delta().unsigned_abs()));
     deltas.truncate(50);
     deltas
 }
@@ -153,9 +148,7 @@ fn snapshot_file(root: &str) -> Option<PathBuf> {
         })
         .collect();
     name.truncate(48);
-    let dir = dirs::data_local_dir()?
-        .join("rustex")
-        .join("snapshots");
+    let dir = dirs::data_local_dir()?.join("rustex").join("snapshots");
     Some(dir.join(format!("{name}-{hash:016x}.snap")))
 }
 
@@ -233,8 +226,20 @@ mod tests {
         let deltas = diff(&before, &after);
         assert_eq!(deltas[0].path, "C:\\a");
         assert_eq!(deltas[0].delta(), 60);
-        assert!(deltas.iter().any(|delta| delta.path == "C:\\gone" && delta.delta() == -5));
-        assert!(deltas.iter().any(|delta| delta.path == "C:\\new" && delta.delta() == 10));
-        assert!(!deltas.iter().any(|delta| delta.path == "C:\\b" && delta.delta() == 0));
+        assert!(
+            deltas
+                .iter()
+                .any(|delta| delta.path == "C:\\gone" && delta.delta() == -5)
+        );
+        assert!(
+            deltas
+                .iter()
+                .any(|delta| delta.path == "C:\\new" && delta.delta() == 10)
+        );
+        assert!(
+            !deltas
+                .iter()
+                .any(|delta| delta.path == "C:\\b" && delta.delta() == 0)
+        );
     }
 }

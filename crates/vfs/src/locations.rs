@@ -12,9 +12,27 @@ pub fn known_locations() -> Vec<Location> {
     let mut out = Vec::new();
     push(&mut out, "home", "Home", dirs::home_dir(), "user");
     push(&mut out, "desktop", "Desktop", dirs::desktop_dir(), "user");
-    push(&mut out, "downloads", "Downloads", dirs::download_dir(), "user");
-    push(&mut out, "documents", "Documents", dirs::document_dir(), "user");
-    push(&mut out, "pictures", "Pictures", dirs::picture_dir(), "media");
+    push(
+        &mut out,
+        "downloads",
+        "Downloads",
+        dirs::download_dir(),
+        "user",
+    );
+    push(
+        &mut out,
+        "documents",
+        "Documents",
+        dirs::document_dir(),
+        "user",
+    );
+    push(
+        &mut out,
+        "pictures",
+        "Pictures",
+        dirs::picture_dir(),
+        "media",
+    );
     push(&mut out, "music", "Music", dirs::audio_dir(), "media");
     push(&mut out, "videos", "Videos", dirs::video_dir(), "media");
     out.push(Location {
@@ -55,8 +73,20 @@ pub fn junk_locations() -> Vec<Location> {
     push_dir(&mut out, "temp", "Temp files", "app", std::env::temp_dir());
 
     if let Some(local) = dirs::data_local_dir() {
-        push_dir(&mut out, "d3d-cache", "DirectX shader cache", "system", local.join("D3DSCache"));
-        push_dir(&mut out, "crash-dumps", "Crash dumps", "system", local.join("CrashDumps"));
+        push_dir(
+            &mut out,
+            "d3d-cache",
+            "DirectX shader cache",
+            "system",
+            local.join("D3DSCache"),
+        );
+        push_dir(
+            &mut out,
+            "crash-dumps",
+            "Crash dumps",
+            "system",
+            local.join("CrashDumps"),
+        );
         push_dir(
             &mut out,
             "thumb-cache",
@@ -78,30 +108,63 @@ pub fn junk_locations() -> Vec<Location> {
             "system",
             local.join("Microsoft").join("Windows").join("INetCache"),
         );
-        push_dir(&mut out, "nv-cache", "NVIDIA shader cache", "app", local.join("NVIDIA").join("DXCache"));
-        push_dir(&mut out, "nv-gl-cache", "NVIDIA GL cache", "app", local.join("NVIDIA").join("GLCache"));
-        push_dir(&mut out, "amd-cache", "AMD shader cache", "app", local.join("AMD").join("DxCache"));
+        push_dir(
+            &mut out,
+            "nv-cache",
+            "NVIDIA shader cache",
+            "app",
+            local.join("NVIDIA").join("DXCache"),
+        );
+        push_dir(
+            &mut out,
+            "nv-gl-cache",
+            "NVIDIA GL cache",
+            "app",
+            local.join("NVIDIA").join("GLCache"),
+        );
+        push_dir(
+            &mut out,
+            "amd-cache",
+            "AMD shader cache",
+            "app",
+            local.join("AMD").join("DxCache"),
+        );
 
         push_dir(
             &mut out,
             "browser-chrome",
             "Chrome cache",
             "browser",
-            local.join("Google").join("Chrome").join("User Data").join("Default").join("Cache"),
+            local
+                .join("Google")
+                .join("Chrome")
+                .join("User Data")
+                .join("Default")
+                .join("Cache"),
         );
         push_dir(
             &mut out,
             "browser-edge",
             "Edge cache",
             "browser",
-            local.join("Microsoft").join("Edge").join("User Data").join("Default").join("Cache"),
+            local
+                .join("Microsoft")
+                .join("Edge")
+                .join("User Data")
+                .join("Default")
+                .join("Cache"),
         );
         push_dir(
             &mut out,
             "browser-brave",
             "Brave cache",
             "browser",
-            local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("Cache"),
+            local
+                .join("BraveSoftware")
+                .join("Brave-Browser")
+                .join("User Data")
+                .join("Default")
+                .join("Cache"),
         );
 
         push_dir(
@@ -139,18 +202,87 @@ pub fn junk_locations() -> Vec<Location> {
             "system",
             local.join("Microsoft").join("DirectX Shader Cache"),
         );
-        push_dir(&mut out, "trace-chrome-history", "Chrome history", "trace", local.join("Google").join("Chrome").join("User Data").join("Default").join("History"));
-        push_dir(&mut out, "trace-edge-history", "Edge history", "trace", local.join("Microsoft").join("Edge").join("User Data").join("Default").join("History"));
-        push_dir(&mut out, "trace-brave-history", "Brave history", "trace", local.join("BraveSoftware").join("Brave-Browser").join("User Data").join("Default").join("History"));
-        push_dir(&mut out, "trace-timeline", "Activity timeline", "trace", local.join("ConnectedDevicesPlatform"));
-        push_dir(&mut out, "dev-npm", "npm cache", "dev", local.join("npm-cache"));
-        push_dir(&mut out, "dev-pip", "pip cache", "dev", local.join("pip").join("Cache"));
-        push_dir(&mut out, "dev-yarn", "Yarn cache", "dev", local.join("Yarn").join("Cache"));
-        push_dir(&mut out, "dev-go", "Go build cache", "dev", local.join("go-build"));
+        push_dir(
+            &mut out,
+            "trace-chrome-history",
+            "Chrome history",
+            "trace",
+            local
+                .join("Google")
+                .join("Chrome")
+                .join("User Data")
+                .join("Default")
+                .join("History"),
+        );
+        push_dir(
+            &mut out,
+            "trace-edge-history",
+            "Edge history",
+            "trace",
+            local
+                .join("Microsoft")
+                .join("Edge")
+                .join("User Data")
+                .join("Default")
+                .join("History"),
+        );
+        push_dir(
+            &mut out,
+            "trace-brave-history",
+            "Brave history",
+            "trace",
+            local
+                .join("BraveSoftware")
+                .join("Brave-Browser")
+                .join("User Data")
+                .join("Default")
+                .join("History"),
+        );
+        push_dir(
+            &mut out,
+            "trace-timeline",
+            "Activity timeline",
+            "trace",
+            local.join("ConnectedDevicesPlatform"),
+        );
+        push_dir(
+            &mut out,
+            "dev-npm",
+            "npm cache",
+            "dev",
+            local.join("npm-cache"),
+        );
+        push_dir(
+            &mut out,
+            "dev-pip",
+            "pip cache",
+            "dev",
+            local.join("pip").join("Cache"),
+        );
+        push_dir(
+            &mut out,
+            "dev-yarn",
+            "Yarn cache",
+            "dev",
+            local.join("Yarn").join("Cache"),
+        );
+        push_dir(
+            &mut out,
+            "dev-go",
+            "Go build cache",
+            "dev",
+            local.join("go-build"),
+        );
     }
 
     if let Some(roaming) = dirs::config_dir() {
-        push_dir(&mut out, "vscode-cache", "VS Code cache", "dev", roaming.join("Code").join("Cache"));
+        push_dir(
+            &mut out,
+            "vscode-cache",
+            "VS Code cache",
+            "dev",
+            roaming.join("Code").join("Cache"),
+        );
         push_dir(
             &mut out,
             "vscode-cached-data",
@@ -165,8 +297,20 @@ pub fn junk_locations() -> Vec<Location> {
             "dev",
             roaming.join("Code").join("GPUCache"),
         );
-        push_dir(&mut out, "discord-cache", "Discord cache", "app", roaming.join("discord").join("Cache"));
-        push_dir(&mut out, "slack-cache", "Slack cache", "app", roaming.join("Slack").join("Cache"));
+        push_dir(
+            &mut out,
+            "discord-cache",
+            "Discord cache",
+            "app",
+            roaming.join("discord").join("Cache"),
+        );
+        push_dir(
+            &mut out,
+            "slack-cache",
+            "Slack cache",
+            "app",
+            roaming.join("Slack").join("Cache"),
+        );
         push_dir(
             &mut out,
             "teams-cache",
@@ -219,15 +363,39 @@ pub fn junk_locations() -> Vec<Location> {
     }
 
     if let Some(home) = dirs::home_dir() {
-        push_dir(&mut out, "cargo-cache", "Cargo registry", "app", home.join(".cargo").join("registry").join("cache"));
-        push_dir(&mut out, "cargo-git", "Cargo checkouts", "app", home.join(".cargo").join("git").join("checkouts"));
-        push_dir(&mut out, "dev-gradle", "Gradle cache", "dev", home.join(".gradle").join("caches"));
+        push_dir(
+            &mut out,
+            "cargo-cache",
+            "Cargo registry",
+            "app",
+            home.join(".cargo").join("registry").join("cache"),
+        );
+        push_dir(
+            &mut out,
+            "cargo-git",
+            "Cargo checkouts",
+            "app",
+            home.join(".cargo").join("git").join("checkouts"),
+        );
+        push_dir(
+            &mut out,
+            "dev-gradle",
+            "Gradle cache",
+            "dev",
+            home.join(".gradle").join("caches"),
+        );
     }
 
     #[cfg(windows)]
     if let Some(windir) = std::env::var_os("WINDIR") {
         let windir = PathBuf::from(windir);
-        push_dir(&mut out, "win-temp", "Windows temp", "system", windir.join("Temp"));
+        push_dir(
+            &mut out,
+            "win-temp",
+            "Windows temp",
+            "system",
+            windir.join("Temp"),
+        );
         push_dir(
             &mut out,
             "win-update",
@@ -240,11 +408,31 @@ pub fn junk_locations() -> Vec<Location> {
             "delivery-optimization",
             "Delivery Optimization files",
             "system",
-            windir.join("SoftwareDistribution").join("DeliveryOptimization"),
+            windir
+                .join("SoftwareDistribution")
+                .join("DeliveryOptimization"),
         );
-        push_dir(&mut out, "prefetch", "Windows Prefetch", "system", windir.join("Prefetch"));
-        push_dir(&mut out, "win-logs", "Windows log files", "system", windir.join("Logs"));
-        push_dir(&mut out, "minidump", "System minidumps", "system", windir.join("Minidump"));
+        push_dir(
+            &mut out,
+            "prefetch",
+            "Windows Prefetch",
+            "system",
+            windir.join("Prefetch"),
+        );
+        push_dir(
+            &mut out,
+            "win-logs",
+            "Windows log files",
+            "system",
+            windir.join("Logs"),
+        );
+        push_dir(
+            &mut out,
+            "minidump",
+            "System minidumps",
+            "system",
+            windir.join("Minidump"),
+        );
         push_dir(
             &mut out,
             "live-kernel",
@@ -253,7 +441,13 @@ pub fn junk_locations() -> Vec<Location> {
             windir.join("LiveKernelReports"),
         );
         if let Some(system) = windir.parent() {
-            push_dir(&mut out, "windows-old", "Windows.old", "system", system.join("Windows.old"));
+            push_dir(
+                &mut out,
+                "windows-old",
+                "Windows.old",
+                "system",
+                system.join("Windows.old"),
+            );
             push_dir(
                 &mut out,
                 "windows-bt",

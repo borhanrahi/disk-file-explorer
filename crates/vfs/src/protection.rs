@@ -10,7 +10,10 @@ use dfe_core::InstalledApp;
 const PROTECTED: [(&str, &str); 5] = [
     ("\\windows\\", "Part of Windows"),
     ("\\windowsapps\\", "Managed by Windows"),
-    ("\\common files\\microsoft shared\\", "Shared Microsoft component"),
+    (
+        "\\common files\\microsoft shared\\",
+        "Shared Microsoft component",
+    ),
     ("\\$windows.~bt\\", "Windows upgrade files"),
     ("\\$windows.~ws\\", "Windows upgrade files"),
 ];
@@ -51,9 +54,7 @@ mod tests {
     #[test]
     fn windows_and_store_components_are_protected() {
         assert!(protected_reason(&app(r"C:\Windows\System32\thing")).is_some());
-        assert!(
-            protected_reason(&app(r"C:\Program Files\WindowsApps\Microsoft.Foo")).is_some()
-        );
+        assert!(protected_reason(&app(r"C:\Program Files\WindowsApps\Microsoft.Foo")).is_some());
         assert!(protected_reason(&app(r"C:\Program Files\MyApp")).is_none());
         assert!(protected_reason(&app("")).is_none());
     }

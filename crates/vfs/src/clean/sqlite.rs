@@ -17,9 +17,8 @@ impl Db {
             .map_err(|_| "path contains a nul byte".to_string())?;
         let mut handle: *mut ffi::sqlite3 = std::ptr::null_mut();
         let flags = ffi::SQLITE_OPEN_READWRITE | ffi::SQLITE_OPEN_NOMUTEX;
-        let code = unsafe {
-            ffi::sqlite3_open_v2(text.as_ptr(), &mut handle, flags, std::ptr::null())
-        };
+        let code =
+            unsafe { ffi::sqlite3_open_v2(text.as_ptr(), &mut handle, flags, std::ptr::null()) };
         if code != ffi::SQLITE_OK {
             let message = if handle.is_null() {
                 "could not open database".to_string()
@@ -110,7 +109,9 @@ unsafe fn error_text(handle: *mut ffi::sqlite3) -> String {
 
 /// File size, zero when the file is gone.
 pub fn file_len(path: &Path) -> u64 {
-    std::fs::metadata(path).map(|metadata| metadata.len()).unwrap_or(0)
+    std::fs::metadata(path)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0)
 }
 
 /// Bytes SQLite can hand back on `VACUUM`: free pages times page size.

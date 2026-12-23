@@ -5,11 +5,11 @@
 /// Application names holding any of `paths` open. Empty when unknown.
 #[cfg(windows)]
 pub fn file_holders(paths: &[String]) -> Vec<String> {
-    use windows::core::{PCWSTR, PWSTR};
     use windows::Win32::System::RestartManager::{
         CCH_RM_SESSION_KEY, RM_PROCESS_INFO, RmEndSession, RmGetList, RmRegisterResources,
         RmStartSession,
     };
+    use windows::core::{PCWSTR, PWSTR};
 
     if paths.is_empty() {
         return Vec::new();

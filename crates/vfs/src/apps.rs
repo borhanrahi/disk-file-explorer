@@ -111,13 +111,9 @@ fn registry_key_exists(key: &str) -> bool {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
     if let Some(path) = key.strip_prefix("HKLM\\") {
-        RegKey::predef(HKEY_LOCAL_MACHINE)
-            .open_subkey(path)
-            .is_ok()
+        RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(path).is_ok()
     } else if let Some(path) = key.strip_prefix("HKCU\\") {
-        RegKey::predef(HKEY_CURRENT_USER)
-            .open_subkey(path)
-            .is_ok()
+        RegKey::predef(HKEY_CURRENT_USER).open_subkey(path).is_ok()
     } else {
         false
     }
@@ -135,7 +131,8 @@ pub fn app_is_registered(app: &InstalledApp) -> bool {
 /// Run an app's uninstall command. Windows may demand administrator rights
 /// (error 740): relaunch it elevated, the way Add/Remove Programs would.
 #[cfg(windows)]
-pub fn run_uninstaller(command: &str) -> bool {    let Some((program, args)) = dfe_core::split_uninstall_command(command) else {
+pub fn run_uninstaller(command: &str) -> bool {
+    let Some((program, args)) = dfe_core::split_uninstall_command(command) else {
         return false;
     };
     match std::process::Command::new(&program).args(&args).status() {
@@ -196,10 +193,7 @@ pub fn measure_app_sizes(apps: &[InstalledApp]) -> Vec<(String, u64)> {
 }
 
 /// Same, with the store file given (tests choose their own).
-pub fn measure_app_sizes_in(
-    store: &std::path::Path,
-    apps: &[InstalledApp],
-) -> Vec<(String, u64)> {
+pub fn measure_app_sizes_in(store: &std::path::Path, apps: &[InstalledApp]) -> Vec<(String, u64)> {
     use std::collections::BTreeMap;
 
     let now = now_seconds();
@@ -230,10 +224,7 @@ pub fn measure_app_sizes_in(
     out
 }
 
-fn load_sizes(
-    store: &std::path::Path,
-    now: u64,
-) -> std::collections::BTreeMap<String, (u64, u64)> {
+fn load_sizes(store: &std::path::Path, now: u64) -> std::collections::BTreeMap<String, (u64, u64)> {
     let mut map = std::collections::BTreeMap::new();
     let Ok(text) = std::fs::read_to_string(store) else {
         return map;
@@ -278,8 +269,7 @@ pub fn installed_apps() -> Vec<InstalledApp> {
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
     const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-    const UNINSTALL_32: &str =
-        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
+    const UNINSTALL_32: &str = r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
 
     let mut apps = Vec::new();
     read_key(
@@ -495,9 +485,12 @@ fn unregistered_apps(out: &mut Vec<InstalledApp>) {
         if let Some(location) = app.install_location.as_deref() {
             claimed.push(normalize_folder(location));
         }
-        for command in [app.uninstall_string.as_deref(), app.quiet_uninstall_string.as_deref()]
-            .into_iter()
-            .flatten()
+        for command in [
+            app.uninstall_string.as_deref(),
+            app.quiet_uninstall_string.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
         {
             if let Some(folder) = uninstaller_folder(command) {
                 claimed.push(normalize_folder(&folder.to_string_lossy()));
@@ -549,7 +542,10 @@ fn unregistered_in(
                 continue;
             }
             let normalized = normalize_folder(&path.to_string_lossy());
-            if claimed.iter().any(|parent| normalized.starts_with(parent.as_str())) {
+            if claimed
+                .iter()
+                .any(|parent| normalized.starts_with(parent.as_str()))
+            {
                 continue;
             }
             // Only offer something that actually looks like a program.
@@ -717,7 +713,8 @@ fn read_key(
             continue;
         }
         let release_type: String = app.get_value("ReleaseType").unwrap_or_default();
-        if release_type.eq_ignore_ascii_case("Update") || release_type.eq_ignore_ascii_case("Hotfix")
+        if release_type.eq_ignore_ascii_case("Update")
+            || release_type.eq_ignore_ascii_case("Hotfix")
         {
             continue;
         }
@@ -784,7 +781,6 @@ fn clean(value: Option<String>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{normalize_folder, parse_store_line, unregistered_in};
-
 
     #[test]
     fn unclaimed_program_folders_are_found() {
@@ -854,16 +850,18 @@ mod tests {
         let app = parse_store_line(line).unwrap();
         assert_eq!(app.name, "Calculator");
         assert_eq!(app.id, "store:Microsoft.WindowsCalculator");
-        assert!(app
-            .uninstall_string
-            .as_deref()
-            .unwrap()
-            .contains("Remove-AppxPackage"));
+        assert!(
+            app.uninstall_string
+                .as_deref()
+                .unwrap()
+                .contains("Remove-AppxPackage")
+        );
     }
 
     #[test]
     fn resource_display_names_fall_back_to_the_package_name() {
-        let line = "Vendor.App\tVendor.App_1.0.0.0_x64__abc\t1.0.0.0\tCN=Vendor\t\tms-resource:AppName";
+        let line =
+            "Vendor.App\tVendor.App_1.0.0.0_x64__abc\t1.0.0.0\tCN=Vendor\t\tms-resource:AppName";
         let app = parse_store_line(line).unwrap();
         assert_eq!(app.name, "Vendor.App");
     }

@@ -37,9 +37,9 @@ pub struct ReleaseInfo {
 impl ReleaseInfo {
     /// The Windows setup exe attached to this release, when it has one.
     pub fn installer(&self) -> Option<&ReleaseAsset> {
-        self.assets.iter().find(|asset| {
-            asset.name.starts_with("RustEx-Setup-") && asset.name.ends_with(".exe")
-        })
+        self.assets
+            .iter()
+            .find(|asset| asset.name.starts_with("RustEx-Setup-") && asset.name.ends_with(".exe"))
     }
 }
 
@@ -212,6 +212,9 @@ mod tests {
         let release = fetch_latest().expect("live release");
         assert!(!release.version.is_empty());
         assert!(release.tag.starts_with('v'));
-        assert!(release.installer().is_some(), "release should ship the Windows setup exe");
+        assert!(
+            release.installer().is_some(),
+            "release should ship the Windows setup exe"
+        );
     }
 }

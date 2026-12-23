@@ -87,8 +87,7 @@ pub fn show_shell_context_menu(hwnd: isize, x: i32, y: i32, paths: &[String]) ->
         IContextMenu, IShellFolder, IShellItem, SHCreateItemFromIDList, SHParseDisplayName,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreatePopupMenu, DestroyMenu, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-        TrackPopupMenu,
+        CreatePopupMenu, DestroyMenu, SW_SHOWNORMAL, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
     };
     use windows::core::{PCSTR, PCWSTR};
 
@@ -133,10 +132,11 @@ pub fn show_shell_context_menu(hwnd: isize, x: i32, y: i32, paths: &[String]) ->
                 return false;
             }
         };
-        let (parent, folder) = match item
-            .GetParent()
-            .and_then(|parent| parent.BindToHandler(None, &BHID_SFObject).map(|folder| (parent, folder)))
-        {
+        let (parent, folder) = match item.GetParent().and_then(|parent| {
+            parent
+                .BindToHandler(None, &BHID_SFObject)
+                .map(|folder| (parent, folder))
+        }) {
             Ok((parent, folder)) => (parent, folder),
             Err(_) => {
                 cleanup();
@@ -161,9 +161,19 @@ pub fn show_shell_context_menu(hwnd: isize, x: i32, y: i32, paths: &[String]) ->
             return false;
         };
         let mut ran = false;
-        if context.QueryContextMenu(menu, 0, 1, 0x7fff, CMF_NORMAL).is_ok() {
-            let command =
-                TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, None, hwnd, None);
+        if context
+            .QueryContextMenu(menu, 0, 1, 0x7fff, CMF_NORMAL)
+            .is_ok()
+        {
+            let command = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_RIGHTBUTTON,
+                point.x,
+                point.y,
+                None,
+                hwnd,
+                None,
+            );
             if command.0 != 0 {
                 // QueryContextMenu numbers the items from idCmdFirst (1).
                 let offset = command.0 - 1;
@@ -218,7 +228,9 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
     let root = RegKey::predef(HKEY_CURRENT_USER);
     if enabled {
         let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-        let (key, _) = root.create_subkey(RUN_KEY).map_err(|error| error.to_string())?;
+        let (key, _) = root
+            .create_subkey(RUN_KEY)
+            .map_err(|error| error.to_string())?;
         key.set_value(RUN_VALUE, &format!("\"{}\"", exe.display()))
             .map_err(|error| error.to_string())
     } else {
@@ -250,7 +262,10 @@ pub fn start_file_drag(hwnd: isize, paths: &[String]) -> bool {
         DRAGDROP_S_CANCEL, DRAGDROP_S_DROP, DRAGDROP_S_USEDEFAULTCURSORS,
     };
     use windows::Win32::System::Com::{CoTaskMemFree, IDataObject};
-    use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE, DoDragDrop, IDropSource, IDropSource_Impl};
+    use windows::Win32::System::Ole::{
+        DROPEFFECT_COPY, DROPEFFECT_MOVE, DROPEFFECT_NONE, DoDragDrop, IDropSource,
+        IDropSource_Impl,
+    };
     use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
     use windows::Win32::UI::Shell::{
         Common, ILClone, ILFindLastID, ILRemoveLastID, SHCreateDataObject, SHParseDisplayName,

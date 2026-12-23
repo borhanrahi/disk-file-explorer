@@ -146,12 +146,12 @@ fn read_nvme_smart_all(disks: &[DriveHealth]) -> std::collections::HashMap<Strin
 
 #[cfg(windows)]
 fn read_nvme_smart(device_id: &str) -> Option<NvmeSmart> {
-    use windows::core::HSTRING;
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
     use windows::Win32::System::IO::DeviceIoControl;
+    use windows::core::HSTRING;
 
     // IOCTL_STORAGE_QUERY_PROPERTY
     const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
@@ -235,7 +235,10 @@ fn read_counter(log: &[u8], offset: usize) -> u64 {
 /// Parse the 512-byte NVMe SMART / Health Information log page.
 pub(crate) fn parse_nvme_smart_log(log: &[u8]) -> Result<NvmeSmart, String> {
     if log.len() < 512 {
-        return Err(format!("NVMe SMART log must be 512 bytes, got {}.", log.len()));
+        return Err(format!(
+            "NVMe SMART log must be 512 bytes, got {}.",
+            log.len()
+        ));
     }
     let critical_warning = log[0] & 0x1f != 0;
     // Composite temperature is in Kelvin; 0 means "not reported".
@@ -285,9 +288,7 @@ fn parse_health_line(line: &str) -> Option<DriveHealth> {
         power_on_hours,
         read_errors,
         write_errors,
-        reliability_available: wear.is_some()
-            || temperature.is_some()
-            || power_on_hours.is_some(),
+        reliability_available: wear.is_some() || temperature.is_some() || power_on_hours.is_some(),
         ..Default::default()
     })
 }

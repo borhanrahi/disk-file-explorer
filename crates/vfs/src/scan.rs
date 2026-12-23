@@ -307,7 +307,10 @@ fn tally_tree(node: &ScanNode, totals: &mut TreeTotals) {
     stat.1 += 1;
     let largest = Reverse((node.size, node.name.clone(), node.path.clone(), 0));
     if totals.largest.len() < MAX_LARGEST_FILES
-        || totals.largest.peek().is_some_and(|smallest| smallest.0 .0 < largest.0 .0)
+        || totals
+            .largest
+            .peek()
+            .is_some_and(|smallest| smallest.0.0 < largest.0.0)
     {
         totals.largest.push(largest);
         if totals.largest.len() > MAX_LARGEST_FILES {
@@ -316,7 +319,10 @@ fn tally_tree(node: &ScanNode, totals: &mut TreeTotals) {
     }
     let oldest_value = (0u64, node.name.clone(), node.path.clone(), node.size);
     if totals.oldest.len() < MAX_LARGEST_FILES
-        || totals.oldest.peek().is_some_and(|newest| newest.0 > oldest_value.0)
+        || totals
+            .oldest
+            .peek()
+            .is_some_and(|newest| newest.0 > oldest_value.0)
     {
         totals.oldest.push(oldest_value);
         if totals.oldest.len() > MAX_LARGEST_FILES {
@@ -576,7 +582,10 @@ impl Scanner {
                 std::str::from_utf8(&buffer[..raw.len()]).unwrap_or("(none)")
             }
             Some(raw) => {
-                let entry = self.extensions.entry(raw.to_ascii_lowercase()).or_insert((0, 0));
+                let entry = self
+                    .extensions
+                    .entry(raw.to_ascii_lowercase())
+                    .or_insert((0, 0));
                 entry.0 = entry.0.saturating_add(size);
                 entry.1 += 1;
                 return;
@@ -778,7 +787,12 @@ mod tests {
             .unwrap();
         assert_eq!(txt.size, 13);
         assert_eq!(txt.files, 2);
-        assert!(result.extensions.iter().any(|stat| stat.extension == "(none)"));
+        assert!(
+            result
+                .extensions
+                .iter()
+                .any(|stat| stat.extension == "(none)")
+        );
         assert_eq!(result.largest_files[0].name, "big.txt");
         assert_eq!(result.largest_files[0].size, 10);
         assert_eq!(result.largest_files.len(), 4);
@@ -797,11 +811,7 @@ mod tests {
         let elapsed = started.elapsed();
         println!(
             "benchmark: {} files, {} dirs, {}, truncated={} in {:?}",
-            result.files,
-            result.dirs,
-            result.total,
-            result.truncated,
-            elapsed
+            result.files, result.dirs, result.total, result.truncated, elapsed
         );
     }
 

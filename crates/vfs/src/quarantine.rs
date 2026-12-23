@@ -169,8 +169,7 @@ fn take(root: &Path, items: &[QuarantineItem]) -> Result<QuarantineOutcome, Stri
             QuarantineKind::Registry => {
                 #[cfg(windows)]
                 {
-                    std::fs::create_dir_all(&registry_dir)
-                        .map_err(|error| error.to_string())?;
+                    std::fs::create_dir_all(&registry_dir).map_err(|error| error.to_string())?;
                     let stored = format!("{index}.reg");
                     let export = registry_dir.join(&stored);
                     let exported = crate::hidden_command("reg")
@@ -222,8 +221,7 @@ fn take(root: &Path, items: &[QuarantineItem]) -> Result<QuarantineOutcome, Stri
             )
         })
         .collect::<String>();
-    std::fs::write(batch_dir.join("manifest.tsv"), manifest)
-        .map_err(|error| error.to_string())?;
+    std::fs::write(batch_dir.join("manifest.tsv"), manifest).map_err(|error| error.to_string())?;
 
     if rows.is_empty() {
         let _ = std::fs::remove_dir_all(&batch_dir);
@@ -321,7 +319,10 @@ fn restore_batch_at(root: &Path, id: &str) -> Result<usize, String> {
                     let output = crate::hidden_command("reg")
                         .args(["import", &stored.to_string_lossy()])
                         .output();
-                    if output.map(|output| output.status.success()).unwrap_or(false) {
+                    if output
+                        .map(|output| output.status.success())
+                        .unwrap_or(false)
+                    {
                         restored += 1;
                     } else {
                         failures.push(format!("{}: could not import", row.original));
@@ -399,11 +400,7 @@ fn enforce_size_cap_at(root: &Path, max_bytes: u64) -> usize {
 }
 
 pub fn quarantine_root() -> Option<PathBuf> {
-    Some(
-        dirs::data_local_dir()?
-            .join("rustex")
-            .join("quarantine"),
-    )
+    Some(dirs::data_local_dir()?.join("rustex").join("quarantine"))
 }
 
 fn create_batch_dir(root: &Path, created: u64) -> Result<PathBuf, String> {
@@ -470,7 +467,8 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("dfe-quarantine-{name}-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("dfe-quarantine-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         root
@@ -576,7 +574,10 @@ mod tests {
             }],
         );
         assert!(outcome.batch.is_none());
-        assert_eq!(outcome.failed_paths(), vec![r"HKCU\Software\dfe-does-not-exist"]);
+        assert_eq!(
+            outcome.failed_paths(),
+            vec![r"HKCU\Software\dfe-does-not-exist"]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

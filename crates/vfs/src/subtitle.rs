@@ -91,7 +91,11 @@ fn parse_clock(text: &str) -> Option<u64> {
     };
     let parts: Vec<&str> = main.split(':').collect();
     let (hours, minutes, seconds) = match parts.as_slice() {
-        [h, m, s] => (h.parse::<u64>().ok()?, m.parse::<u64>().ok()?, s.parse::<u64>().ok()?),
+        [h, m, s] => (
+            h.parse::<u64>().ok()?,
+            m.parse::<u64>().ok()?,
+            s.parse::<u64>().ok()?,
+        ),
         [m, s] => (0, m.parse::<u64>().ok()?, s.parse::<u64>().ok()?),
         _ => return None,
     };
@@ -162,7 +166,8 @@ pub fn parse_srt(text: &str) -> Vec<SubtitleCue> {
             continue;
         };
         let end_text = rest.trim().split_whitespace().next().unwrap_or("");
-        let (Some(start_ms), Some(end_ms)) = (parse_clock(start_text), parse_clock(end_text)) else {
+        let (Some(start_ms), Some(end_ms)) = (parse_clock(start_text), parse_clock(end_text))
+        else {
             index = timing_index + 1;
             continue;
         };
@@ -207,7 +212,8 @@ pub fn parse_vtt(text: &str) -> Vec<SubtitleCue> {
             continue;
         };
         let end_text = rest.trim().split_whitespace().next().unwrap_or("");
-        let (Some(start_ms), Some(end_ms)) = (parse_clock(start_text), parse_clock(end_text)) else {
+        let (Some(start_ms), Some(end_ms)) = (parse_clock(start_text), parse_clock(end_text))
+        else {
             index += 1;
             continue;
         };

@@ -73,7 +73,10 @@ pub fn pick_logo_file(declared: &str, available: &[String]) -> Option<String> {
         return None;
     }
     let wanted = declared.rsplit(['\\', '/']).next().unwrap_or(declared);
-    if let Some(exact) = available.iter().find(|name| name.eq_ignore_ascii_case(wanted)) {
+    if let Some(exact) = available
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case(wanted))
+    {
         return Some(exact.clone());
     }
     let stem = match wanted.rfind('.') {
@@ -176,8 +179,11 @@ pub fn store_icon(install_location: &str) -> Option<IconImage> {
     .into_owned();
     let declared = declared_store_logo(&xml)?;
     let relative = declared.replace('/', "\\");
-    let folder = Path::new(install_location)
-        .join(Path::new(&relative).parent().unwrap_or_else(|| Path::new("")));
+    let folder = Path::new(install_location).join(
+        Path::new(&relative)
+            .parent()
+            .unwrap_or_else(|| Path::new("")),
+    );
     let names: Vec<String> = std::fs::read_dir(&folder)
         .ok()?
         .flatten()
@@ -206,8 +212,8 @@ pub fn extension_icon(install_location: &str) -> Option<IconImage> {
         let relative = pick_extension_icon(&manifest["icons"])
             .or_else(|| pick_extension_icon(&manifest["browser_action"]["default_icon"]))
             .or_else(|| pick_extension_icon(&manifest["action"]["default_icon"]));
-        if let Some(icon) =
-            relative.and_then(|relative| read_icon(&root.join(relative.trim_start_matches(['/', '\\']))))
+        if let Some(icon) = relative
+            .and_then(|relative| read_icon(&root.join(relative.trim_start_matches(['/', '\\']))))
         {
             return Some(icon);
         }
@@ -228,7 +234,8 @@ mod tests {
             declared_store_logo(xml).as_deref(),
             Some(r"Assets\AppList.png")
         );
-        let fallback = r#"<Package><Properties><Logo>Assets/Logo.png</Logo></Properties></Package>"#;
+        let fallback =
+            r#"<Package><Properties><Logo>Assets/Logo.png</Logo></Properties></Package>"#;
         assert_eq!(
             declared_store_logo(fallback).as_deref(),
             Some("Assets/Logo.png")

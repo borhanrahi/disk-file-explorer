@@ -7,9 +7,9 @@
 /// prompt. Returns false when the user declines or the shell call fails.
 #[cfg(windows)]
 pub fn relaunch_elevated(args: &[&str]) -> bool {
-    use windows::core::HSTRING;
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::HSTRING;
 
     let Ok(exe) = std::env::current_exe() else {
         return false;
@@ -21,16 +21,7 @@ pub fn relaunch_elevated(args: &[&str]) -> bool {
     let file = HSTRING::from(exe);
     let parameters = HSTRING::from(args.join(" "));
     // ShellExecuteW returns a value above 32 on success.
-    let result = unsafe {
-        ShellExecuteW(
-            None,
-            &verb,
-            &file,
-            &parameters,
-            None,
-            SW_SHOWNORMAL,
-        )
-    };
+    let result = unsafe { ShellExecuteW(None, &verb, &file, &parameters, None, SW_SHOWNORMAL) };
     result.0 as usize > 32
 }
 
@@ -60,9 +51,7 @@ fn quote_args(args: &[String]) -> String {
 pub fn run_elevated(program: &str, args: &[String]) -> bool {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{INFINITE, WaitForSingleObject};
-    use windows::Win32::UI::Shell::{
-        SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
-    };
+    use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::HSTRING;
 
@@ -109,9 +98,7 @@ pub fn run_elevated_detached(program: &str, args: &[String]) -> bool {
     let file = HSTRING::from(program);
     let parameters = HSTRING::from(quote_args(args));
     // ShellExecuteW returns a value above 32 on success.
-    let result = unsafe {
-        ShellExecuteW(None, &verb, &file, &parameters, None, SW_SHOWNORMAL)
-    };
+    let result = unsafe { ShellExecuteW(None, &verb, &file, &parameters, None, SW_SHOWNORMAL) };
     result.0 as usize > 32
 }
 
@@ -165,7 +152,7 @@ pub fn claim_single_instance(replace: bool) -> bool {
 /// new process does not have to wait for this one to exit.
 #[cfg(windows)]
 pub fn release_single_instance() {
-    use windows::Win32::Foundation::{HANDLE, CloseHandle};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
     let Ok(mut slot) = INSTANCE_HANDLE.lock() else {
         return;
     };
@@ -213,7 +200,9 @@ pub fn focus_existing_window() -> bool {
 #[cfg(windows)]
 pub fn is_elevated() -> bool {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+    use windows::Win32::Security::{
+        GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation,
+    };
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     unsafe {

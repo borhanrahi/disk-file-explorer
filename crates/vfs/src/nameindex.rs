@@ -104,7 +104,10 @@ impl NameIndex {
     }
 
     fn push(&mut self, path: &str, is_dir: bool, size: u64) {
-        let Some(name) = Path::new(path).file_name().map(|name| name.to_string_lossy().to_string()) else {
+        let Some(name) = Path::new(path)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+        else {
             return;
         };
         let start = self.arena.len();
@@ -114,7 +117,8 @@ impl NameIndex {
         self.arena.extend_from_slice(path.as_bytes());
         self.path_start.push(start as u32);
         self.path_len.push(path.len() as u32);
-        self.name_start.push((start + path.len() - name.len()) as u32);
+        self.name_start
+            .push((start + path.len() - name.len()) as u32);
         self.flags.push(u8::from(is_dir));
         self.sizes.push(size);
     }
@@ -185,9 +189,8 @@ impl NameIndex {
 
     /// Write the index as one compact little-endian file, atomically.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        let mut out: Vec<u8> = Vec::with_capacity(
-            self.arena.len() + self.len() * 25 + self.root.len() + 64,
-        );
+        let mut out: Vec<u8> =
+            Vec::with_capacity(self.arena.len() + self.len() * 25 + self.root.len() + 64);
         out.extend_from_slice(MAGIC);
         put_u32(&mut out, self.root.len() as u32);
         out.extend_from_slice(self.root.as_bytes());
@@ -216,7 +219,10 @@ impl NameIndex {
 
     pub fn load(path: &Path) -> Option<Self> {
         let bytes = fs::read(path).ok()?;
-        let mut cursor = Cursor { bytes: &bytes, at: 0 };
+        let mut cursor = Cursor {
+            bytes: &bytes,
+            at: 0,
+        };
         if cursor.take(8)? != MAGIC {
             return None;
         }
@@ -305,7 +311,11 @@ pub fn index_path(root: &str) -> Option<PathBuf> {
             }
         })
         .collect::<String>();
-    Some(crate::data_dir()?.join("name-index").join(format!("{key}.idx")))
+    Some(
+        crate::data_dir()?
+            .join("name-index")
+            .join(format!("{key}.idx")),
+    )
 }
 
 /// Load the stored index for a volume, building and saving it when missing or
@@ -352,7 +362,11 @@ pub fn build(root: &str, progress: &IndexProgress) -> NameIndex {
     walk(root, progress)
 }
 
-fn from_mft(root: &str, entries: Vec<crate::mft::MftNameEntry>, progress: &IndexProgress) -> NameIndex {
+fn from_mft(
+    root: &str,
+    entries: Vec<crate::mft::MftNameEntry>,
+    progress: &IndexProgress,
+) -> NameIndex {
     let by_record: HashMap<u64, usize> = entries
         .iter()
         .enumerate()

@@ -12,8 +12,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use crate::install_trace_file::{
-    new_trace_id, now_ms, save_trace, InstallTrace, TraceFileEntry, TraceProgram,
-    TraceRegistryEntry, TraceService, TraceTask,
+    InstallTrace, TraceFileEntry, TraceProgram, TraceRegistryEntry, TraceService, TraceTask,
+    new_trace_id, now_ms, save_trace,
 };
 
 /// An installer that ran this long and exited cleanly has done its work.
@@ -124,7 +124,13 @@ fn monitor_file_roots() -> Vec<(PathBuf, usize)> {
             roots.push((path, 4));
         }
     };
-    for variable in ["ProgramFiles", "ProgramFiles(x86)", "ProgramData", "LOCALAPPDATA", "APPDATA"] {
+    for variable in [
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramData",
+        "LOCALAPPDATA",
+        "APPDATA",
+    ] {
         if let Ok(value) = std::env::var(variable) {
             if !value.is_empty() {
                 add(PathBuf::from(value));
@@ -133,22 +139,18 @@ fn monitor_file_roots() -> Vec<(PathBuf, usize)> {
     }
     if let Ok(appdata) = std::env::var("APPDATA") {
         if !appdata.is_empty() {
-            add(
-                PathBuf::from(appdata)
-                    .join("Microsoft")
-                    .join("Windows")
-                    .join("Start Menu"),
-            );
+            add(PathBuf::from(appdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu"));
         }
     }
     if let Ok(programdata) = std::env::var("ProgramData") {
         if !programdata.is_empty() {
-            add(
-                PathBuf::from(programdata)
-                    .join("Microsoft")
-                    .join("Windows")
-                    .join("Start Menu"),
-            );
+            add(PathBuf::from(programdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu"));
         }
     }
     let mut seen = HashSet::new();
@@ -183,8 +185,7 @@ fn walk_roots(
         while !level.is_empty() {
             let mut next = Vec::new();
             for (dir, depth) in level {
-                if state.visited >= max_entries
-                    || started.elapsed().as_millis() as u64 > budget_ms
+                if state.visited >= max_entries || started.elapsed().as_millis() as u64 > budget_ms
                 {
                     state.truncated = true;
                     return;
@@ -339,7 +340,12 @@ fn diff_files_with(
 }
 
 fn diff_files(before: &FileSnapshot) -> FileDiff {
-    diff_files_with(before, &monitor_file_roots(), CAPTURE_MAX_ENTRIES, WALK_BUDGET_MS)
+    diff_files_with(
+        before,
+        &monitor_file_roots(),
+        CAPTURE_MAX_ENTRIES,
+        WALK_BUDGET_MS,
+    )
 }
 
 /* ----------------------------------------------------------- system state */
@@ -785,12 +791,8 @@ fn quote_arg(arg: &str) -> String {
 #[cfg(windows)]
 fn launch_elevated_wait(program: &str, args: &[String]) -> Result<i32, String> {
     use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Threading::{
-        GetExitCodeProcess, INFINITE, WaitForSingleObject,
-    };
-    use windows::Win32::UI::Shell::{
-        SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
-    };
+    use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     use windows::core::HSTRING;
 
@@ -848,13 +850,15 @@ fn run_program_wait(program: &str, args: &[String]) -> LaunchResult {
                 error: Some(error.to_string()),
             },
         },
-        Err(error) if error.raw_os_error() == Some(740) => match launch_elevated_wait(program, args) {
-            Ok(code) => LaunchResult { code, error: None },
-            Err(message) => LaunchResult {
-                code: 3,
-                error: Some(message),
-            },
-        },
+        Err(error) if error.raw_os_error() == Some(740) => {
+            match launch_elevated_wait(program, args) {
+                Ok(code) => LaunchResult { code, error: None },
+                Err(message) => LaunchResult {
+                    code: 3,
+                    error: Some(message),
+                },
+            }
+        }
         Err(error) => LaunchResult {
             code: 1,
             error: Some(error.to_string()),
@@ -1003,7 +1007,9 @@ fn monitor() -> &'static Mutex<MonitorInner> {
 }
 
 fn lock_monitor() -> std::sync::MutexGuard<'static, MonitorInner> {
-    monitor().lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    monitor()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn summary_of(trace: &InstallTrace) -> MonitorTraceSummary {
@@ -1035,11 +1041,9 @@ pub fn start_install_monitor(installer_path: &str) -> Result<MonitorStatus, Stri
     let mine = {
         let mut inner = lock_monitor();
         inner.expire_if_due();
-        if inner
-            .session
-            .as_ref()
-            .is_some_and(|session| session.state != MonitorState::Done && session.state != MonitorState::Failed)
-        {
+        if inner.session.as_ref().is_some_and(|session| {
+            session.state != MonitorState::Done && session.state != MonitorState::Failed
+        }) {
             return Err("A monitored install is already in progress.".to_string());
         }
         inner.clear();
@@ -1080,12 +1084,9 @@ pub fn start_install_monitor(installer_path: &str) -> Result<MonitorStatus, Stri
 
     let status = {
         let mut inner = lock_monitor();
-        let ready = inner
-            .session
-            .as_ref()
-            .is_some_and(|session| {
-                session.generation == mine && session.state == MonitorState::Snapshotting
-            });
+        let ready = inner.session.as_ref().is_some_and(|session| {
+            session.generation == mine && session.state == MonitorState::Snapshotting
+        });
         if !ready {
             return Ok(inner.status());
         }
@@ -1163,13 +1164,13 @@ fn analyze(mine: u64) {
             if session.generation != mine || session.state != MonitorState::Analyzing {
                 return;
             }
-            match (
-                session.before_state.clone(),
-                session.before_files.take(),
-            ) {
-                (Some(state), Some(files)) => {
-                    Some((session.installer_path.clone(), session.started_at, state, files))
-                }
+            match (session.before_state.clone(), session.before_files.take()) {
+                (Some(state), Some(files)) => Some((
+                    session.installer_path.clone(),
+                    session.started_at,
+                    state,
+                    files,
+                )),
                 _ => None,
             }
         };
@@ -1255,7 +1256,10 @@ pub fn finish_install_monitor() -> MonitorStatus {
     let Some(session) = inner.session.as_mut() else {
         return MonitorStatus::idle();
     };
-    if !matches!(session.state, MonitorState::Installing | MonitorState::Exited) {
+    if !matches!(
+        session.state,
+        MonitorState::Installing | MonitorState::Exited
+    ) {
         return inner.status();
     }
     session.state = MonitorState::Analyzing;
@@ -1290,7 +1294,9 @@ mod tests {
 
     fn uninstall(name: &str, size: u64) -> UninstallEntry {
         UninstallEntry {
-            key: format!(r"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{name}"),
+            key: format!(
+                r"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\{name}"
+            ),
             ps_key: format!(r"HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{name}"),
             name: name.to_string(),
             publisher: "Acme Corp".to_string(),
@@ -1443,7 +1449,13 @@ mod tests {
         assert_eq!(diff.modified, 1);
         assert!(!diff.truncated);
         assert!(!diff.added_truncated);
-        assert!(diff.added.iter().any(|entry| entry.path.ends_with("NewFile.txt") && !entry.is_directory && entry.size_bytes == Some(3)));
+        assert!(
+            diff.added
+                .iter()
+                .any(|entry| entry.path.ends_with("NewFile.txt")
+                    && !entry.is_directory
+                    && entry.size_bytes == Some(3))
+        );
         let new_folder = diff
             .added
             .iter()
@@ -1451,15 +1463,14 @@ mod tests {
             .expect("new folder reported");
         assert!(new_folder.is_directory);
         assert_eq!(new_folder.size_bytes, Some(5));
-        assert!(!diff
-            .added
-            .iter()
-            .any(|entry| entry.path.ends_with("a.dll")));
+        assert!(!diff.added.iter().any(|entry| entry.path.ends_with("a.dll")));
         let churn = root.join("Temp");
-        assert!(!diff
-            .added
-            .iter()
-            .any(|entry| Path::new(&entry.path).starts_with(&churn)));
+        assert!(
+            !diff
+                .added
+                .iter()
+                .any(|entry| Path::new(&entry.path).starts_with(&churn))
+        );
 
         let _ = std::fs::remove_dir_all(root);
     }
@@ -1508,7 +1519,10 @@ mod tests {
         );
         let program = trace.program.as_ref().unwrap();
         assert_eq!(program.name, "Acme Tool");
-        assert_eq!(program.registry_key.as_deref(), Some(r"HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Acme Tool"));
+        assert_eq!(
+            program.registry_key.as_deref(),
+            Some(r"HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Acme Tool")
+        );
         assert_eq!(trace.registry.len(), 2);
         assert_eq!(trace.registry[0].value_name, None);
         assert_eq!(trace.registry[1].value_name.as_deref(), Some("Acme"));

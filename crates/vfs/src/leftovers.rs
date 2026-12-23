@@ -132,14 +132,17 @@ fn trace_candidates(
     };
 
     let push = |path: String,
-                    kind: LeftoverKind,
-                    size: u64,
-                    anchored: bool,
-                    name_hit: bool,
-                    items: &mut Vec<Leftover>,
-                    seen: &mut HashSet<String>| {
+                kind: LeftoverKind,
+                size: u64,
+                anchored: bool,
+                name_hit: bool,
+                items: &mut Vec<Leftover>,
+                seen: &mut HashSet<String>| {
         let key = path.to_lowercase();
-        if let Some(existing) = items.iter_mut().find(|item| item.path.to_lowercase() == key) {
+        if let Some(existing) = items
+            .iter_mut()
+            .find(|item| item.path.to_lowercase() == key)
+        {
             if !imported && existing.confidence < 96 {
                 existing.confidence = 96;
                 existing.reason = "recorded when this app was installed".to_string();
@@ -152,7 +155,10 @@ fn trace_candidates(
         let (confidence, reason) = if !imported {
             (96, "recorded when this app was installed")
         } else if anchored {
-            (89, "inside this program's own folders (imported install trace)")
+            (
+                89,
+                "inside this program's own folders (imported install trace)",
+            )
         } else if name_hit {
             (65, "name matches the app (imported install trace)")
         } else {
@@ -188,10 +194,7 @@ fn trace_candidates(
         }
         let path = scanner_registry_path(&entry.path);
         let anchored = path.to_lowercase() == own_key;
-        let name_hit = path
-            .rsplit('\\')
-            .next()
-            .is_some_and(name_matches);
+        let name_hit = path.rsplit('\\').next().is_some_and(name_matches);
         push(
             path,
             LeftoverKind::Registry,
@@ -217,11 +220,8 @@ fn trace_candidates(
             "HKLM\\SYSTEM\\CurrentControlSet\\Services\\{}",
             service.name
         );
-        let name_hit = name_matches(&service.name)
-            || service
-                .path_name
-                .as_deref()
-                .is_some_and(name_matches);
+        let name_hit =
+            name_matches(&service.name) || service.path_name.as_deref().is_some_and(name_matches);
         push(
             path,
             LeftoverKind::Registry,
@@ -413,7 +413,12 @@ fn registry_candidates(tokens: &[String], items: &mut Vec<Leftover>, seen: &mut 
 }
 
 #[cfg(not(windows))]
-fn registry_candidates(_tokens: &[String], _items: &mut Vec<Leftover>, _seen: &mut HashSet<String>) {}
+fn registry_candidates(
+    _tokens: &[String],
+    _items: &mut Vec<Leftover>,
+    _seen: &mut HashSet<String>,
+) {
+}
 
 /// Remove one registry key tree. Only accepts keys this scanner produced
 /// (`HKCU\...` or `HKLM\...`).
@@ -435,7 +440,8 @@ pub fn delete_registry_key(path: &str) -> Result<(), String> {
     let key = hive
         .open_subkey_with_flags(parent, KEY_ALL_ACCESS)
         .map_err(|error| error.to_string())?;
-    key.delete_subkey_all(name).map_err(|error| error.to_string())
+    key.delete_subkey_all(name)
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(not(windows))]
@@ -553,7 +559,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("dfe-trace-local-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut probe = app("DfeTraceProbe", None, Some(dir.to_string_lossy().to_string()));
+        let mut probe = app(
+            "DfeTraceProbe",
+            None,
+            Some(dir.to_string_lossy().to_string()),
+        );
         probe.id = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\DfeTraceProbe".into();
         let mut findings = trace_findings(false);
         findings.files.push(TraceFileFinding {
@@ -589,14 +599,19 @@ mod tests {
         let key = report
             .items
             .iter()
-            .find(|item| item.path.eq_ignore_ascii_case(r"HKCU\Software\DfeTraceProbe"))
+            .find(|item| {
+                item.path
+                    .eq_ignore_ascii_case(r"HKCU\Software\DfeTraceProbe")
+            })
             .expect("trace registry key listed");
         assert_eq!(key.kind, LeftoverKind::Registry);
         assert!(key.confidence >= 90);
-        assert!(!report
-            .items
-            .iter()
-            .any(|item| item.path.to_lowercase().contains(r"\currentversion\run")));
+        assert!(
+            !report
+                .items
+                .iter()
+                .any(|item| item.path.to_lowercase().contains(r"\currentversion\run"))
+        );
         let task = report
             .items
             .iter()
@@ -623,7 +638,8 @@ mod tests {
         std::fs::write(dir.join("keep.bin"), b"12345").unwrap();
         let anchor = dir.to_string_lossy().to_string();
         let mut probe = app("DfeImportProbe", None, Some(anchor.clone()));
-        probe.id = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\DfeImportProbe".into();
+        probe.id =
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\DfeImportProbe".into();
         let mut findings = trace_findings(true);
         findings.files.push(TraceFileFinding {
             path: anchor.clone(),

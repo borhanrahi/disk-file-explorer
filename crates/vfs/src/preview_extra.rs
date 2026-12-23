@@ -439,8 +439,8 @@ fn parse_entity(bytes: &[u8], mail: &mut EmailPreview, collected: &mut bool, top
         .unwrap_or("7bit")
         .to_ascii_lowercase();
     let disposition = header(&headers, "content-disposition").unwrap_or("");
-    let filename = header_param(disposition, "filename")
-        .or_else(|| header_param(content_type, "name"));
+    let filename =
+        header_param(disposition, "filename").or_else(|| header_param(content_type, "name"));
 
     if mime.starts_with("multipart/") {
         let boundary = header_param(content_type, "boundary").unwrap_or_default();
@@ -493,7 +493,8 @@ fn parse_entity(bytes: &[u8], mail: &mut EmailPreview, collected: &mut bool, top
         if mime.starts_with("text/") && mime == "text/plain" && !decoded.is_empty() {
             // inline text attachment: still listed
         }
-        mail.attachments.push((decode_entities(&name), decoded.len()));
+        mail.attachments
+            .push((decode_entities(&name), decoded.len()));
         return;
     }
     if mime == "text/plain" {
@@ -509,10 +510,8 @@ fn parse_entity(bytes: &[u8], mail: &mut EmailPreview, collected: &mut bool, top
             *collected = true;
         }
     } else if !top && !mime.starts_with("multipart/") {
-        mail.attachments.push((
-            filename.unwrap_or_else(|| mime.clone()),
-            decoded.len(),
-        ));
+        mail.attachments
+            .push((filename.unwrap_or_else(|| mime.clone()), decoded.len()));
     }
 }
 

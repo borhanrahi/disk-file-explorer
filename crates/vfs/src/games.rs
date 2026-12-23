@@ -82,7 +82,11 @@ fn quoted_pair(line: &str) -> Option<(String, String)> {
     let mut quoted = line.split('"').skip(1).step_by(2);
     let key = quoted.next()?.trim().to_string();
     let value = quoted.next()?.trim().to_string();
-    if key.is_empty() { None } else { Some((key, value)) }
+    if key.is_empty() {
+        None
+    } else {
+        Some((key, value))
+    }
 }
 
 /// Read every `appmanifest_*.acf` in the given libraries.
@@ -143,7 +147,8 @@ pub(crate) fn steam_app_from_manifest(
 /// Epic: the launcher writes one JSON file listing every installed app.
 #[cfg(windows)]
 fn epic_apps(out: &mut Vec<InstalledApp>) {
-    let manifest = std::path::Path::new(r"C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat");
+    let manifest =
+        std::path::Path::new(r"C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat");
     if let Ok(text) = std::fs::read_to_string(manifest) {
         out.extend(epic_apps_from_json(&text));
     }
@@ -153,7 +158,10 @@ pub(crate) fn epic_apps_from_json(text: &str) -> Vec<InstalledApp> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
         return Vec::new();
     };
-    let Some(list) = value.get("InstallationList").and_then(|list| list.as_array()) else {
+    let Some(list) = value
+        .get("InstallationList")
+        .and_then(|list| list.as_array())
+    else {
         return Vec::new();
     };
     list.iter()
@@ -261,7 +269,8 @@ mod tests {
                 r"C:\Program Files (x86)\Steam".to_string(),
                 r"D:\SteamLibrary".to_string()
             ]
-        );    }
+        );
+    }
 
     #[test]
     fn an_app_manifest_becomes_a_game() {
@@ -272,8 +281,11 @@ mod tests {
 	"installdir"		"Counter-Strike Global Offensive"
 	"SizeOnDisk"		"38123456789"
 }"#;
-        let app = steam_app_from_manifest(text, std::path::Path::new(r"D:\SteamLibrary\steamapps\common"))
-            .unwrap();
+        let app = steam_app_from_manifest(
+            text,
+            std::path::Path::new(r"D:\SteamLibrary\steamapps\common"),
+        )
+        .unwrap();
         assert_eq!(app.name, "Counter-Strike 2");
         assert_eq!(app.id, "steam:730");
         assert_eq!(app.estimated_size, Some(38_123_456_789));
@@ -281,7 +293,11 @@ mod tests {
             app.install_location.as_deref(),
             Some(r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive")
         );
-        assert!(app.uninstall_string.unwrap().contains("steam://uninstall/730"));
+        assert!(
+            app.uninstall_string
+                .unwrap()
+                .contains("steam://uninstall/730")
+        );
     }
 
     #[test]

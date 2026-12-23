@@ -284,7 +284,7 @@ pub fn empty_recycle_bin() -> bool {
     #[cfg(windows)]
     {
         use windows::Win32::UI::Shell::{
-            SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
+            SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW,
         };
         use windows::core::PCWSTR;
 
@@ -525,9 +525,7 @@ mod tests {
         assert!(is_protected(Path::new(
             r"D:\System Volume Information\tracking.log"
         )));
-        assert!(!is_protected(Path::new(
-            r"C:\Users\me\AppData\Local\Temp"
-        )));
+        assert!(!is_protected(Path::new(r"C:\Users\me\AppData\Local\Temp")));
     }
 
     #[test]

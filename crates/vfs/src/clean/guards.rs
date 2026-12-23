@@ -87,7 +87,10 @@ pub fn set_user_exclusions(lines: &[String]) -> Result<(), String> {
 }
 
 fn normalized(path: &Path) -> String {
-    format!("/{}/", path.to_string_lossy().replace('\\', "/").to_lowercase())
+    format!(
+        "/{}/",
+        path.to_string_lossy().replace('\\', "/").to_lowercase()
+    )
 }
 
 /// True when `path` sits inside a protected folder or the user's own files.
@@ -114,7 +117,11 @@ pub fn excluded(path: &Path, exclusions: &[String]) -> bool {
         .trim_end_matches('\\')
         .to_lowercase();
     exclusions.iter().any(|raw| {
-        let pattern = raw.trim().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        let pattern = raw
+            .trim()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase();
         if pattern.is_empty() {
             return false;
         }
@@ -136,7 +143,15 @@ fn is_root_or_profile(path: &Path) -> bool {
         return true;
     }
     let lower = trimmed.to_lowercase();
-    for variable in ["USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "WINDIR"] {
+    for variable in [
+        "USERPROFILE",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "WINDIR",
+    ] {
         if let Ok(value) = std::env::var(variable) {
             let root = value.trim_end_matches('\\').to_lowercase();
             if root == lower {
@@ -182,10 +197,16 @@ mod tests {
     #[test]
     fn system_folders_and_user_files_are_protected() {
         assert!(protected_default(Path::new(r"C:\Windows\System32\drivers")));
-        assert!(protected_default(Path::new(r"C:\Program Files\WindowsApps\foo")));
-        assert!(protected_default(Path::new(r"C:\Users\me\Documents\report.docx")));
+        assert!(protected_default(Path::new(
+            r"C:\Program Files\WindowsApps\foo"
+        )));
+        assert!(protected_default(Path::new(
+            r"C:\Users\me\Documents\report.docx"
+        )));
         assert!(protected_default(Path::new(r"C:\")));
-        assert!(!protected_default(Path::new(r"C:\Users\me\AppData\Local\Temp\x")));
+        assert!(!protected_default(Path::new(
+            r"C:\Users\me\AppData\Local\Temp\x"
+        )));
         assert!(!protected_default(Path::new(
             r"C:\Users\me\AppData\Local\Google\Chrome\User Data\Default\Cache\data_0"
         )));
@@ -203,14 +224,23 @@ mod tests {
             &exclusions
         ));
         // Defaults still hold beside the user list.
-        assert!(is_protected(Path::new(r"C:\Windows\System32\x.dll"), &exclusions));
+        assert!(is_protected(
+            Path::new(r"C:\Windows\System32\x.dll"),
+            &exclusions
+        ));
     }
 
     #[test]
     fn wildcard_exclusions_work() {
         let exclusions = vec![r"c:\users\me\appdata\local\temp\*.log".to_string()];
-        assert!(excluded(Path::new(r"C:\Users\me\AppData\Local\Temp\a.log"), &exclusions));
-        assert!(!excluded(Path::new(r"C:\Users\me\AppData\Local\Temp\a.txt"), &exclusions));
+        assert!(excluded(
+            Path::new(r"C:\Users\me\AppData\Local\Temp\a.log"),
+            &exclusions
+        ));
+        assert!(!excluded(
+            Path::new(r"C:\Users\me\AppData\Local\Temp\a.txt"),
+            &exclusions
+        ));
     }
 
     #[test]

@@ -181,9 +181,7 @@ mod win {
             let local = std::env::var("COMPUTERNAME").unwrap_or_default();
             let stride = std::mem::size_of::<SERVER_INFO_101>();
             for index in 0..read as usize {
-                let info = unsafe {
-                    &*buffer.add(index * stride).cast::<SERVER_INFO_101>()
-                };
+                let info = unsafe { &*buffer.add(index * stride).cast::<SERVER_INFO_101>() };
                 let name = unsafe { read_wide(info.sv101_name) };
                 if name.is_empty() || name.eq_ignore_ascii_case(&local) {
                     continue;
@@ -280,10 +278,7 @@ mod tests {
 
     #[test]
     fn unc_paths_split_into_server_and_rest() {
-        assert_eq!(
-            split_unc(r"\\server"),
-            Some(("server".to_string(), None))
-        );
+        assert_eq!(split_unc(r"\\server"), Some(("server".to_string(), None)));
         assert_eq!(
             split_unc(r"\\server\share\docs"),
             Some(("server".to_string(), Some(r"share\docs".to_string())))

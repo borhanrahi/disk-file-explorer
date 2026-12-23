@@ -211,17 +211,12 @@ impl client::Handler for Client {
         let key = key.public_key();
         let check = match known_hosts() {
             Ok(path) => match russh::keys::known_hosts::check_known_hosts_path(
-                &self.host,
-                self.port,
-                &key,
-                &path,
+                &self.host, self.port, &key, &path,
             ) {
                 Ok(true) => KeyCheck::Known,
                 Ok(false)
                     if russh::keys::known_hosts::known_host_keys_path(
-                        &self.host,
-                        self.port,
-                        &path,
+                        &self.host, self.port, &path,
                     )
                     .is_ok_and(|keys| !keys.is_empty()) =>
                 {
@@ -273,14 +268,14 @@ async fn connect(url: &SftpUrl) -> Result<Conn, String> {
             return Err(format!(
                 "The key of {} differs from the one in known_hosts; not connected",
                 url.host
-            ))
+            ));
         }
         (_, KeyCheck::Unreadable(error)) => return Err(format!("known_hosts: {error}")),
         (Err(error), _) => {
             return Err(format!(
                 "SFTP connection to {}:{} failed: {error}",
                 url.host, url.port
-            ))
+            ));
         }
         (Ok(_), KeyCheck::NotYet) => return Err("SFTP connection failed".to_string()),
     };
@@ -329,7 +324,7 @@ async fn connect(url: &SftpUrl) -> Result<Conn, String> {
             return Err(remote::asked(RemoteQuestion::Password {
                 target,
                 wrong: false,
-            }))
+            }));
         }
     }
     open_session(handle).await
@@ -348,10 +343,7 @@ async fn open_session(handle: client::Handle<Client>) -> Result<Conn, String> {
         .await
         .map_err(|error| format!("SFTP session failed: {error}"))?;
     sftp.set_timeout(ASK_FOR_SECS);
-    Ok(Conn {
-        handle,
-        sftp,
-    })
+    Ok(Conn { handle, sftp })
 }
 
 async fn conn(url: &SftpUrl) -> Result<Arc<Conn>, String> {
@@ -425,7 +417,14 @@ fn parent_url(url: &SftpUrl) -> Option<String> {
     Some(url.url_for(&parent))
 }
 
-fn entry_info(url: &SftpUrl, dir: &str, name: &str, is_dir: bool, size: u64, mtime: Option<u32>) -> EntryInfo {
+fn entry_info(
+    url: &SftpUrl,
+    dir: &str,
+    name: &str,
+    is_dir: bool,
+    size: u64,
+    mtime: Option<u32>,
+) -> EntryInfo {
     let path = join(dir, name);
     let extension = if is_dir {
         None
@@ -482,14 +481,7 @@ pub fn list(path: &str) -> Result<DirListing, String> {
             }
             let is_dir = meta.is_dir();
             let size = meta.size.unwrap_or(0);
-            rows.push(entry_info(
-                &url,
-                &dir,
-                &name,
-                is_dir,
-                size,
-                meta.mtime,
-            ));
+            rows.push(entry_info(&url, &dir, &name, is_dir, size, meta.mtime));
         }
         rows.sort_by(|a, b| {
             let a_dir = a.kind == EntryKind::Directory;
@@ -595,9 +587,11 @@ pub fn rename(url: &str, new_name: &str) -> Result<(), String> {
         return Err("That name can't be used".to_string());
     }
     on_server(url, async |sftp, path| {
-        let parent = path
-            .rsplit_once('/')
-            .map_or("/", |(parent, _)| if parent.is_empty() { "/" } else { parent });
+        let parent =
+            path.rsplit_once('/').map_or(
+                "/",
+                |(parent, _)| if parent.is_empty() { "/" } else { parent },
+            );
         let target = join(parent, new_name);
         sftp.rename(path.as_str(), target.as_str())
             .await
@@ -690,7 +684,8 @@ async fn put_file(sftp: &SftpSession, local: &Path, remote: String) -> Result<()
         .map_err(|error| format!("SFTP upload {remote}: {}", says(&error)))?;
     let mut buffer = vec![0u8; 128 * 1024];
     loop {
-        let read = std::io::Read::read(&mut from, &mut buffer).map_err(|error| error.to_string())?;
+        let read =
+            std::io::Read::read(&mut from, &mut buffer).map_err(|error| error.to_string())?;
         if read == 0 {
             break;
         }
@@ -745,8 +740,8 @@ impl VfsProvider for SftpVfs {
 
     fn open(&self, path: &str) -> Result<Box<dyn std::io::Read + Send>, VfsError> {
         let local = download_to_temp(path).map_err(VfsError::Unsupported)?;
-        let file = std::fs::File::open(local)
-            .map_err(|error| VfsError::Unsupported(error.to_string()))?;
+        let file =
+            std::fs::File::open(local).map_err(|error| VfsError::Unsupported(error.to_string()))?;
         Ok(Box::new(file))
     }
 }

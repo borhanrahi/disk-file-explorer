@@ -309,8 +309,7 @@ fn store_startup_tasks(out: &mut Vec<StartupEntry>) {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
 
     const APPMODEL: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
-    let Ok(root) =
-        RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(APPMODEL, KEY_READ)
+    let Ok(root) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(APPMODEL, KEY_READ)
     else {
         return;
     };
@@ -369,11 +368,7 @@ fn approved_subkey(entry: &StartupEntry) -> Option<(&'static str, String)> {
         return Some(("HKLM", format!("{APPROVED}\\{kind}")));
     }
     // A file in a Startup folder.
-    if entry
-        .location
-        .to_ascii_lowercase()
-        .contains("programdata")
-    {
+    if entry.location.to_ascii_lowercase().contains("programdata") {
         Some(("HKLM", format!("{APPROVED}\\StartupFolder")))
     } else {
         Some(("HKCU", format!("{APPROVED}\\StartupFolder")))
@@ -403,7 +398,13 @@ fn approved_enabled(entry: &StartupEntry) -> Option<bool> {
         .ok()?;
     let value = key.get_raw_value(&entry.name).ok()?;
     // Low bit of the first byte: odd means disabled.
-    Some(value.bytes.first().map(|byte| byte & 1 == 0).unwrap_or(true))
+    Some(
+        value
+            .bytes
+            .first()
+            .map(|byte| byte & 1 == 0)
+            .unwrap_or(true),
+    )
 }
 
 /// Flip the StartupApproved decision for one entry. This is the same

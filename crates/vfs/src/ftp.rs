@@ -97,9 +97,7 @@ impl FtpUrl {
     }
 
     pub fn user_name(&self) -> String {
-        self.user
-            .clone()
-            .unwrap_or_else(|| "anonymous".to_string())
+        self.user.clone().unwrap_or_else(|| "anonymous".to_string())
     }
 
     /// The connection key: `user@host:port`.
@@ -148,7 +146,9 @@ impl FtpStream {
         };
         let (code, message) = ftp.read_reply()?;
         if code != 220 {
-            return Err(format!("FTP server refused the connection ({code}): {message}"));
+            return Err(format!(
+                "FTP server refused the connection ({code}): {message}"
+            ));
         }
         Ok(ftp)
     }
@@ -276,9 +276,8 @@ fn session(url: &FtpUrl) -> Result<Arc<Mutex<FtpStream>>, String> {
         230 => {}
         331 | 332 => {
             let anonymous = url.user.is_none();
-            let password = remote::password(&target).or_else(|| {
-                anonymous.then(|| "anonymous@".to_string())
-            });
+            let password =
+                remote::password(&target).or_else(|| anonymous.then(|| "anonymous@".to_string()));
             let Some(password) = password else {
                 return Err(remote::asked(RemoteQuestion::Password {
                     target,
@@ -300,7 +299,7 @@ fn session(url: &FtpUrl) -> Result<Arc<Mutex<FtpStream>>, String> {
             return Err(format!(
                 "FTP login to {} failed ({code}): {message}",
                 url.host
-            ))
+            ));
         }
     }
     stream.expect("TYPE I", &[200])?;
@@ -318,7 +317,9 @@ fn with_connection<T>(
 ) -> Result<T, String> {
     let connection = session(url)?;
     let first = {
-        let mut guard = connection.lock().map_err(|_| "FTP session lock poisoned".to_string())?;
+        let mut guard = connection
+            .lock()
+            .map_err(|_| "FTP session lock poisoned".to_string())?;
         work(&mut guard)
     };
     match first {
@@ -788,7 +789,8 @@ impl VfsProvider for FtpVfs {
 
     fn open(&self, path: &str) -> Result<Box<dyn Read + Send>, VfsError> {
         let local = download_to_temp(path).map_err(VfsError::Unsupported)?;
-        let file = std::fs::File::open(local).map_err(|error| VfsError::Unsupported(error.to_string()))?;
+        let file =
+            std::fs::File::open(local).map_err(|error| VfsError::Unsupported(error.to_string()))?;
         Ok(Box::new(file))
     }
 }
