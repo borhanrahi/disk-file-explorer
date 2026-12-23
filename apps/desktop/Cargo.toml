@@ -3,7 +3,9 @@ name = "rustex"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Native GPUI desktop file explorer, disk analyzer and media hub."
+description = "100% Rust file manager and NTFS $MFT disk analyzer - a WizTree and Windows Explorer alternative, GPU-rendered with GPUI-CE."
+keywords = ["file-manager", "disk-analyzer", "mft", "gpui", "windows"]
+categories = ["filesystem", "gui"]
 
 [[bin]]
 name = "rustex"

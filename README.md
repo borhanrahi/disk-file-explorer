@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>The file manager Windows should have shipped.</strong><br />
-  A fast, native desktop file manager and disk toolkit - 100% Rust, GPU-rendered with GPUI-CE.
+  A 100% Rust file manager and NTFS <code>$MFT</code> disk analyzer - a WizTree + Windows Explorer alternative, GPU-rendered with GPUI-CE.
 </p>
 
 <p align="center">
@@ -37,12 +37,14 @@
 ## What is RustEx?
 
 RustEx is a file manager first: tabs, panes, previews, search and every file operation you
-expect, done natively and quickly. On top of that it folds in the tools you normally install
-separately - a disk-space analyzer, a junk cleaner, an uninstaller, an archive browser, a
-media player and more - all working on the same selection, in the same window.
+expect, done natively and quickly. It is a Windows Explorer replacement that also folds in
+the tools you normally install separately - a WizTree-style disk analyzer that reads the NTFS
+`$MFT` directly, a junk cleaner, an uninstaller, an archive browser, a media player and more -
+all working on the same selection, in the same window.
 
-It is a ground-up replacement for Windows Explorer (and runs on macOS and Linux too), built
-around one idea: your file system is a workspace, not a list of rows.
+It is 100% Rust and draws its whole interface with GPUI-CE, the GPU-accelerated UI toolkit.
+Windows 10/11 x64 is the primary target; the same code builds on macOS and Linux. The idea
+behind it: your file system is a workspace, not a list of rows.
 
 | What you get | In short |
 | --- | --- |
