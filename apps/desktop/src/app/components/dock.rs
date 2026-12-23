@@ -61,7 +61,7 @@ impl ExplorerApp {
                                 .text_size(px(theme::FONT_UI))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(theme::text()))
-                                .child("GPUI-CE"),
+                                .child("RustEx"),
                         )
                         .child(
                             div()
