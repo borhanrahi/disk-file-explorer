@@ -8,53 +8,76 @@ pub mod apps;
 pub mod archive;
 pub mod cache;
 pub mod clean;
-pub mod processes;
 pub mod cleanup;
+pub mod convert;
 pub mod drives;
+pub mod elevate;
 pub mod folder_cache;
 pub mod ftp;
-pub mod elevate;
 pub mod games;
-pub mod holders;
-pub mod protection;
 pub mod health;
+pub mod holders;
 pub mod hotkey;
 pub mod icons;
 pub mod install_monitor;
 pub mod install_trace_file;
 pub mod leftovers;
 pub mod local;
-pub mod low_disk;
 pub mod locations;
+pub mod low_disk;
+pub mod media;
+mod mft;
 pub mod nameindex;
+pub mod network;
 pub mod organize;
-pub mod convert;
 pub mod package_icons;
 pub mod preview;
 pub mod preview_extra;
+pub mod processes;
 pub mod properties;
-pub mod media;
-pub mod subtitle;
+pub mod protection;
 pub mod quarantine;
 pub mod recycle;
-pub mod scan;
-pub mod network;
 pub mod remote;
+pub mod scan;
 pub mod settings;
-pub mod shell;
 pub mod sftp;
-pub mod transfer;
+pub mod shell;
 pub mod snapshot;
-pub mod update;
 pub mod startup;
-mod mft;
+pub mod subtitle;
+pub mod terminal;
+pub mod transfer;
+pub mod update;
 
 use std::io::Read;
 use std::path::Path;
 
 use dfe_core::{DirListing, EntryInfo};
 
-pub use apps::{app_is_registered, cached_installed_apps, installed_apps, measure_app_sizes, run_uninstaller, save_installed_apps};
+pub use apps::{
+    app_is_registered, cached_installed_apps, installed_apps, measure_app_sizes, run_uninstaller,
+    save_installed_apps,
+};
+pub use archive::{
+    ArchiveChange, ArchiveEntryInfo, ArchiveFormat, ArchiveVfs, can_create_rar, create_archive,
+    edit_archive, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
+    list_archive_entries,
+};
+pub use cleanup::{
+    CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_progress, dir_size,
+    empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, recycle_bin_size,
+    remove_empty_folders,
+};
+pub use drives::list_drives;
+pub use elevate::{
+    claim_single_instance, focus_existing_window, is_elevated, relaunch_elevated,
+    release_single_instance, run_elevated, run_elevated_detached,
+};
+pub use ftp::FtpVfs;
+pub use games::game_apps;
+pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};
+pub use holders::file_holders;
 pub use icons::{IconImage, app_icons};
 pub use install_monitor::{
     MonitorState, MonitorStatus, MonitorTraceSummary, cancel_install_monitor,
@@ -64,52 +87,41 @@ pub use install_trace_file::{
     TRACE_FILE_EXTENSION, TraceFileError, TraceImportSummary, TraceSummary, build_trace_file,
     delete_trace, import_trace_file, list_traces, trace_file_name, trace_installed_here,
 };
-pub use processes::{app_is_running, junk_app, running_apps, running_process_paths};
-pub use protection::protected_reason;
-pub use startup::{delete_startup_entry, set_startup_enabled, startup_entries};
-pub use cleanup::{CleanProgress, DuplicateGroup, clean_junk, clean_junk_with_progress, dir_size, empty_recycle_bin, find_duplicates, find_empty_folders, junk_sizes, recycle_bin_size, remove_empty_folders};
-pub use elevate::{
-    claim_single_instance, focus_existing_window, is_elevated, release_single_instance,
-    relaunch_elevated, run_elevated, run_elevated_detached,
+pub use leftovers::{delete_registry_key, scan_leftovers};
+pub use local::LocalVfs;
+pub use locations::{
+    home_path, junk_is_safe, junk_locations, junk_requires_admin, known_locations,
 };
-pub use games::game_apps;
-pub use holders::file_holders;
-pub use health::{DriveHealth, drive_health, drive_health_elevated, run_health_helper};
-pub use drives::list_drives;
-pub use mft::{scan_mft_subtree, scan_mft_subtree_indexed};
 pub use low_disk::{
     LowDrive, find_low_drives, low_disk_message, low_drives_from_cached, normalize_low_disk_percent,
-};
-pub use leftovers::{delete_registry_key, scan_leftovers};
-pub use archive::{
-    ArchiveChange, ArchiveEntryInfo, ArchiveFormat, ArchiveVfs, can_create_rar, create_archive,
-    edit_archive, extract_archive, is_archive_file, is_archive_path, is_inside_archive,
-    list_archive_entries,
 };
 pub use media::{
     is_audio_extension, is_media_extension, is_media_file, is_video_extension, is_video_file,
     waveform,
 };
-pub use preview_extra::{
-    CsvTable, EmailPreview, has_rtl, hex_head, hex_row, load_csv, parse_eml,
-};
-pub use subtitle::{SubtitleCue, cue_at, find_sidecar, load_subtitles};
-pub use local::LocalVfs;
-pub use ftp::FtpVfs;
-pub use sftp::SftpVfs;
-pub use remote::{RemoteQuestion, is_remote_path, materialize_remote};
-pub use network::{NetworkVfs, NetworkHost, NetworkShare, is_network_path, network_hosts, server_shares};
-pub use recycle::{
-    RECYCLE_PATH, RecycleVfs, disk_path as recycle_disk_path, is_inside_recycle,
-    is_recycle_path, original_path as recycle_original_path, purge_recycled,
-    restore_recycled,
+pub use mft::{scan_mft_subtree, scan_mft_subtree_indexed};
+pub use network::{
+    NetworkHost, NetworkShare, NetworkVfs, is_network_path, network_hosts, server_shares,
 };
 pub use preview::{PdfPage, PreviewImage, decode_image_file, render_pdf_page, shell_thumbnail};
-pub use locations::{
-    home_path, junk_is_safe, junk_locations, junk_requires_admin, known_locations,
+pub use preview_extra::{CsvTable, EmailPreview, has_rtl, hex_head, hex_row, load_csv, parse_eml};
+pub use processes::{app_is_running, junk_app, running_apps, running_process_paths};
+pub use protection::protected_reason;
+pub use recycle::{
+    RECYCLE_PATH, RecycleVfs, disk_path as recycle_disk_path, is_inside_recycle, is_recycle_path,
+    original_path as recycle_original_path, purge_recycled, restore_recycled,
 };
-pub use scan::{ExtensionStat, FileStat, ScanNode, ScanProgress, ScanResult, scan, scan_fresh, scan_with_progress};
-pub use transfer::{TransferOutcome, TransferProgress, copy_tree, copy_tree_journaled, move_tree, remove_path};
+pub use remote::{RemoteQuestion, is_remote_path, materialize_remote};
+pub use scan::{
+    ExtensionStat, FileStat, ScanNode, ScanProgress, ScanResult, scan, scan_fresh,
+    scan_with_progress,
+};
+pub use sftp::SftpVfs;
+pub use startup::{delete_startup_entry, set_startup_enabled, startup_entries};
+pub use subtitle::{SubtitleCue, cue_at, find_sidecar, load_subtitles};
+pub use transfer::{
+    TransferOutcome, TransferProgress, copy_tree, copy_tree_journaled, move_tree, remove_path,
+};
 
 /// True for "C:", "C:\" and similar drive roots.
 pub fn is_drive_root(path: &str) -> bool {
@@ -200,4 +212,3 @@ impl VfsError {
         }
     }
 }
-

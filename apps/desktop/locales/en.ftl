@@ -6,6 +6,7 @@ page-storage = Storage
 page-junk-cleaner = Junk Cleaner
 page-uninstaller = Uninstaller
 page-settings = Settings
+page-terminal = Terminal
 nav-quick-access = QUICK ACCESS
 nav-drives = DRIVES
 nav-remote = REMOTE

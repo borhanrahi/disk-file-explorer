@@ -39,6 +39,7 @@ mod storage;
 mod tab_strip;
 mod tabs;
 mod tags;
+pub(crate) mod terminal;
 mod uninstaller;
 pub(crate) mod update;
 mod view_menu;

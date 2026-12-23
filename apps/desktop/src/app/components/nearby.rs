@@ -926,6 +926,30 @@ impl ExplorerApp {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates_now(cx))),
         ));
 
+        page = page.child(nearby_card(
+            icons::TERMINAL,
+            "Terminal",
+            "A real shell in a page, opened in the folder you are browsing. The right-click menu's Open terminal here lands on the same page.",
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    ui::pill_button("open-terminal-cmd", "Command Prompt", icons::TERMINAL)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_terminal_with(dfe_vfs::terminal::Shell::Cmd, cx);
+                        })),
+                )
+                .child(
+                    ui::pill_button("open-terminal-powershell", "PowerShell", icons::TERMINAL)
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.open_terminal_with(dfe_vfs::terminal::Shell::PowerShell, cx);
+                        })),
+                )
+                .into_any_element(),
+        ));
+
         let dark = theme::is_dark();
         let accent_now = theme::accent_name();
         let mut accent_row = div().flex().flex_wrap().items_center().gap_1();

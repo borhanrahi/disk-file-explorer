@@ -13,6 +13,7 @@ thiserror.workspace = true
 dirs = "6"
 rayon = "1"
 trash = "5"
+portable-pty = "0.9"
 libsqlite3-sys = { version = "0.30", features = ["bundled"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "avif"] }
 zip = "9"

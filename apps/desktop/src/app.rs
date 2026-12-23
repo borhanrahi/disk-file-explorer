@@ -117,6 +117,7 @@ pub(crate) enum AppPage {
     JunkCleaner,
     Uninstaller,
     Settings,
+    Terminal,
 }
 
 impl AppPage {
@@ -130,6 +131,7 @@ impl AppPage {
             AppPage::JunkCleaner => "junk-cleaner",
             AppPage::Uninstaller => "uninstaller",
             AppPage::Settings => "settings",
+            AppPage::Terminal => "terminal",
         }
     }
 
@@ -143,6 +145,7 @@ impl AppPage {
             "junk-cleaner" => AppPage::JunkCleaner,
             "uninstaller" => AppPage::Uninstaller,
             "settings" => AppPage::Settings,
+            "terminal" => AppPage::Terminal,
             _ => return None,
         })
     }
@@ -158,6 +161,7 @@ impl AppPage {
             AppPage::JunkCleaner => "page-junk-cleaner",
             AppPage::Uninstaller => "page-uninstaller",
             AppPage::Settings => "page-settings",
+            AppPage::Terminal => "page-terminal",
         })
     }
 }
@@ -469,6 +473,8 @@ pub struct ExplorerApp {
     archive_task: Option<Task<()>>,
     /// The Media Engine player state, while a file is loaded.
     media: Option<components::media::MediaPlayerUi>,
+    /// The in-app terminal page.
+    terminal: components::terminal::TerminalState,
     media_generation: u64,
     media_tick: Option<Task<()>>,
     media_task: Option<Task<()>>,
@@ -758,6 +764,7 @@ impl ExplorerApp {
             extract_task: None,
             archive_task: None,
             media: None,
+            terminal: components::terminal::TerminalState::new(),
             media_generation: 0,
             media_tick: None,
             media_task: None,
@@ -2630,10 +2637,7 @@ impl ExplorerApp {
             cx.notify();
             return;
         }
-        let path = self.current_path();
-        open_terminal_at(&path);
-        self.notice = Some(format!("Opened a terminal in {path}"));
-        cx.notify();
+        self.open_terminal_tab(cx);
     }
 
     /// Paint the last inventory at once, then read a fresh one off the UI
@@ -2985,6 +2989,7 @@ impl Render for ExplorerApp {
             AppPage::JunkCleaner => self.junk_cleaner_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
             AppPage::Settings => self.settings_view(cx).into_any_element(),
+            AppPage::Terminal => self.terminal_view(cx).into_any_element(),
         };
         div()
             .id("root")
@@ -3275,38 +3280,6 @@ fn group_label(label: &'static str) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(theme::faint()))
         .child(label)
-}
-
-fn open_terminal_at(path: &str) {
-    #[cfg(target_os = "windows")]
-    {
-        let mut command = std::process::Command::new("wt");
-        command.arg("-d").arg(path);
-        if command.spawn().is_err() {
-            let _ = std::process::Command::new("powershell")
-                .arg("-NoExit")
-                .arg("-Command")
-                .arg(format!(
-                    "Set-Location -LiteralPath '{}'",
-                    path.replace('\'', "''")
-                ))
-                .spawn();
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("open")
-            .arg("-a")
-            .arg("Terminal")
-            .arg(path)
-            .spawn();
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let _ = std::process::Command::new("x-terminal-emulator")
-            .current_dir(path)
-            .spawn();
-    }
 }
 
 /// A valid 16x16 white 24-bit bitmap for the "New bitmap image" action.
