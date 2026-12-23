@@ -1,4 +1,4 @@
-[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rustex/)
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/rustex/) [![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
 
 <p align="center">
   <img src="assets/logo/rustex-app-icon.svg" width="104" alt="RustEx logo" />
