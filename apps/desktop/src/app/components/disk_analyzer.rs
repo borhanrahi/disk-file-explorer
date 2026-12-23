@@ -485,10 +485,12 @@ impl ExplorerApp {
                     }
                     let text = std::fs::read_to_string(&out).ok();
                     let _ = std::fs::remove_file(&out);
-                    let scan = dfe_vfs::cache::decode_public(&text?)?;
-                    // Store the index here: the UI thread must never pay for
-                    // writing a whole drive tree.
-                    dfe_vfs::cache::save(&scan);
+                    let text = text?;
+                    let scan = dfe_vfs::cache::decode_public(&text)?;
+                    // Hand the helper's text straight to the cache: decoding
+                    // it once is already expensive, and re-encoding a whole
+                    // drive tree on the way back would double the wait.
+                    dfe_vfs::cache::adopt(&scan.root.path, &text);
                     Some(scan)
                 })
                 .await;

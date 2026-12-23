@@ -101,6 +101,24 @@ pub fn save(result: &ScanResult) {
     }
 }
 
+/// Store a helper's already encoded index for `path` without decoding and
+/// re-encoding the whole tree in this process.
+pub fn adopt(path: &str, text: &str) -> bool {
+    let Some(file) = cache_file(path) else {
+        return false;
+    };
+    if let Some(parent) = file.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let temp = file.with_extension("tmp");
+    if std::fs::write(&temp, text).is_ok() {
+        std::fs::rename(&temp, &file).is_ok()
+    } else {
+        let _ = std::fs::remove_file(&temp);
+        false
+    }
+}
+
 /// Answer a folder scan from a fresh drive index, when it holds that folder.
 /// The whole drive was read once; a folder is then just a subtree of it.
 pub fn scan_from_drive_index(path: &str) -> Option<ScanResult> {
@@ -133,11 +151,7 @@ pub fn load(path: &str) -> Option<ScanResult> {
     let text = std::fs::read_to_string(file).ok()?;
     let result = decode(&text)?;
     let key = path.trim_end_matches(['\\', '/']);
-    result
-        .root
-        .path
-        .eq_ignore_ascii_case(key)
-        .then_some(result)
+    result.root.path.eq_ignore_ascii_case(key).then_some(result)
 }
 
 fn cache_file(path: &str) -> Option<PathBuf> {
@@ -514,7 +528,10 @@ mod tests {
             .find(|child| child.name == "nested")
             .unwrap();
         assert_eq!(nested_node.path, nested.to_string_lossy().to_string());
-        assert_eq!(nested_node.children[0].path, nested.join("b.bin").to_string_lossy().to_string());
+        assert_eq!(
+            nested_node.children[0].path,
+            nested.join("b.bin").to_string_lossy().to_string()
+        );
         assert_eq!(decoded.extensions.len(), result.extensions.len());
 
         std::fs::remove_dir_all(&root).unwrap();
