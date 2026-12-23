@@ -412,9 +412,9 @@ impl ExplorerApp {
             return;
         }
 
-        // The terminal page owns every key from here on: typing must never
+        // The terminal modal owns every key from here on: typing must never
         // reach the file shortcuts underneath.
-        if self.page == AppPage::Terminal {
+        if self.terminal.owns_keys() {
             self.terminal_key(key, typed.as_deref(), mod_key, cx);
             return;
         }

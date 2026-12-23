@@ -6456,6 +6456,7 @@ dependencies = [
  "trash",
  "ttf-parser",
  "unic-langid",
+ "unicode-width 0.2.3",
  "windows 0.101.0",
  "zstd",
 ]

@@ -117,7 +117,6 @@ pub(crate) enum AppPage {
     JunkCleaner,
     Uninstaller,
     Settings,
-    Terminal,
 }
 
 impl AppPage {
@@ -131,7 +130,6 @@ impl AppPage {
             AppPage::JunkCleaner => "junk-cleaner",
             AppPage::Uninstaller => "uninstaller",
             AppPage::Settings => "settings",
-            AppPage::Terminal => "terminal",
         }
     }
 
@@ -145,7 +143,6 @@ impl AppPage {
             "junk-cleaner" => AppPage::JunkCleaner,
             "uninstaller" => AppPage::Uninstaller,
             "settings" => AppPage::Settings,
-            "terminal" => AppPage::Terminal,
             _ => return None,
         })
     }
@@ -161,7 +158,6 @@ impl AppPage {
             AppPage::JunkCleaner => "page-junk-cleaner",
             AppPage::Uninstaller => "page-uninstaller",
             AppPage::Settings => "page-settings",
-            AppPage::Terminal => "page-terminal",
         })
     }
 }
@@ -2989,7 +2985,6 @@ impl Render for ExplorerApp {
             AppPage::JunkCleaner => self.junk_cleaner_view(cx).into_any_element(),
             AppPage::Uninstaller => self.uninstaller_view(cx).into_any_element(),
             AppPage::Settings => self.settings_view(cx).into_any_element(),
-            AppPage::Terminal => self.terminal_view(cx).into_any_element(),
         };
         div()
             .id("root")
@@ -3185,6 +3180,9 @@ impl Render for ExplorerApp {
             })
             .when(self.language_picker.is_some(), |root| {
                 root.child(deferred(self.language_picker_view(cx)))
+            })
+            .when(self.terminal.is_open(), |root| {
+                root.child(deferred(self.terminal_view(window, cx)))
             })
     }
 }
