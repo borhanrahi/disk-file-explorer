@@ -22,8 +22,10 @@ impl Render for Tooltip {
             .px(px(10.))
             .py(px(6.))
             .rounded(px(theme::RADIUS_SM))
-            .bg(rgb(theme::text()))
-            .text_color(rgb(0xffffff))
+            .border_1()
+            .border_color(rgba(theme::border_strong()))
+            .bg(rgb(theme::popover()))
+            .text_color(rgb(theme::text()))
             .text_size(px(theme::FONT_TINY))
             .font_weight(FontWeight::MEDIUM)
             .max_w(px(280.))
@@ -177,11 +179,7 @@ pub fn type_label(entry: &EntryInfo) -> String {
     }
 }
 
-pub fn icon_button(
-    id: impl Into<ElementId>,
-    data: &'static [u8],
-    active: bool,
-) -> Stateful<Div> {
+pub fn icon_button(id: impl Into<ElementId>, data: &'static [u8], active: bool) -> Stateful<Div> {
     div()
         .id(id)
         .size(px(28.))
@@ -196,7 +194,6 @@ pub fn icon_button(
             button.hover(|style| style.bg(rgba(theme::hover())))
         })
         .active(|style| style.opacity(0.7))
-        
         .child(icons::icon(
             data,
             16.,
@@ -227,12 +224,15 @@ pub fn nav_button(
                 .cursor_pointer()
                 .hover(|style| style.bg(rgba(theme::hover_strong())))
                 .active(|style| style.opacity(0.7))
-                
         })
         .child(icons::icon(
             data,
             if compact { 15. } else { 17. },
-            if enabled { theme::text_soft() } else { theme::faint() },
+            if enabled {
+                theme::text_soft()
+            } else {
+                theme::faint()
+            },
         ))
 }
 
