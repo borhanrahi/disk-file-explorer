@@ -129,10 +129,10 @@ impl ExplorerApp {
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
                     this.context_menu = Some(ContextMenuState::new(
-                        x: f32::from(event.position.x),
-                        y: f32::from(event.position.y),
-                        has_target: false,
-                        target: None,
+                        f32::from(event.position.x),
+                        f32::from(event.position.y),
+                        false,
+                        None,
                     ));
                     cx.notify();
                 }),
@@ -285,8 +285,8 @@ impl ExplorerApp {
                                             this.context_menu = Some(ContextMenuState::new(
                                                 x,
                                                 y,
-                                                has_target: true,
-                                                target: None,
+                                                true,
+                                                None,
                                             ));
                                             cx.notify();
                                         })
@@ -433,8 +433,8 @@ impl ExplorerApp {
                                 this.context_menu = Some(ContextMenuState::new(
                                     x,
                                     y,
-                                    has_target: true,
-                                    target: None,
+                                    true,
+                                    None,
                                 ));
                                 cx.notify();
                             })
@@ -666,8 +666,8 @@ impl ExplorerApp {
                                     this.context_menu = Some(ContextMenuState::new(
                                         x,
                                         y,
-                                        has_target: true,
-                                        target: None,
+                                        true,
+                                        None,
                                     ));
                                     cx.notify();
                                 })

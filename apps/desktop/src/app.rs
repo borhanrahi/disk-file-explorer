@@ -285,6 +285,7 @@ enum ImageState {
 pub(crate) enum ContextSubmenu {
     Archive,
     SendTo,
+    New,
 }
 
 /// The searchable language picker opened from Settings.
@@ -1612,6 +1613,9 @@ impl ExplorerApp {
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let _ = self.tab_mut().load();
+        // Like Explorer's refresh: re-read the folder and start again from the
+        // top instead of keeping the old scroll offset.
+        self.pane_mut().scroll = UniformListScrollHandle::new();
         self.refresh_visible();
         cx.notify();
     }
