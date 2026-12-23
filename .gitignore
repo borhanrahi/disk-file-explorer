@@ -40,3 +40,5 @@ Desktop.ini
 # Logs
 *.log
 .freepi
+.swarm
+.swarm-worktrees

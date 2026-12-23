@@ -1,13 +1,10 @@
 //! Right-click menu for files, folders and empty space.
-
 use std::path::Path;
-
 use gpui::{
     ClickEvent, Context, Div, InteractiveElement, MouseButton, MouseDownEvent, ParentElement,
     Stateful, StatefulInteractiveElement, Styled, anchored, div, point, prelude::*, px, rgb,
     rgba,
 };
-
 use crate::app::{
     AppPage, ContextAction, ContextSubmenu, ExplorerApp, FileClipboard, FileClipboardMode,
     blank_bitmap, menu_divider, open_path, same_path,
@@ -28,302 +25,8 @@ impl ExplorerApp {
             .and_then(|menu| menu.target.clone());
         self.context_menu = None;
         if let Some(target) = target {
-            self.run_target_action(action, target, window, cx);
-            cx.notify();
-            return;
-        }
-        match action {
-            ContextAction::Open => self.open_selected(cx),
-            ContextAction::NewTab => {
-                let selected = self.selected_entry().map(|entry| entry.path.clone());
-                let target = match selected {
-                    Some(path) if std::path::Path::new(&path).is_dir() => path,
-                    Some(path) => std::path::Path::new(&path)
-                        .parent()
-                        .map(|parent| parent.to_string_lossy().to_string())
-                        .unwrap_or_else(|| self.current_path()),
-                    None => self.current_path(),
-                };
-                self.new_tab(cx);
-                self.navigate(target, cx);
-            }
-            ContextAction::ContainingFolder => {
-                if let Some(entry) = self.selected_entry().cloned() {
-                    let parent = std::path::Path::new(&entry.path)
-                        .parent()
-                        .map(|parent| parent.to_string_lossy().to_string())
-                        .unwrap_or_else(|| self.current_path());
-                    if !same_path(&parent, &self.current_path()) {
-                        self.navigate(parent.clone(), cx);
-                    }
-                    self.set_page(AppPage::Explorer, cx);
-                    self.pane_mut().selection = vec![entry.path.clone()];
-                    self.pane_mut().anchor = None;
-                    self.refresh_visible();
-                    self.notice = Some(format!("Showing {} in {}", entry.name, parent));
-                }
-            }
-            ContextAction::OpenWith => {
-                if let Some(entry) = self.selected_entry() {
-                    open_with(&entry.path);
-                }
-            }
-            ContextAction::Properties => self.open_selected_properties(cx),
-            ContextAction::ShellMenu => {
-                let paths: Vec<String> = if self.pane().selection.is_empty() {
-                    vec![self.current_path()]
-                } else {
-                    self.pane().selection.clone()
-                };
-                self.open_shell_menu(paths, window, cx);
-            }
-            ContextAction::QuickLook => self.open_quick_look(cx),
-            ContextAction::Rename => self.begin_rename(cx),
-            ContextAction::Copy => self.copy_selection(false, cx),
-            ContextAction::Cut => self.copy_selection(true, cx),
-            ContextAction::Paste => self.paste(cx),
-            ContextAction::Delete => self.delete_selected(cx),
-            ContextAction::Restore => self.restore_selection(cx),
-            ContextAction::Purge => self.request_purge_selection(cx),
-            ContextAction::EmptyRecycle => self.request_empty_recycle(cx),
-            ContextAction::CopyPath => {
-                let path = self
-                    .selected_entry()
-                    .map(|entry| entry.path.clone())
-                    .unwrap_or_else(|| self.current_path());
-                self.copy_path(path, cx);
-            }
-            ContextAction::Reveal => {
-                if let Some(entry) = self.selected_entry() {
-                    let path = entry.path.clone();
-                    self.reveal_in_new_tab(path, cx);
-                }
-            }
-            ContextAction::Extract => self.extract_selected(cx),
-            ContextAction::PlayMedia => self.play_media_selected(cx),
-            ContextAction::AddToZip => {
-                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::Zip, cx)
-            }
-            ContextAction::AddTo7z => {
-                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::SevenZ, cx)
-            }
-            ContextAction::AddToTarZst => {
-                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::TarZst, cx)
-            }
-            ContextAction::AddToRar => {
-                self.add_selection_to_archive(dfe_vfs::ArchiveFormat::Rar, cx)
-            }
-            ContextAction::Convert => self.open_convert(cx),
-            ContextAction::Organize => self.open_organizer(cx),
-            ContextAction::AddToShelf => self.shelf_add_selection(cx),
-            ContextAction::SendToDevice => {
-                let paths = self.pane().selection.clone();
-                self.open_nearby_send(paths, cx);
-            }
-            ContextAction::NewFolder => self.new_folder(cx),
-            ContextAction::NewFile => self.new_file(cx),
-            ContextAction::NewMarkdown => {
-                self.new_file_with("New note", "md", b"# New note\n", cx)
-            }
-            ContextAction::NewJson => self.new_file_with("New file", "json", b"{}\n", cx),
-            ContextAction::NewBitmap => {
-                self.new_file_with("New image", "bmp", &blank_bitmap(), cx)
-            }
-            ContextAction::DiskAnalyzer => self.open_disk_analyzer(cx),
-            ContextAction::Storage => self.open_storage(cx),
-            ContextAction::JunkCleaner => self.open_junk_cleaner(cx),
-            ContextAction::Terminal => self.open_terminal(cx),
-            ContextAction::Refresh => self.refresh(cx),
-        }
-        cx.notify();
-    }
-
-    /// Actions for a menu opened on a row outside the current listing (the
-    /// analyzer or storage pages). Nothing navigates unless the action says so.
-    fn run_target_action(
-        &mut self,
-        action: ContextAction,
-        target: String,
-        window: &mut gpui::Window,
-        cx: &mut Context<Self>,
-    ) {
-        let parent = std::path::Path::new(&target)
-            .parent()
-            .map(|parent| parent.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.current_path());
-        let is_dir = std::path::Path::new(&target).is_dir();
-        match action {
-            ContextAction::Open => {
-                if is_dir {
-                    self.navigate(target, cx);
-                    self.set_page(AppPage::Explorer, cx);
-                } else {
-                    open_path(&target);
-                }
-            }
-            ContextAction::NewTab => {
-                self.new_tab(cx);
-                self.navigate(if is_dir { target } else { parent }, cx);
-                self.set_page(AppPage::Explorer, cx);
-            }
-            ContextAction::ContainingFolder => {
-                self.navigate(parent.clone(), cx);
-                self.set_page(AppPage::Explorer, cx);
-                self.pane_mut().selection = vec![target.clone()];
-                self.pane_mut().anchor = None;
-                self.refresh_visible();
-            }
-            ContextAction::OpenWith => open_with(&target),
-            ContextAction::NewFile
-            | ContextAction::NewMarkdown
-            | ContextAction::NewJson
-            | ContextAction::NewBitmap
-            | ContextAction::DiskAnalyzer
-            | ContextAction::Storage
-            | ContextAction::JunkCleaner => {}
-            ContextAction::Properties => {
-                self.navigate(parent, cx);
-                self.pane_mut().selection = vec![target];
-                self.pane_mut().anchor = None;
-                self.set_page(AppPage::Explorer, cx);
-                self.open_selected_properties(cx);
-            }
-            ContextAction::ShellMenu => self.open_shell_menu(vec![target], window, cx),
-            ContextAction::QuickLook => {
-                self.navigate(parent, cx);
-                self.pane_mut().selection = vec![target];
-                self.pane_mut().anchor = None;
-                self.set_page(AppPage::Explorer, cx);
-                self.open_quick_look(cx);
-            }
-            ContextAction::Rename => {
-                self.navigate(parent, cx);
-                self.pane_mut().selection = vec![target];
-                self.pane_mut().anchor = None;
-                self.set_page(AppPage::Explorer, cx);
-                self.begin_rename(cx);
-            }
-            ContextAction::Copy | ContextAction::Cut => {
-                let mode = if matches!(action, ContextAction::Cut) {
-                    FileClipboardMode::Cut
-                } else {
-                    FileClipboardMode::Copy
-                };
-                self.file_clipboard = Some(FileClipboard {
-                    paths: vec![target.clone()],
-                    mode,
-                });
-                self.notice = Some(format!(
-                    "{} {}",
-                    if mode == FileClipboardMode::Cut {
-                        "Cut"
-                    } else {
-                        "Copied"
-                    },
-                    target
-                ));
-            }
-            ContextAction::Delete => {
-                let removed = trash::delete(&target).is_ok();
-                self.notice = Some(if removed {
-                    format!("Moved {target} to the Recycle Bin")
-                } else {
-                    format!("Could not delete {target}")
-                });
-                self.scan_cache.clear();
-                let _ = self.tab_mut().load();
-                self.refresh_visible();
-                if matches!(self.page, AppPage::DiskAnalyzer | AppPage::Storage) {
-                    self.rescan(cx);
-                }
-            }
-            ContextAction::CopyPath => self.copy_path(target, cx),
-            ContextAction::Reveal => self.reveal_in_new_tab(target, cx),
-            ContextAction::Extract => self.extract_target(target, cx),
-            ContextAction::PlayMedia => self.open_media_file(target, cx),
-            ContextAction::AddToShelf => self.shelf_add_path(&target, cx),
-            ContextAction::SendToDevice => self.open_nearby_send(vec![target], cx),
-            ContextAction::AddToZip
-            | ContextAction::AddTo7z
-            | ContextAction::AddToTarZst
-            | ContextAction::AddToRar
-            | ContextAction::Paste
-            | ContextAction::NewFolder
-            | ContextAction::Convert
-            | ContextAction::Organize
-            | ContextAction::Restore
-            | ContextAction::Purge
-            | ContextAction::EmptyRecycle
-            | ContextAction::Terminal
-            | ContextAction::Refresh => {}
         }
     }
-
-    /// Show an item inside its folder, in a new tab of this app.
-    pub(crate) fn reveal_in_new_tab(&mut self, path: String, cx: &mut Context<Self>) {
-        let parent = std::path::Path::new(&path)
-            .parent()
-            .map(|parent| parent.to_string_lossy().to_string())
-            .unwrap_or_else(|| self.current_path());
-        self.new_tab(cx);
-        self.navigate(parent, cx);
-        self.pane_mut().selection = vec![path];
-        self.pane_mut().anchor = None;
-        self.set_page(AppPage::Explorer, cx);
-        cx.notify();
-    }
-
-    /// Show the real Explorer menu for `paths`; it blocks until it closes.
-    fn open_shell_menu(
-        &mut self,
-        paths: Vec<String>,
-        window: &mut gpui::Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(hwnd) = crate::app::components::media::window_hwnd(window) else {
-            return;
-        };
-        let (x, y) = self
-            .context_menu
-            .as_ref()
-            .map(|menu| (menu.x as i32, menu.y as i32))
-            .unwrap_or((0, 0));
-        self.context_menu = None;
-        cx.notify();
-        dfe_vfs::shell::show_shell_context_menu(hwnd, x, y, &paths);
-        // The shell verb may have moved or deleted anything.
-        self.refresh(cx);
-    }
-
-    fn context_item(
-        &mut self,
-        label: &'static str,
-        icon: &'static [u8],
-        action: ContextAction,
-        shortcut: Option<&'static str>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        div()
-            .id(("ctx", action as usize))
-            .h(px(30.))
-            .px_2()
-            .rounded(px(theme::RADIUS_SM))
-            .flex()
-            .items_center()
-            .gap_2()
-            .cursor_pointer()
-            .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::text_soft()))
-            .hover(|style| style.bg(rgba(theme::hover())))
-            .active(|style| style.opacity(0.8))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.run_context_action(action, window, cx);
-            }))
-            .child(icons::icon(icon, 14., theme::muted()))
-            .child(div().flex_1().min_w_0().truncate().child(label))
-            .when_some(shortcut, |item, shortcut| item.child(ui::kbd(shortcut)))
-    }
-
     /// A menu row that opens a flyout panel to its right on hover or click.
     /// The flyout is positioned against the row, so it lines up with it.
     fn context_submenu_parent(
@@ -350,10 +53,10 @@ impl ExplorerApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered {
                     if let Some(menu) = this.context_menu.as_mut() {
-                        if menu.submenu != Some(ContextSubmenu::Archive) {
-                            menu.submenu = Some(ContextSubmenu::Archive);
-                            cx.notify();
-                        }
+                        menu.submenu = Some(ContextSubmenu::Archive);
+                        menu.row_hovered = true;
+                        menu.flyout_hovered = false;
+                        cx.notify();
                     }
                 }
             }))
@@ -377,10 +80,26 @@ impl ExplorerApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if !*hovered {
                     if let Some(menu) = this.context_menu.as_mut() {
-                        if menu.submenu == Some(ContextSubmenu::Archive) {
-                            menu.submenu = None;
-                            cx.notify();
-                        }
+                        menu.row_hovered = false;
+                        // Schedule close after delay, but only if still the expected submenu and not hovering flyout
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(300))
+                                .await;
+                            this.update(cx, |this, cx| {
+                                if menu.submenu == Some(ContextSubmenu::Archive)
+                                    && !menu.row_hovered
+                                    && !menu.flyout_hovered
+                                {
+                                    menu.submenu = None;
+                                    menu.row_hovered = false;
+                                    menu.flyout_hovered = false;
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
                     }
                 }
             }))
@@ -402,6 +121,36 @@ impl ExplorerApp {
                 .flex_col()
                 .gap_0p5()
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+            // Flyout on_hover: track that we're over the flyout
+            submenu = submenu.on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if let Some(menu) = this.context_menu.as_mut() {
+                    if *hovered {
+                        menu.flyout_hovered = true;
+                        cx.notify();
+                    } else {
+                        menu.flyout_hovered = false;
+                        // Schedule close after delay, but only if still the expected submenu and not hovering row
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(300))
+                                .await;
+                            this.update(cx, |this, cx| {
+                                if menu.submenu == Some(ContextSubmenu::Archive)
+                                    && !menu.row_hovered
+                                    && !menu.flyout_hovered
+                                {
+                                    menu.submenu = None;
+                                    menu.row_hovered = false;
+                                    menu.flyout_hovered = false;
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
+                    }
+                }
+            }));
             submenu = submenu
                 .child(self.context_archive_item(
                     "Add to ZIP",
@@ -435,44 +184,12 @@ impl ExplorerApp {
         }
         wrap
     }
-
-    /// One archive format in the "Add to archive" flyout.
-    fn context_archive_item(
-        &mut self,
-        label: &'static str,
-        hint: &'static str,
-        action: ContextAction,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        div()
-            .id(("ctx-archive", action as usize))
-            .h(px(30.))
-            .px_2()
-            .rounded(px(theme::RADIUS_SM))
-            .flex()
-            .items_center()
-            .gap_2()
-            .cursor_pointer()
-            .text_size(px(theme::FONT_UI))
-            .text_color(rgb(theme::text_soft()))
-            .hover(|style| style.bg(rgba(theme::hover())))
-            .active(|style| style.opacity(0.8))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.run_context_action(action, window, cx);
-            }))
-            .child(icons::icon(icons::ARCHIVE, 14., theme::muted()))
-            .child(div().flex_1().min_w_0().truncate().child(label))
-            .child(
-                div()
-                    .text_size(px(theme::FONT_TINY))
-                    .text_color(rgb(theme::faint()))
-                    .child(hint),
-            )
-    }
-
     /// The "Send to" flyout: the same entries Explorer shows, read from the
     /// user's SendTo folder.
-    fn context_sendto_parent(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn context_sendto_parent(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let open = self
             .context_menu
             .as_ref()
@@ -495,10 +212,10 @@ impl ExplorerApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered {
                     if let Some(menu) = this.context_menu.as_mut() {
-                        if menu.submenu != Some(ContextSubmenu::SendTo) {
-                            menu.submenu = Some(ContextSubmenu::SendTo);
-                            cx.notify();
-                        }
+                        menu.submenu = Some(ContextSubmenu::SendTo);
+                        menu.row_hovered = true;
+                        menu.flyout_hovered = false;
+                        cx.notify();
                     }
                 }
             }))
@@ -522,10 +239,26 @@ impl ExplorerApp {
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if !*hovered {
                     if let Some(menu) = this.context_menu.as_mut() {
-                        if menu.submenu == Some(ContextSubmenu::SendTo) {
-                            menu.submenu = None;
-                            cx.notify();
-                        }
+                        menu.row_hovered = false;
+                        // Schedule close after delay, but only if still the expected submenu and not hovering flyout
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(300))
+                                .await;
+                            this.update(cx, |this, cx| {
+                                if menu.submenu == Some(ContextSubmenu::SendTo)
+                                    && !menu.row_hovered
+                                    && !menu.flyout_hovered
+                                {
+                                    menu.submenu = None;
+                                    menu.row_hovered = false;
+                                    menu.flyout_hovered = false;
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
                     }
                 }
             }))
@@ -547,6 +280,36 @@ impl ExplorerApp {
                 .flex_col()
                 .gap_0p5()
                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
+            // Flyout on_hover: track that we're over the flyout
+            submenu = submenu.on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if let Some(menu) = this.context_menu.as_mut() {
+                    if *hovered {
+                        menu.flyout_hovered = true;
+                        cx.notify();
+                    } else {
+                        menu.flyout_hovered = false;
+                        // Schedule close after delay, but only if still the expected submenu and not hovering row
+                        cx.spawn(async move |this, cx| {
+                            cx.background_executor()
+                                .timer(Duration::from_millis(300))
+                                .await;
+                            this.update(cx, |this, cx| {
+                                if menu.submenu == Some(ContextSubmenu::SendTo)
+                                    && !menu.row_hovered
+                                    && !menu.flyout_hovered
+                                {
+                                    menu.submenu = None;
+                                    menu.row_hovered = false;
+                                    menu.flyout_hovered = false;
+                                    cx.notify();
+                                }
+                            })
+                            .ok();
+                        })
+                        .detach();
+                    }
+                }
+            }));
             if targets.is_empty() {
                 submenu = submenu.child(
                     div()
@@ -584,36 +347,39 @@ impl ExplorerApp {
         }
         wrap
     }
-
-    /// Explorer's "Send to": copy the selection into a folder target, or hand
-    /// it to the target program.
-    fn send_selection_to(&mut self, destination: String, cx: &mut Context<Self>) {
-        let selection = self.pane().selection.clone();
-        if selection.is_empty() {
-            return;
-        }
-        let path = Path::new(&destination);
-        let resolved = if path.is_dir() {
-            Some(destination.clone())
-        } else {
-            dfe_vfs::properties::shortcut_target(path)
-        };
-        if let Some(folder) = resolved
-            .as_deref()
-            .filter(|target| Path::new(target).is_dir())
-        {
-            self.send_copy_to(folder.to_string(), selection, cx);
-            return;
-        }
-        match resolved {
-            Some(program) => {
-                let _ = std::process::Command::new(program).args(&selection).spawn();
-            }
-            None => open_path(&destination),
-        }
+    /// One archive format in the "Add to archive" flyout.
+    fn context_archive_item(
+        &mut self,
+        label: &'static str,
+        hint: &'static str,
+        action: ContextAction,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id(("ctx-archive", action as usize))
+            .h(px(30.))
+            .px_2()
+            .rounded(px(theme::RADIUS_SM))
+            .flex()
+            .items_center()
+            .gap_2()
+            .cursor_pointer()
+            .text_size(px(theme::FONT_UI))
+            .text_color(rgb(theme::text_soft()))
+            .hover(|style| style.bg(rgba(theme::hover())))
+            .active(|style| style.opacity(0.8))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.run_context_action(action, window, cx);
+            }))
+            .child(icons::icon(icons::ARCHIVE, 14., theme::muted()))
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(
+                div()
+                    .text_size(px(theme::FONT_TINY))
+                    .text_color(rgb(theme::faint()))
+                    .child(hint),
+            )
     }
-
-    /// Copy the selection into another folder, with a notice when it ends.
     pub(crate) fn send_copy_to(
         &mut self,
         destination: String,
@@ -659,7 +425,6 @@ impl ExplorerApp {
         })
         .detach();
     }
-
     pub(crate) fn context_menu_view(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let Some(menu) = self.context_menu.clone() else {
             return div().id("context-empty");
@@ -677,329 +442,6 @@ impl ExplorerApp {
             .flex_col()
             .gap_0p5()
             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.stop_propagation()));
-
-        if menu.has_target && self.recycle_view() && menu.target.is_none() {
-            panel = panel
-                .child(self.context_item(
-                    "Restore",
-                    icons::ROTATE_CW,
-                    ContextAction::Restore,
-                    Some("enter"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Delete permanently",
-                    icons::TRASH_2,
-                    ContextAction::Purge,
-                    Some("Del"),
-                    cx,
-                ))
-                .child(menu_divider())
-                .child(self.context_item(
-                    "Empty Recycle Bin",
-                    icons::TRASH_2,
-                    ContextAction::EmptyRecycle,
-                    None,
-                    cx,
-                ))
-                .child(menu_divider())
-                .child(self.context_item(
-                    "Properties",
-                    icons::INFO,
-                    ContextAction::Properties,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Refresh",
-                    icons::ROTATE_CW,
-                    ContextAction::Refresh,
-                    Some("F5"),
-                    cx,
-                ));
-        } else if menu.has_target {
-            let can_extract = if menu.target.is_some() {
-                menu.target
-                    .as_deref()
-                    .is_some_and(|target| self.can_extract_target(target))
-            } else {
-                self.can_extract()
-            };
-            panel = panel
-                .child(self.context_item(
-                    "Open",
-                    icons::EXTERNAL_LINK,
-                    ContextAction::Open,
-                    Some("enter"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Open in new tab",
-                    icons::PLUS,
-                    ContextAction::NewTab,
-                    Some("Ctrl T"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Open containing folder",
-                    icons::FOLDER_OPEN,
-                    ContextAction::ContainingFolder,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Open with\u{2026}",
-                    icons::APP_WINDOW,
-                    ContextAction::OpenWith,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Quick look",
-                    icons::EYE,
-                    ContextAction::QuickLook,
-                    Some("space"),
-                    cx,
-                ));
-            if self.can_play_selected_media() {
-                panel = panel.child(self.context_item(
-                    "Play in Media Engine",
-                    icons::VIDEO,
-                    ContextAction::PlayMedia,
-                    None,
-                    cx,
-                ));
-            }
-            panel = panel
-                .child(self.context_item(
-                    "Add to Shelf",
-                    icons::ARCHIVE,
-                    ContextAction::AddToShelf,
-                    Some("Ctrl Shift A"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Send to device\u{2026}",
-                    icons::EXTERNAL_LINK,
-                    ContextAction::SendToDevice,
-                    None,
-                    cx,
-                ));
-            if !self.pane().selection.is_empty() {
-                panel = panel.child(self.context_sendto_parent(cx));
-            }
-            if menu.target.is_none() {
-                panel = panel.child(self.tag_row(cx));
-            }
-            if can_extract {
-                panel = panel.child(self.context_item(
-                    "Extract here",
-                    icons::FOLDER_OPEN,
-                    ContextAction::Extract,
-                    None,
-                    cx,
-                ));
-            }
-            if self.can_add_to_archive() {
-                panel = panel.child(menu_divider()).child(self.context_submenu_parent(
-                    "Add to archive",
-                    icons::ARCHIVE,
-                    menu.submenu == Some(ContextSubmenu::Archive),
-                    cx,
-                ));
-            }
-            if menu.target.is_none() && self.has_convertible_selection() {
-                panel = panel.child(self.context_item(
-                    "Convert\u{2026}",
-                    icons::ROTATE_CW,
-                    ContextAction::Convert,
-                    None,
-                    cx,
-                ));
-            }
-            panel = panel
-                .child(menu_divider())
-                .child(self.context_item(
-                    "Rename",
-                    icons::PENCIL,
-                    ContextAction::Rename,
-                    Some("F2"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Copy",
-                    icons::COPY,
-                    ContextAction::Copy,
-                    Some("Ctrl C"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Cut",
-                    icons::SCISSORS,
-                    ContextAction::Cut,
-                    Some("Ctrl X"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Move to Recycle Bin",
-                    icons::TRASH_2,
-                    ContextAction::Delete,
-                    Some("Del"),
-                    cx,
-                ))
-                .child(menu_divider())
-                .child(self.context_item(
-                    "Copy path",
-                    icons::COPY,
-                    ContextAction::CopyPath,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Properties",
-                    icons::INFO,
-                    ContextAction::Properties,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Reveal in new tab",
-                    icons::FOLDER_SEARCH,
-                    ContextAction::Reveal,
-                    None,
-                    cx,
-                ))
-                .child(menu_divider())
-                .child(self.context_item(
-                    "Show more options\u{2026}",
-                    icons::COMMAND,
-                    ContextAction::ShellMenu,
-                    Some("Shift F10"),
-                    cx,
-                ));
-        } else if self.recycle_view() {
-            panel = panel
-                .child(self.context_item(
-                    "Empty Recycle Bin",
-                    icons::TRASH_2,
-                    ContextAction::EmptyRecycle,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Refresh",
-                    icons::ROTATE_CW,
-                    ContextAction::Refresh,
-                    Some("F5"),
-                    cx,
-                ));
-        } else {
-            panel = panel
-                .child(self.context_item(
-                    "New folder",
-                    icons::PLUS,
-                    ContextAction::NewFolder,
-                    Some("Ctrl Shift N"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "New text file",
-                    icons::FILE_TEXT,
-                    ContextAction::NewFile,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "New Markdown note",
-                    icons::BOOK_OPEN,
-                    ContextAction::NewMarkdown,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "New JSON file",
-                    icons::BRACES,
-                    ContextAction::NewJson,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "New bitmap image",
-                    icons::IMAGE,
-                    ContextAction::NewBitmap,
-                    None,
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Paste",
-                    icons::CORNER_DOWN_LEFT,
-                    ContextAction::Paste,
-                    Some("Ctrl V"),
-                    cx,
-                ))
-                .child(menu_divider())
-                .child(self.context_item(
-                    "Open terminal here",
-                    icons::TERMINAL,
-                    ContextAction::Terminal,
-                    Some("Ctrl Shift T"),
-                    cx,
-                ))
-                .child(self.context_item(
-                    "Refresh",
-                    icons::ROTATE_CW,
-                    ContextAction::Refresh,
-                    Some("F5"),
-                    cx,
-                ));
-            if dfe_vfs::is_inside_archive(&self.current_path()) {
-                panel = panel.child(menu_divider()).child(self.context_item(
-                    "Extract here",
-                    icons::FOLDER_OPEN,
-                    ContextAction::Extract,
-                    None,
-                    cx,
-                ));
-            }
-            if !dfe_vfs::is_archive_path(&self.current_path())
-                && !dfe_vfs::is_remote_path(&self.current_path())
-                && !self.recycle_view()
-            {
-                panel = panel.child(menu_divider()).child(self.context_item(
-                    "Organize this folder\u{2026}",
-                    icons::LIST,
-                    ContextAction::Organize,
-                    None,
-                    cx,
-                ));
-            }
-            if dfe_vfs::is_drive_root(&self.current_path()) {
-                panel = panel
-                    .child(menu_divider())
-                    .child(self.context_item(
-                        "Analyze this drive",
-                        icons::HARD_DRIVE,
-                        ContextAction::DiskAnalyzer,
-                        None,
-                        cx,
-                    ))
-                    .child(self.context_item(
-                        "Storage overview",
-                        icons::DATABASE,
-                        ContextAction::Storage,
-                        None,
-                        cx,
-                    ))
-                    .child(self.context_item(
-                        "Junk Cleaner",
-                        icons::TRASH_2,
-                        ContextAction::JunkCleaner,
-                        None,
-                        cx,
-                    ));
-            }
-        }
-
         div()
             .id("context-scrim")
             .absolute()
@@ -1026,7 +468,6 @@ impl ExplorerApp {
             )
     }
 }
-
 pub(crate) fn open_with(path: &str) {
     #[cfg(windows)]
     {

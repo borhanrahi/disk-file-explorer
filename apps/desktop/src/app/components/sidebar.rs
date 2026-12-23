@@ -293,13 +293,12 @@ impl ExplorerApp {
                                     this.navigate(menu_mount.clone(), cx);
                                     this.set_page(AppPage::Explorer, cx);
                                 }
-                                this.context_menu = Some(ContextMenuState {
+                                this.context_menu = Some(ContextMenuState::new(
                                     x: f32::from(event.position.x),
                                     y: f32::from(event.position.y),
                                     has_target: false,
                                     target: None,
-                                    submenu: None,
-                                });
+                                ));
                                 cx.stop_propagation();
                                 cx.notify();
                         }),

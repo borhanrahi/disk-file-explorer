@@ -246,13 +246,12 @@ impl ExplorerApp {
 
     /// Right-click menu for an analyzer row, without leaving the page.
     fn show_menu_for(&mut self, path: String, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        self.context_menu = Some(ContextMenuState {
+        self.context_menu = Some(ContextMenuState::new(
             x: f32::from(event.position.x),
             y: f32::from(event.position.y),
             has_target: true,
             target: Some(path),
-            submenu: None,
-        });
+        ));
         cx.notify();
     }
 

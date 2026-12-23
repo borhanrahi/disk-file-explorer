@@ -128,13 +128,12 @@ impl ExplorerApp {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                    this.context_menu = Some(ContextMenuState {
+                    this.context_menu = Some(ContextMenuState::new(
                         x: f32::from(event.position.x),
                         y: f32::from(event.position.y),
                         has_target: false,
                         target: None,
-                        submenu: None,
-                    });
+                    ));
                     cx.notify();
                 }),
             );
@@ -283,13 +282,12 @@ impl ExplorerApp {
                                     menu_weak
                                         .update(cx, |this, cx| {
                                             this.select_only(index);
-                                            this.context_menu = Some(ContextMenuState {
+                                            this.context_menu = Some(ContextMenuState::new(
                                                 x,
                                                 y,
                                                 has_target: true,
                                                 target: None,
-                                                submenu: None,
-                                            });
+                                            ));
                                             cx.notify();
                                         })
                                         .ok();
@@ -432,13 +430,12 @@ impl ExplorerApp {
                         menu_weak
                             .update(cx, |this, cx| {
                                 this.select_only(index);
-                                this.context_menu = Some(ContextMenuState {
+                                this.context_menu = Some(ContextMenuState::new(
                                     x,
                                     y,
                                     has_target: true,
                                     target: None,
-                                    submenu: None,
-                                });
+                                ));
                                 cx.notify();
                             })
                             .ok();
@@ -666,13 +663,12 @@ impl ExplorerApp {
                                 .update(cx, |this, cx| {
                                     this.pane_mut().selection = vec![menu_path.clone()];
                                     this.pane_mut().anchor = None;
-                                    this.context_menu = Some(ContextMenuState {
+                                    this.context_menu = Some(ContextMenuState::new(
                                         x,
                                         y,
                                         has_target: true,
                                         target: None,
-                                        submenu: None,
-                                    });
+                                    ));
                                     cx.notify();
                                 })
                                 .ok();

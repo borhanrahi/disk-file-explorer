@@ -304,6 +304,24 @@ struct ContextMenuState {
     target: Option<String>,
     /// Which flyout is open, if any.
     submenu: Option<ContextSubmenu>,
+    /// True when the row trigger is being hovered.
+    row_hovered: bool,
+    /// True when the flyout panel is being hovered.
+    flyout_hovered: bool,
+}
+
+impl ContextMenuState {
+    fn new(x: f32, y: f32, has_target: bool, target: Option<String>) -> Self {
+        Self {
+            x,
+            y,
+            has_target,
+            target,
+            submenu: None,
+            row_hovered: false,
+            flyout_hovered: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
