@@ -354,7 +354,11 @@ impl ExplorerApp {
             // The pseudo console asks the terminal where the cursor is and
             // what it supports before it draws the prompt; a real terminal
             // answers, and so do we.
-            b'n' if params.trim() == "6" => self.terminal_send(b"\x1b[1;1R", cx),
+            b'n' if params.trim() == "6" => {
+                let row = (self.terminal.lines.len() + 1).min(999);
+                let column = (self.terminal.open.cursor + 1).min(999);
+                self.terminal_send(format!("\x1b[{row};{column}R").as_bytes(), cx);
+            }
             b'c' => self.terminal_send(b"\x1b[?1;0c", cx),
             b'K' => {
                 let cursor = self.terminal.open.cursor;
