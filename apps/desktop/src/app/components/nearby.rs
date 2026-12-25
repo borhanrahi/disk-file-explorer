@@ -1122,24 +1122,55 @@ impl ExplorerApp {
             })),
         ));
 
+        #[derive(Clone, Copy)]
+        enum ToolLaunch {
+            Spawn,
+            Shell,
+            Elevated,
+        }
+
         let mut tools_row = div().flex().flex_wrap().gap_1();
-        for (label, program, through_shell) in [
-            ("Task Manager", "taskmgr.exe", false),
-            ("Services", "services.msc", true),
-            ("Event Viewer", "eventvwr.exe", false),
-            ("Disk Cleanup", "cleanmgr.exe", false),
-            ("Device Manager", "devmgmt.msc", true),
-            ("Registry Editor", "regedit.exe", false),
-            ("System Restore", "rstrui.exe", false),
-            ("Windows Update", "ms-settings:windowsupdate", true),
+        // RustEx has no virtual "This PC" folder: the Explorer page reopens
+        // the tab's last folder, so devices live on the Dashboard instead.
+        tools_row = tools_row.child(
+            ui::pill_button("win-tool-this-pc", "This PC", icons::HARD_DRIVE)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_dashboard(cx))),
+        );
+        for (label, program, launch) in [
+            ("Task Manager", "taskmgr.exe", ToolLaunch::Spawn),
+            ("Services", "services.msc", ToolLaunch::Shell),
+            ("Event Viewer", "eventvwr.exe", ToolLaunch::Spawn),
+            ("Disk Cleanup", "cleanmgr.exe", ToolLaunch::Spawn),
+            // Both manifests require administrator rights, so a plain spawn
+            // fails with error 740; they must go through the UAC prompt.
+            ("Registry Editor", "regedit.exe", ToolLaunch::Elevated),
+            (
+                "System Restore",
+                r"System32\rstrui.exe",
+                ToolLaunch::Elevated,
+            ),
+            (
+                "Windows Update",
+                "ms-settings:windowsupdate",
+                ToolLaunch::Shell,
+            ),
         ] {
             tools_row = tools_row.child(
                 ui::pill_button(format!("win-tool-{label}"), label, icons::APP_WINDOW).on_click(
-                    cx.listener(move |_, _: &ClickEvent, _, _| {
-                        if through_shell {
-                            crate::app::open_path(program);
-                        } else {
+                    cx.listener(move |this, _: &ClickEvent, _, cx| match launch {
+                        ToolLaunch::Shell => crate::app::open_path(program),
+                        ToolLaunch::Spawn => {
                             let _ = std::process::Command::new(program).spawn();
+                        }
+                        ToolLaunch::Elevated => {
+                            let root = std::env::var_os("WINDIR")
+                                .map(std::path::PathBuf::from)
+                                .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+                            let path = root.join(program);
+                            if !dfe_vfs::run_elevated_detached(&path.to_string_lossy(), &[]) {
+                                this.notice = Some(format!("{label} could not be opened"));
+                                cx.notify();
+                            }
                         }
                     }),
                 ),
