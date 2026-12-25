@@ -58,7 +58,10 @@ fn cli() -> Option<i32> {
         return Some(0);
     }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        println!("RustEx {} - a native file manager and disk toolkit", env!("CARGO_PKG_VERSION"));
+        println!(
+            "RustEx {} - a native file manager and disk toolkit",
+            env!("CARGO_PKG_VERSION")
+        );
         println!();
         println!("Usage: rustex [folder]        open the app, optionally in a folder");
         println!("       rustex --version       print the version");

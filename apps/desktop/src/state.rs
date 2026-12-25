@@ -312,10 +312,7 @@ pub fn compare_listings(left: &[EntryInfo], right: &[EntryInfo]) -> Vec<CompareR
     for left_entry in left {
         let key = left_entry.name.to_lowercase();
         seen.insert(key.clone());
-        match right
-            .iter()
-            .find(|entry| entry.name.to_lowercase() == key)
-        {
+        match right.iter().find(|entry| entry.name.to_lowercase() == key) {
             None => rows.push(CompareRow {
                 name: left_entry.name.clone(),
                 kind: CompareKind::LeftOnly,
@@ -393,7 +390,10 @@ impl Tab {
     }
 
     pub fn current_path(&self) -> &str {
-        self.history.get(self.index).map(String::as_str).unwrap_or("C:\\")
+        self.history
+            .get(self.index)
+            .map(String::as_str)
+            .unwrap_or("C:\\")
     }
 
     /// What the tab strip shows: the user's name, else the folder's.
@@ -516,7 +516,11 @@ impl Tab {
     }
 
     pub fn up(&mut self) {
-        if let Some(parent) = self.listing.as_ref().and_then(|listing| listing.parent.clone()) {
+        if let Some(parent) = self
+            .listing
+            .as_ref()
+            .and_then(|listing| listing.parent.clone())
+        {
             self.navigate(parent);
         }
     }
@@ -696,7 +700,9 @@ impl Pane {
     /// Index of the selected entry inside the visible list.
     pub fn selected_index(&self) -> Option<usize> {
         let selected = self.selection.last()?;
-        self.visible.iter().position(|entry| &entry.path == selected)
+        self.visible
+            .iter()
+            .position(|entry| &entry.path == selected)
     }
 
     pub fn selected_entry(&self) -> Option<&EntryInfo> {
@@ -809,29 +815,49 @@ pub fn visible_entries(
         }
         let order = match sort_key {
             SortKey::Name => a.1.cmp(&b.1),
-            SortKey::Modified => a.0.modified_ms.unwrap_or(0).cmp(&b.0.modified_ms.unwrap_or(0)),
-            SortKey::Type => a
-                .0
-                .extension
-                .cmp(&b.0.extension)
-                .then_with(|| a.1.cmp(&b.1)),
+            SortKey::Modified => {
+                a.0.modified_ms
+                    .unwrap_or(0)
+                    .cmp(&b.0.modified_ms.unwrap_or(0))
+            }
+            SortKey::Type => {
+                a.0.extension
+                    .cmp(&b.0.extension)
+                    .then_with(|| a.1.cmp(&b.1))
+            }
             SortKey::Size => a.0.size.cmp(&b.0.size),
-            SortKey::Created => a.0.created_ms.unwrap_or(0).cmp(&b.0.created_ms.unwrap_or(0)),
-            SortKey::Accessed => a.0.accessed_ms.unwrap_or(0).cmp(&b.0.accessed_ms.unwrap_or(0)),
-            SortKey::Extension => a
-                .0
-                .extension
-                .cmp(&b.0.extension)
-                .then_with(|| a.1.cmp(&b.1)),
+            SortKey::Created => {
+                a.0.created_ms
+                    .unwrap_or(0)
+                    .cmp(&b.0.created_ms.unwrap_or(0))
+            }
+            SortKey::Accessed => {
+                a.0.accessed_ms
+                    .unwrap_or(0)
+                    .cmp(&b.0.accessed_ms.unwrap_or(0))
+            }
+            SortKey::Extension => {
+                a.0.extension
+                    .cmp(&b.0.extension)
+                    .then_with(|| a.1.cmp(&b.1))
+            }
             SortKey::Path => a.0.path.to_lowercase().cmp(&b.0.path.to_lowercase()),
         };
-        if sort_dir >= 0 { order } else { order.reverse() }
+        if sort_dir >= 0 {
+            order
+        } else {
+            order.reverse()
+        }
     });
     entries.into_iter().map(|(entry, _)| entry).collect()
 }
 
 fn dir_rank(entry: &EntryInfo) -> u8 {
-    if entry.kind == EntryKind::Directory { 0 } else { 1 }
+    if entry.kind == EntryKind::Directory {
+        0
+    } else {
+        1
+    }
 }
 
 /// Display row index of an entry inside the grouped row list.
@@ -844,7 +870,9 @@ pub fn row_of_entry(rows: &[Row], entry_index: usize) -> Option<usize> {
 /// every group. The entry indices stay in the same order as the sorted list.
 pub fn grouped_rows(entries: &[EntryInfo], group_by: GroupBy) -> Vec<Row> {
     if group_by == GroupBy::None || entries.is_empty() {
-        return (0..entries.len()).map(|index| Row::Entry { index }).collect();
+        return (0..entries.len())
+            .map(|index| Row::Entry { index })
+            .collect();
     }
     let now = now_ms();
     let mut buckets: BTreeMap<(i32, String), Vec<usize>> = BTreeMap::new();
@@ -893,10 +921,7 @@ fn group_bucket(entry: &EntryInfo, group_by: GroupBy, now: u64) -> (i32, String)
                 (0, "Folders".to_string())
             } else {
                 match &entry.extension {
-                    Some(extension) => (
-                        1,
-                        format!("{} files", extension.to_uppercase()),
-                    ),
+                    Some(extension) => (1, format!("{} files", extension.to_uppercase())),
                     None => (2, "Files without extension".to_string()),
                 }
             }
@@ -944,12 +969,13 @@ fn group_bucket(entry: &EntryInfo, group_by: GroupBy, now: u64) -> (i32, String)
             }
         }
         GroupBy::Extension => match &entry.extension {
-            Some(extension) => (
-                1,
-                format!("{} files", extension.to_uppercase()),
-            ),
+            Some(extension) => (1, format!("{} files", extension.to_uppercase())),
             None => (
-                if entry.kind == EntryKind::Directory { 0 } else { 2 },
+                if entry.kind == EntryKind::Directory {
+                    0
+                } else {
+                    2
+                },
                 if entry.kind == EntryKind::Directory {
                     "Folders".to_string()
                 } else {
@@ -1221,7 +1247,9 @@ mod tests {
         };
         let all = visible_entries(Some(&listing), true, "", SortKey::Name, 1);
         assert_eq!(
-            all.iter().map(|entry| entry.name.as_str()).collect::<Vec<_>>(),
+            all.iter()
+                .map(|entry| entry.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["Alpha", "beta.txt", "gamma.rs"]
         );
         let filtered = visible_entries(Some(&listing), true, "ga", SortKey::Name, 1);
@@ -1242,7 +1270,13 @@ mod tests {
             entry("gamma.rs", EntryKind::File, 3),
         ];
         let rows = grouped_rows(&entries, GroupBy::Type);
-        assert_eq!(rows[0], Row::Group { label: "Folders".into(), count: 1 });
+        assert_eq!(
+            rows[0],
+            Row::Group {
+                label: "Folders".into(),
+                count: 1
+            }
+        );
         assert_eq!(rows[1], Row::Entry { index: 0 });
         let labels: Vec<&str> = rows
             .iter()
@@ -1253,7 +1287,9 @@ mod tests {
             .collect();
         assert_eq!(labels, vec!["Folders", "RS files", "TXT files"]);
         assert_eq!(
-            rows.iter().filter(|row| matches!(row, Row::Entry { .. })).count(),
+            rows.iter()
+                .filter(|row| matches!(row, Row::Entry { .. }))
+                .count(),
             3
         );
         let flat = grouped_rows(&entries, GroupBy::None);

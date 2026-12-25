@@ -269,10 +269,7 @@ pub fn build_rename_plan(inputs: &[RenameInput], options: &RenameOptions) -> Ren
 
     // Two files may not end up with the same name, and a target that exists
     // outside this selection is a conflict.
-    let sources: HashSet<String> = pairs
-        .iter()
-        .map(|(from, _)| from.to_lowercase())
-        .collect();
+    let sources: HashSet<String> = pairs.iter().map(|(from, _)| from.to_lowercase()).collect();
     let mut claimed: HashSet<String> = HashSet::new();
     let mut movable: Vec<(String, String)> = Vec::new();
     for (from, to) in pairs {
@@ -329,9 +326,7 @@ pub fn order_moves(pairs: &[(String, String)]) -> Vec<(String, String, bool)> {
         for index in remaining {
             let target = targets[index].to_lowercase();
             let blocked = (0..pairs.len()).any(|other| {
-                other != index
-                    && !done[other]
-                    && sources[other].to_lowercase() == target
+                other != index && !done[other] && sources[other].to_lowercase() == target
             });
             if blocked {
                 still.push(index);
@@ -362,9 +357,7 @@ fn temporary_name(source: &str, number: usize) -> String {
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_default();
     for attempt in 0..1000 {
-        let candidate = parent.join(format!(
-            ".dfe-rename-{number}-{attempt}-{name}.tmp"
-        ));
+        let candidate = parent.join(format!(".dfe-rename-{number}-{attempt}-{name}.tmp"));
         if !candidate.exists() {
             return candidate.to_string_lossy().to_string();
         }
@@ -423,7 +416,10 @@ mod tests {
         let ordered = order_moves(&pairs);
         assert_eq!(ordered.len(), 3, "{ordered:?}");
         assert!(ordered[0].2, "the first hop is temporary");
-        assert_eq!(ordered[1], (r"C:\a\b.txt".to_string(), r"C:\a\a.txt".to_string(), false));
+        assert_eq!(
+            ordered[1],
+            (r"C:\a\b.txt".to_string(), r"C:\a\a.txt".to_string(), false)
+        );
         assert_eq!(ordered[2].1, r"C:\a\b.txt");
     }
 

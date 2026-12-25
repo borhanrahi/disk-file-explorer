@@ -157,7 +157,11 @@ mod tests {
         for cell in &cells {
             let share = cell.w * cell.h / 8000.0;
             let expected = sizes[cell.index] as f32 / 100.0;
-            assert!((share - expected).abs() < 0.01, "{}: {share} vs {expected}", cell.index);
+            assert!(
+                (share - expected).abs() < 0.01,
+                "{}: {share} vs {expected}",
+                cell.index
+            );
             assert!(cell.x >= -0.01 && cell.y >= -0.01);
             assert!(cell.x + cell.w <= 100.01 && cell.y + cell.h <= 80.01);
         }

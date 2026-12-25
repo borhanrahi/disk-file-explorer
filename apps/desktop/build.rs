@@ -39,20 +39,16 @@ fn main() {
         .map(|dir| dir.join("libmpv-2.dll"))
         .find(|path| path.is_file())
     else {
-        panic!(
-            "libmpv-2.dll not found: put it in target/mpvdev or set MPV_DIR to its folder"
-        );
+        panic!("libmpv-2.dll not found: put it in target/mpvdev or set MPV_DIR to its folder");
     };
     println!("cargo:rerun-if-changed={}", dll.display());
     // Store the DLL compressed: it is most of the exe's size, and the media
     // engine unpacks it once into the user data folder.
     let data = std::fs::read(&dll).expect("could not read libmpv-2.dll");
     println!("cargo:rustc-env=MPV_DLL_LEN={}", data.len());
-    let compressed = zstd::encode_all(std::io::Cursor::new(&data), 12)
-        .expect("could not compress libmpv-2.dll");
-    if std::fs::metadata(&staged).map(|info| info.len()).ok()
-        != Some(compressed.len() as u64)
-    {
+    let compressed =
+        zstd::encode_all(std::io::Cursor::new(&data), 12).expect("could not compress libmpv-2.dll");
+    if std::fs::metadata(&staged).map(|info| info.len()).ok() != Some(compressed.len() as u64) {
         std::fs::write(&staged, compressed).expect("could not stage libmpv-2.dll");
     }
 }

@@ -257,7 +257,11 @@ pub fn palette() -> Palette {
 pub fn apply(mode: &str, accent: &str) {
     // Only "light" opts out of the dark default.
     let dark = !mode.eq_ignore_ascii_case("light");
-    let accent = if accent.trim().is_empty() { "Amber" } else { accent };
+    let accent = if accent.trim().is_empty() {
+        "Amber"
+    } else {
+        accent
+    };
     let index = ACCENTS
         .iter()
         .position(|item| item.name.eq_ignore_ascii_case(accent))
@@ -273,7 +277,10 @@ pub fn apply(mode: &str, accent: &str) {
         *current = base.with_accent(primary, soft, on);
     }
     if let Ok(mut choice) = CHOICE.lock() {
-        *choice = Choice { dark, accent: index };
+        *choice = Choice {
+            dark,
+            accent: index,
+        };
     }
 }
 

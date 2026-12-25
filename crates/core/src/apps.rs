@@ -193,7 +193,9 @@ impl ScanMode {
         match self {
             Self::Safe => "Only what the app declared: its own folder and registry keys.",
             Self::Moderate => "Adds folders and keys whose names match the app. The default.",
-            Self::Advanced => "Also shows weak matches, like folders that only share the publisher.",
+            Self::Advanced => {
+                "Also shows weak matches, like folders that only share the publisher."
+            }
         }
     }
 
@@ -295,7 +297,10 @@ mod tests {
         );
         assert_eq!(
             split_uninstall_command(r"C:\Tools\uninstall.exe /S"),
-            Some((r"C:\Tools\uninstall.exe".to_string(), vec!["/S".to_string()]))
+            Some((
+                r"C:\Tools\uninstall.exe".to_string(),
+                vec!["/S".to_string()]
+            ))
         );
         assert_eq!(
             split_uninstall_command("MsiExec.exe /X{1111}"),

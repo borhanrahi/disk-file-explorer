@@ -411,10 +411,7 @@ impl TerminalState {
             b'A' => self.move_to(self.cursor_row.saturating_sub(arg(0, 1)), self.cursor_col),
             b'B' => self.move_to(self.cursor_row + arg(0, 1), self.cursor_col),
             b'C' => self.move_to(self.cursor_row, self.cursor_col + arg(0, 1)),
-            b'D' => self.move_to(
-                self.cursor_row,
-                self.cursor_col.saturating_sub(arg(0, 1)),
-            ),
+            b'D' => self.move_to(self.cursor_row, self.cursor_col.saturating_sub(arg(0, 1))),
             b'E' => self.move_to(self.cursor_row + arg(0, 1), 0),
             b'F' => self.move_to(self.cursor_row.saturating_sub(arg(0, 1)), 0),
             b'G' => self.move_to(self.cursor_row, arg(0, 1) - 1),
@@ -780,7 +777,11 @@ impl ExplorerApp {
             .map(|row| row.as_slice())
             .collect();
         let last = self.terminal.last_row();
-        all_rows.extend(self.terminal.screen[..=last].iter().map(|row| row.as_slice()));
+        all_rows.extend(
+            self.terminal.screen[..=last]
+                .iter()
+                .map(|row| row.as_slice()),
+        );
         let start = all_rows.len().saturating_sub(visible_rows);
         let drawn = &all_rows[start..];
 
@@ -924,10 +925,8 @@ impl ExplorerApp {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    if !geometry.contains(
-                        f32::from(event.position.x),
-                        f32::from(event.position.y),
-                    ) {
+                    if !geometry.contains(f32::from(event.position.x), f32::from(event.position.y))
+                    {
                         return;
                     }
                     // Right-click copies a selection, otherwise pastes.
@@ -970,9 +969,7 @@ impl ExplorerApp {
             .gap_2()
             .px_3()
             .when(!minimized, |header| {
-                header
-                    .border_b_1()
-                    .border_color(rgba(theme::border_soft()))
+                header.border_b_1().border_color(rgba(theme::border_soft()))
             })
             .child(icons::icon(icons::TERMINAL, 15., theme::accent()))
             .child(
@@ -1022,13 +1019,13 @@ impl ExplorerApp {
                 );
             }
             header = header.child(
-                ui::icon_button("terminal-restart", icons::ROTATE_CW, false).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                ui::icon_button("terminal-restart", icons::ROTATE_CW, false).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
                         let cwd = this.terminal.cwd.clone();
                         let shell = this.terminal.shell;
                         this.start_terminal(shell, cwd, cx);
-                    }),
-                ),
+                    },
+                )),
             );
         }
         header
@@ -1235,17 +1232,15 @@ struct GridGeometry {
 
 impl GridGeometry {
     fn contains(&self, x: f32, y: f32) -> bool {
-        x >= self.left
-            && y >= self.top
-            && y <= self.top + self.lines as f32 * self.line_height
+        x >= self.left && y >= self.top && y <= self.top + self.lines as f32 * self.line_height
     }
 
     /// The (line, character) under a window position, clamped to the grid.
     fn point(&self, x: f32, y: f32, char_map: &[Vec<u16>]) -> (usize, usize) {
         let line = (((y - self.top) / self.line_height).floor().max(0.) as usize)
             .min(self.lines.saturating_sub(1));
-        let cell = (((x - self.left) / self.cell_width).floor().max(0.) as usize)
-            .min(COLS as usize - 1);
+        let cell =
+            (((x - self.left) / self.cell_width).floor().max(0.) as usize).min(COLS as usize - 1);
         let column = char_map
             .get(line)
             .and_then(|map| map.get(cell))
@@ -1405,10 +1400,7 @@ mod tests {
             head: (2, 3),
             text: String::new(),
         };
-        assert_eq!(
-            selection_range(Some(&selection), 0, 10),
-            Some(2..10)
-        );
+        assert_eq!(selection_range(Some(&selection), 0, 10), Some(2..10));
         assert_eq!(selection_range(Some(&selection), 1, 10), Some(0..10));
         assert_eq!(selection_range(Some(&selection), 2, 10), Some(0..3));
         assert_eq!(selection_range(Some(&selection), 3, 10), None);

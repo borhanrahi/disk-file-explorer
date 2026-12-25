@@ -274,8 +274,13 @@ mod tests {
     #[test]
     fn scoring_prefers_exact_then_prefix_then_word_start() {
         assert_eq!(name_rank("report.pdf", "report.pdf"), 100);
-        assert!(name_score("report.pdf", "rep").unwrap() > name_score("my-report.pdf", "rep").unwrap());
-        assert!(name_score("my-report.pdf", "report").unwrap() > name_score("myreport.pdf", "report").unwrap());
+        assert!(
+            name_score("report.pdf", "rep").unwrap() > name_score("my-report.pdf", "rep").unwrap()
+        );
+        assert!(
+            name_score("my-report.pdf", "report").unwrap()
+                > name_score("myreport.pdf", "report").unwrap()
+        );
         assert_eq!(name_score("report.pdf", "zzz"), None);
     }
 
