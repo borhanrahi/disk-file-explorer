@@ -112,10 +112,11 @@ pub fn parse_release(json: &str) -> Option<ReleaseInfo> {
     })
 }
 
-fn agent() -> ureq::Agent {
+fn agent_with_redirects(redirects: u32) -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(Duration::from_secs(30))
+        .redirects(redirects)
         .user_agent(concat!(
             "RustEx/",
             env!("CARGO_PKG_VERSION"),
@@ -124,18 +125,84 @@ fn agent() -> ureq::Agent {
         .build()
 }
 
-/// The newest release from GitHub. Network and API failures come back as a
-/// short message; the caller stays silent about them.
-pub fn fetch_latest() -> Result<ReleaseInfo, String> {
+fn agent() -> ureq::Agent {
+    agent_with_redirects(5)
+}
+
+/// Build a release from its tag page URL, e.g.
+/// `https://github.com/borhanrahi/rustex/releases/tag/v0.2.0`.
+///
+/// The Windows installer name is fixed by the Inno Setup script
+/// (`RustEx-Setup-<version>.exe`), so its download URL follows from the tag.
+/// The size is unknown here; callers already handle `0` as "not shown".
+fn release_from_tag_url(url: &str) -> Option<ReleaseInfo> {
+    let marker = "/releases/tag/";
+    let start = url.find(marker)? + marker.len();
+    let tag = url[start..]
+        .split(['/', '?', '#'])
+        .next()?
+        .trim()
+        .to_string();
+    let version = tag.trim_start_matches(['v', 'V']).to_string();
+    if tag.is_empty() || version.is_empty() {
+        return None;
+    }
+    let asset_name = format!("RustEx-Setup-{version}.exe");
+    Some(ReleaseInfo {
+        version,
+        page_url: format!("https://github.com/{REPOSITORY}/releases/tag/{tag}"),
+        assets: vec![ReleaseAsset {
+            url: format!("https://github.com/{REPOSITORY}/releases/download/{tag}/{asset_name}"),
+            name: asset_name,
+            size: 0,
+        }],
+        tag,
+    })
+}
+
+/// The newest release via the GitHub API. Unauthenticated API calls share a
+/// 60/hour quota per IP, which a busy or shared network exhausts quickly
+/// (HTTP 403); the caller falls back to [`fetch_latest_web`] in that case.
+fn fetch_latest_api() -> Result<ReleaseInfo, String> {
     let url = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
     let response = agent()
         .get(&url)
+        .set("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|error| format!("Update check failed: {error}"))?;
+        .map_err(|error| match error {
+            ureq::Error::Status(403, _) | ureq::Error::Status(429, _) => {
+                "Update check failed: GitHub rate limit exceeded, try again later".to_string()
+            }
+            other => format!("Update check failed: {other}"),
+        })?;
     let text = response
         .into_string()
         .map_err(|error| format!("Update check failed: {error}"))?;
     parse_release(&text).ok_or_else(|| "Update check failed: unexpected reply".to_string())
+}
+
+/// The newest release via the web redirect: `/releases/latest` answers with
+/// a redirect to the tag page and is not bound by the API quota.
+fn fetch_latest_web() -> Result<ReleaseInfo, String> {
+    let url = format!("https://github.com/{REPOSITORY}/releases/latest");
+    let response = agent_with_redirects(0)
+        .get(&url)
+        .call()
+        .map_err(|error| format!("Update check failed: {error}"))?;
+    let location = response
+        .header("location")
+        .ok_or_else(|| "Update check failed: unexpected reply".to_string())?;
+    release_from_tag_url(location)
+        .ok_or_else(|| "Update check failed: unexpected reply".to_string())
+}
+
+/// The newest release from GitHub. Network and API failures come back as a
+/// short message; the caller stays silent about them.
+pub fn fetch_latest() -> Result<ReleaseInfo, String> {
+    match fetch_latest_api() {
+        Ok(release) => Ok(release),
+        Err(api_error) => fetch_latest_web().map_err(|_| api_error),
+    }
 }
 
 /// Download `url` to `path`, replacing whatever was there.
@@ -195,6 +262,40 @@ mod tests {
         assert_eq!(release.version, "1.0.0");
         assert!(release.installer().is_none());
         assert!(parse_release("not json").is_none());
+    }
+
+    #[test]
+    fn tag_url_yields_version_and_predicted_setup_asset() {
+        let release =
+            release_from_tag_url("https://github.com/borhanrahi/rustex/releases/tag/v0.1.26")
+                .expect("release");
+        assert_eq!(release.version, "0.1.26");
+        assert_eq!(release.tag, "v0.1.26");
+        assert_eq!(
+            release.page_url,
+            "https://github.com/borhanrahi/rustex/releases/tag/v0.1.26"
+        );
+        let asset = release.installer().expect("setup asset");
+        assert_eq!(asset.name, "RustEx-Setup-0.1.26.exe");
+        assert_eq!(
+            asset.url,
+            "https://github.com/borhanrahi/rustex/releases/download/v0.1.26/RustEx-Setup-0.1.26.exe"
+        );
+        assert_eq!(asset.size, 0);
+    }
+
+    #[test]
+    fn tag_url_tolerates_query_and_relative_forms() {
+        let release = release_from_tag_url("/borhanrahi/rustex/releases/tag/v1.2.3/notes?x=1#top")
+            .expect("release");
+        assert_eq!(release.version, "1.2.3");
+        assert!(
+            release_from_tag_url("https://github.com/borhanrahi/rustex/releases/latest").is_none()
+        );
+        assert!(
+            release_from_tag_url("https://github.com/borhanrahi/rustex/releases/tag/").is_none()
+        );
+        assert!(release_from_tag_url("").is_none());
     }
 
     #[test]
